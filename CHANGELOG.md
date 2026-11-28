@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-29
+
 ### Added
 - **自訂多平台應用程式圖示 (Custom Application Icons)** (`src-tauri/icons/*` & `src-tauri/tauri.conf.json`)：
   - 導入高解析度轉換之全套系統圖示（包含 Windows `.ico`、macOS `.icns` 與 Linux 多尺寸 `.png` 及行動平台資產），支援安裝套件在各系統建立之桌面捷徑、開始功能表、工作列與應用程式啟動器顯示專屬視覺圖示。
