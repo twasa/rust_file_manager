@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { apiSaveConfigFile } from "../api";
+import type { AppLanguage } from "../i18n/types";
 import type {
   ConflictStrategy,
   DragPayload,
@@ -266,6 +267,7 @@ export interface PendingConflictPrompt {
 }
 
 interface AppStoreState {
+  language: AppLanguage;
   activePane: PaneId;
   dualPaneEnabled: boolean;
   showHiddenFiles: boolean;
@@ -292,6 +294,7 @@ interface AppStoreState {
   refreshVersion: number;
 
   // Actions
+  setLanguage: (lang: AppLanguage) => void;
   setActivePane: (pane: PaneId) => void;
   setDualPaneEnabled: (enabled: boolean) => void;
   setShowHiddenFiles: (show: boolean) => void;
@@ -349,6 +352,7 @@ interface AppStoreState {
 }
 
 export const useAppStore = create<AppStoreState>()((set, get) => ({
+  language: "auto",
   activePane: "left",
   dualPaneEnabled: false,
   showHiddenFiles: false,
@@ -383,7 +387,11 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   lastUndoRenamePairs: [],
   refreshVersion: 0,
 
-      setActivePane: (pane) => set({ activePane: pane }),
+  setLanguage: (lang) => {
+    set({ language: lang });
+    scheduleAutoSave();
+  },
+  setActivePane: (pane) => set({ activePane: pane }),
       setDualPaneEnabled: (enabled) =>
         set((state) => ({
           dualPaneEnabled: enabled,
@@ -934,6 +942,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           schemaVersion: 1,
           exportedAt: new Date().toISOString(),
           settings: {
+            language: state.language,
             dualPaneEnabled: state.dualPaneEnabled,
             showHiddenFiles: state.showHiddenFiles,
             showPreviewPanel: state.showPreviewPanel,
@@ -1028,6 +1037,10 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             : createFactoryDefaultPanes();
 
         set((state) => ({
+          language:
+            cfg.language === "zh-TW" || cfg.language === "en" || cfg.language === "auto"
+              ? cfg.language
+              : state.language,
           dualPaneEnabled:
             typeof cfg.dualPaneEnabled === "boolean"
               ? cfg.dualPaneEnabled

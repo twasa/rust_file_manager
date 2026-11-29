@@ -15,8 +15,10 @@ jobs:
   check-and-test:
     runs-on: windows-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout repository with submodules
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Node.js LTS
         uses: actions/setup-node@v4
@@ -24,11 +26,8 @@ jobs:
           node-version: "22"
           cache: "npm"
 
-      - name: Setup Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust Cargo cache
-        uses: Swatinem/rust-cache@v2
+      - name: Setup Rust & Cache
+        uses: ./common/actions/setup-rust
         with:
           workspaces: "./src-tauri -> target"
 
@@ -37,6 +36,9 @@ jobs:
 
       - name: Frontend TypeScript & Vite production build check
         run: npm run build
+
+      - name: Frontend Unit Tests (Vitest)
+        run: npm test
 
       - name: Backend Rust unit tests (cargo test)
         working-directory: ./src-tauri

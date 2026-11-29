@@ -43,6 +43,7 @@ import {
   flushAutoSave,
   saveSettingsToFile,
 } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
 import { formatBytes, keyboardEventToCombo } from "../utils/formatters";
 import { pluginRegistry } from "../plugins/registry";
 import type {
@@ -66,6 +67,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onNotify,
 }) => {
+  const { t, currentLanguageSetting, setLanguage, effectiveLanguage } = useTranslation();
   const [activeTab, setActiveTab] = useState<
     "appearance" | "shortcuts" | "queue" | "plugins" | "config" | "logs"
   >(initialTab);
@@ -292,7 +294,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Type size={15} />
-            <span>字形與字體大小</span>
+            <span>{t.settings.tabs.appearance}</span>
           </button>
           <button
             type="button"
@@ -304,7 +306,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Keyboard size={15} />
-            <span>自定義鍵盤快速鍵</span>
+            <span>{t.settings.tabs.shortcuts}</span>
           </button>
           <button
             type="button"
@@ -316,7 +318,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <ShieldCheck size={15} />
-            <span>檔案佇列與衝突策略</span>
+            <span>{t.settings.tabs.queue}</span>
           </button>
           <button
             type="button"
@@ -328,7 +330,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Boxes size={15} />
-            <span>外掛功能管理</span>
+            <span>{t.settings.tabs.plugins}</span>
           </button>
           <button
             type="button"
@@ -340,7 +342,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <FileJson size={15} />
-            <span>設定檔匯出/匯入</span>
+            <span>{t.settings.tabs.config}</span>
           </button>
           <button
             type="button"
@@ -355,7 +357,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <TerminalSquare size={15} />
-            <span>系統診斷日誌 (JSON Logs)</span>
+            <span>{t.settings.tabs.logs}</span>
           </button>
         </div>
 
@@ -363,6 +365,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 text-xs">
           {activeTab === "appearance" && (
             <div className="space-y-6">
+              {/* 介面語言 (Language) */}
+              <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-slate-200 font-medium">{t.settings.language.label}</label>
+                  <span className="text-[11px] text-slate-400 font-normal">
+                    {currentLanguageSetting === "auto"
+                      ? `(${t.settings.language.auto}: ${effectiveLanguage})`
+                      : ""}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mb-3">{t.settings.language.hint}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {[
+                    { id: "auto", label: t.settings.language.auto },
+                    { id: "zh-TW", label: t.settings.language.zhTW },
+                    { id: "en", label: t.settings.language.en },
+                  ].map((item) => {
+                    const isSelected = currentLanguageSetting === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setLanguage(item.id as any)}
+                        className={`flex items-center justify-between p-2.5 rounded-lg border text-xs font-medium transition-all ${
+                          isSelected
+                            ? "bg-blue-600/20 border-blue-500 text-white shadow-sm"
+                            : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {isSelected && <Check size={14} className="text-blue-400 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div>
                 <label className="block text-slate-200 font-medium mb-2">
                   選擇預設字形家族 (Font Family)

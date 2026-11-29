@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
 import { formatBytes } from "../utils/formatters";
 import type { SystemLocations } from "../types";
 
@@ -25,6 +26,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   systemLocations,
   onDropFilesToDir,
 }) => {
+  const { t } = useTranslation();
   const activePane = useAppStore((s) => s.activePane);
   const navigateTab = useAppStore((s) => s.navigateTab);
   const addTab = useAppStore((s) => s.addTab);
@@ -57,7 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* 快速存取捷徑 */}
       <div className="p-3">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2 mb-1.5">
-          系統快速存取
+          {t.sidebar.quickAccess}
         </div>
         <div className="space-y-0.5">
           {systemLocations?.specialLocations.map((loc) => (
@@ -90,7 +92,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* 自訂書籤捷徑 */}
       <div className="px-3 pb-3">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2 mb-1.5">
-          書籤捷徑 (可拖放檔案至此)
+          {t.sidebar.bookmarks}
         </div>
         {bookmarks.length === 0 ? (
           <div className="px-2.5 py-2 text-[11px] text-slate-500 italic">
@@ -135,7 +137,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* 本機磁碟與掛載點 */}
       <div className="px-3 pb-4 mt-auto">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2 mb-1.5">
-          磁碟區與儲存空間
+          {t.sidebar.drives}
         </div>
         <div className="space-y-2">
           {[...(systemLocations?.volumes || [])]
