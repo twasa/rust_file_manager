@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **徹底修復雲端發布流程 Windows MSI 檔名後綴問題 (Release Workflow MSI Filename Normalization)** (`.github/workflows/release.yml`, `src-tauri/tauri.conf.json`):
+  - 將 `tauri.conf.json` 中之 WiX `language` 從陣列 `["zh-TW"]` 改為單一字串 `"zh-TW"`，防止 WiX bundler 強制附加多語言尾綴。
+  - 在 `release.yml` 之 `tauri-action` 加入 `releaseAssetNamePattern: "[name]_[version]_[arch].[ext]"`，確保雲端產物名稱統一為標準無語系後綴之 `Rust.File.Manager_<version>_<arch>.msi`。
+  - 將 `releaseDraft` 設為 `false`，發布流程完成後即時公開。
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

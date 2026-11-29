@@ -72,9 +72,7 @@
         ]
       },
       "wix": {
-        "language": [
-          "zh-TW"
-        ]
+        "language": "zh-TW"
       }
     }
   }
