@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 - **多國語系 (i18n) 支援 (Traditional Chinese & English)** (`src/i18n/`, `src/store/useAppStore.ts`, `src/components/SettingsModal.tsx`, `src/components/Sidebar.tsx`, `src/components/TabBar.tsx`):
   - 建立輕量且完全型別安全（Type-Safe）的 i18n 模組，預設支援繁體中文 (`zh-TW`) 與英文 (`en`)。
