@@ -84,6 +84,7 @@ jobs:
           tagName: v__VERSION__
           releaseName: "Rust File Manager v__VERSION__"
           releaseBody: "Cross-platform installers and portable binaries for Windows (.msi), Linux (.deb/.rpm/.AppImage), and macOS (.dmg/.app)."
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
+          releaseAssetNamePattern: "[name]_[version]_[arch].[ext]"
           args: --target ${{ matrix.rust_target }}
