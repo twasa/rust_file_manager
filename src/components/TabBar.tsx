@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { TAB_COLORS, useAppStore } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
 import type { PaneId, TabItem } from "../types";
 
 interface TabBarProps {
@@ -18,6 +19,7 @@ interface TabBarProps {
 }
 
 export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
+  const { t } = useTranslation();
   const paneState = useAppStore((s) => s.panes[pane]);
   const activePane = useAppStore((s) => s.activePane);
   const addTab = useAppStore((s) => s.addTab);
@@ -158,7 +160,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
           type="button"
           onClick={() => addTab(pane)}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white transition-colors shrink-0"
-          title="新增分頁 (Ctrl+T)"
+          title={`${t.tabBar.newTab} (Ctrl+T)`}
         >
           <Plus size={14} />
         </button>
@@ -216,7 +218,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-blue-600/30 text-left"
             >
               <Copy size={14} className="text-sky-400" />
-              <span>複製此分頁</span>
+              <span>{t.tabBar.duplicateTab}</span>
             </button>
 
             <button
@@ -278,8 +280,8 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
               <X size={14} />
               <span>
                 {tabContextMenu.tab.locked
-                  ? "分頁已鎖定 (無法關閉)"
-                  : "關閉此分頁"}
+                  ? "分頁已鎖定"
+                  : t.tabBar.closeTab}
               </span>
             </button>
 
@@ -292,7 +294,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-slate-800 text-slate-300 text-left"
             >
               <XCircle size={14} />
-              <span>關閉其他未鎖定分頁</span>
+              <span>{t.tabBar.closeOtherTabs}</span>
             </button>
           </div>
         </div>

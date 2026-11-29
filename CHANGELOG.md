@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **多國語系 (i18n) 支援 (Traditional Chinese & English)** (`src/i18n/`, `src/store/useAppStore.ts`, `src/components/SettingsModal.tsx`, `src/components/Sidebar.tsx`, `src/components/TabBar.tsx`):
+  - 建立輕量且完全型別安全（Type-Safe）的 i18n 模組，預設支援繁體中文 (`zh-TW`) 與英文 (`en`)。
+  - 支援瀏覽器與作業系統語系自動偵測 (`navigator.language`)。
+  - 於全域設定視窗「外觀與偏好 (Appearance)」新增介面語言切換器，即時切換、持久化儲存並聯動更新分頁、側邊欄與視窗文字。
+  - 新增 `src/i18n/i18n.test.ts` 單元測試覆蓋多語系鍵值對齊、字串插值與回退機制。
+- **引入 `rust-common` Git Submodule 與統一套件建置架構 (Unified Packaging & CI/CD Framework)** (`common/`, `scripts/build-release.ps1`, `scripts/build-local.ps1`, `scripts/manage-code-signing.ps1`, `.github/workflows/`):
+  - 掛載 `twasa/rust-common` 為 Git Submodule (`common/`)。
+  - 建置腳本全面整合 `BuildCore.psm1` 核心模組，統一環境修補與 SHA256SUMS.txt 計算。
+  - GitHub Actions CI/CD 工作流重構，採用共通 Composite Actions (`./common/actions/setup-rust` 與 `./common/actions/code-sign`)。
+
 ## [0.4.2] - 2026-11-29
 
 ### Added

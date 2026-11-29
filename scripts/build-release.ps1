@@ -32,18 +32,26 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
 $OutDir = Join-Path $ProjectRoot "release-artifacts"
 
-# 確保 PATH 包含 Cargo 與 fnm
-$CargoBin = Join-Path $HOME ".cargo/bin"
+# 載入共通打包核心模組 (若 Submodule 存在)
+$CommonModule = Join-Path $ProjectRoot "common/scripts/common/BuildCore.psm1"
+if (Test-Path $CommonModule) {
+    Import-Module $CommonModule -Force
+    Ensure-CargoEnvironment
+} else {
+    function Write-LogInfo([string]$Message) { Write-Host "[INFO]  $Message" -ForegroundColor Cyan }
+    function Write-LogOk([string]$Message)   { Write-Host "[OK]    $Message" -ForegroundColor Green }
+    function Write-LogWarn([string]$Message) { Write-Host "[WARN]  $Message" -ForegroundColor Yellow }
+}
+
+# 確保 PATH 包含 fnm
 $FnmDefault = if ($IsWindows) {
     Join-Path $env:APPDATA "fnm/aliases/default"
 } else {
     Join-Path $HOME ".local/share/fnm/aliases/default"
 }
 $Sep = [System.IO.Path]::PathSeparator
-foreach ($p in @($CargoBin, $FnmDefault)) {
-    if ((Test-Path $p) -and ($env:Path -notlike "*$p*")) {
-        $env:Path = "$p$Sep$env:Path"
-    }
+if ((Test-Path $FnmDefault) -and ($env:Path -notlike "*$FnmDefault*")) {
+    $env:Path = "$FnmDefault$Sep$env:Path"
 }
 
 function Get-TargetDriveInfo([string]$Path) {
@@ -234,15 +242,19 @@ if ($IsWindows) {
 }
 
 # 3. 產生 SHA256SUMS.txt 校驗清單
-$checksumLines = @()
-Get-ChildItem -Path $OutDir -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
-    $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
-    $sizeMb = [math]::Round($_.Length / 1MB, 2)
-    $checksumLines += "$hash  $($_.Name)"
-    Write-Host ("        -> {0,-48} ({1} MB) SHA256: {2}" -f $_.Name, $sizeMb, $hash.Substring(0, 16)) -ForegroundColor Gray
-}
-if ($checksumLines.Count -gt 0) {
-    $checksumLines | Set-Content -Path (Join-Path $OutDir "SHA256SUMS.txt") -Encoding UTF8
+if (Get-Command New-ArtifactChecksums -ErrorAction SilentlyContinue) {
+    New-ArtifactChecksums -ArtifactsDir $OutDir
+} else {
+    $checksumLines = @()
+    Get-ChildItem -Path $OutDir -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
+        $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
+        $sizeMb = [math]::Round($_.Length / 1MB, 2)
+        $checksumLines += "$hash  $($_.Name)"
+        Write-Host ("        -> {0,-48} ({1} MB) SHA256: {2}" -f $_.Name, $sizeMb, $hash.Substring(0, 16)) -ForegroundColor Gray
+    }
+    if ($checksumLines.Count -gt 0) {
+        $checksumLines | Set-Content -Path (Join-Path $OutDir "SHA256SUMS.txt") -Encoding UTF8
+    }
 }
 
 Write-Host "[OK]    所有打包產物已整理至: $OutDir" -ForegroundColor Green

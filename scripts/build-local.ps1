@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Rust File Manager 本地打包與部署腳本 (Build & Deploy to Local RFM_HOME)
 
@@ -33,6 +33,13 @@ $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
+
+# 載入共通打包核心模組 (若 Submodule 存在)
+$CommonModule = Join-Path $ProjectRoot "common/scripts/common/BuildCore.psm1"
+if (Test-Path $CommonModule) {
+    Import-Module $CommonModule -Force
+    Ensure-CargoEnvironment
+}
 
 # 1. 判定目標部署路徑
 $TargetDir = if (-not [string]::IsNullOrWhiteSpace($Destination)) {
