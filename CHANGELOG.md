@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
 ### Added
 - **鎖定分頁路徑固定防護、導航自動開新分頁與智慧路徑去重 (Locked Tab Fixed Path & Auto-New Tab & Path Deduplication)** (`src/store/useAppStore.ts`, `src/components/FilePane.tsx`, `src/components/TabBar.tsx`, `src/App.tsx`, `README.md`):
   - 當分頁處於鎖定狀態時，禁止在原地變更其瀏覽路徑，並停用上一頁 / 下一頁歷史導航按鈕，實現路徑絕對凍結。

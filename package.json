@@ -1,7 +1,7 @@
 {
   "name": "rust-file-manager",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "setup:ps1": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/setup-dev-env.ps1",
