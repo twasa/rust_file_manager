@@ -219,6 +219,7 @@ export interface TabItem {
   filterQuery: string;
   selectedPaths: string[];
   lastSelectedPath: string | null;
+  pendingFocusPath?: string | null;
 }
 
 export type PaneId = "left" | "right";

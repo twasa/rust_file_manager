@@ -249,7 +249,42 @@ export function createNewTab(path: string, color = "none"): TabItem {
     filterQuery: "",
     selectedPaths: [],
     lastSelectedPath: null,
+    pendingFocusPath: null,
   };
+}
+
+/**
+ * 給定父目錄與子/後代目錄路徑，計算在該父目錄下對應的直接子目錄路徑
+ * 例如:
+ * parentPath: "D:/projects", descendantPath: "D:/projects/repo/src" -> "D:/projects/repo"
+ * parentPath: "D:/projects", descendantPath: "D:/projects/repo" -> "D:/projects/repo"
+ * 若 descendantPath 並非在 parentPath 底下或兩者相等，則回傳 null
+ */
+export function findDirectChildPath(
+  parentPath: string,
+  descendantPath: string
+): string | null {
+  const normParent = normalizeTabPath(parentPath);
+  const normDesc = normalizeTabPath(descendantPath);
+  if (!normParent || !normDesc) return null;
+
+  const parentWithSlash = normParent.endsWith("/")
+    ? normParent
+    : normParent + "/";
+  const normDescLower = normDesc.toLowerCase();
+  const parentWithSlashLower = parentWithSlash.toLowerCase();
+
+  if (!normDescLower.startsWith(parentWithSlashLower)) {
+    return null;
+  }
+
+  const rest = normDesc.slice(parentWithSlash.length);
+  const firstSlashIdx = rest.indexOf("/");
+  const directChildSegment =
+    firstSlashIdx === -1 ? rest : rest.slice(0, firstSlashIdx);
+  if (!directChildSegment) return null;
+
+  return parentWithSlash + directChildSegment;
 }
 
 interface PaneState {
@@ -335,6 +370,7 @@ interface AppStoreState {
   resetAllSettings: () => void;
   resetToFactoryDefaults: (defaultPath?: string) => void;
   addBookmark: (label: string, path: string) => void;
+  addBookmarks: (items: Array<{ label?: string; path: string }>) => number;
   removeBookmark: (path: string) => void;
 
   // Tab & Navigation actions
@@ -348,7 +384,8 @@ interface AppStoreState {
   setTabColor: (pane: PaneId, tabId: string, color: string) => void;
   renameTabCustomTitle: (pane: PaneId, tabId: string, title: string) => void;
   reorderTabs: (pane: PaneId, fromIndex: number, toIndex: number) => void;
-  navigateTab: (pane: PaneId, path: string) => void;
+  navigateTab: (pane: PaneId, path: string, explicitFocusPath?: string | null) => void;
+  clearPendingFocus: (pane: PaneId, tabId: string) => void;
   goBack: (pane: PaneId) => void;
   goForward: (pane: PaneId) => void;
   clearAllTabHistory: () => void;
@@ -529,12 +566,57 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         }));
       },
 
-      addBookmark: (label, path) =>
+      addBookmark: (label, path) => {
         set((state) => {
-          const norm = path.replace(/\\/g, "/");
-          if (state.bookmarks.some((b) => b.path === norm)) return state;
-          return { bookmarks: [...state.bookmarks, { label, path: norm }] };
-        }),
+          const norm = normalizeTabPath(path);
+          if (
+            state.bookmarks.some(
+              (b) =>
+                normalizeTabPath(b.path).toLowerCase() === norm.toLowerCase()
+            )
+          ) {
+            return state;
+          }
+          return {
+            bookmarks: [
+              ...state.bookmarks,
+              { label: (label || getBaseName(norm)).trim(), path: norm },
+            ],
+          };
+        });
+        scheduleAutoSave();
+      },
+
+      addBookmarks: (items) => {
+        let addedCount = 0;
+        set((state) => {
+          const existing = new Set(
+            state.bookmarks.map((b) => normalizeTabPath(b.path).toLowerCase())
+          );
+          const newEntries: Array<{ label: string; path: string }> = [];
+
+          for (const item of items) {
+            const norm = normalizeTabPath(item.path);
+            const lower = norm.toLowerCase();
+            if (!norm || existing.has(lower)) continue;
+            existing.add(lower);
+            newEntries.push({
+              label: (item.label || getBaseName(norm)).trim(),
+              path: norm,
+            });
+            addedCount++;
+          }
+
+          if (newEntries.length === 0) return state;
+          return {
+            bookmarks: [...state.bookmarks, ...newEntries],
+          };
+        });
+        if (addedCount > 0) {
+          scheduleAutoSave();
+        }
+        return addedCount;
+      },
 
       removeBookmark: (path) =>
         set((state) => {
@@ -765,7 +847,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           };
         }),
 
-      navigateTab: (pane, rawPath) =>
+      navigateTab: (pane, rawPath, explicitFocusPath) =>
         set((state) => {
           const path = normalizeTabPath(rawPath);
           if (!path) return state;
@@ -774,6 +856,14 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           const currentActive =
             paneState.tabs.find((t) => t.id === paneState.activeTabId) ||
             paneState.tabs[0];
+
+          // 計算回到上一層或祖先目錄時應聚焦的直接子目錄
+          const targetFocusPath =
+            explicitFocusPath !== undefined
+              ? explicitFocusPath
+              : currentActive
+              ? findDirectChildPath(path, currentActive.path)
+              : null;
 
           // 1. 若目前分頁已鎖定：路徑固定不動！導航至其他路徑時自動開新分頁，並進行路徑去重
           if (currentActive?.locked) {
@@ -800,6 +890,11 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
                   [pane]: {
                     ...paneState,
                     activeTabId: existingTab.id,
+                    tabs: paneState.tabs.map((t) =>
+                      t.id === existingTab.id
+                        ? { ...t, pendingFocusPath: targetFocusPath }
+                        : t
+                    ),
                   },
                 },
               };
@@ -811,6 +906,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
                 ? currentActive.color
                 : "none";
             const newTab = createNewTab(path, inheritedColor);
+            newTab.pendingFocusPath = targetFocusPath;
             const currentIdx = paneState.tabs.findIndex(
               (t) => t.id === currentActive.id
             );
@@ -851,6 +947,11 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
                 [pane]: {
                   ...paneState,
                   activeTabId: otherTabWithSamePath.id,
+                  tabs: paneState.tabs.map((t) =>
+                    t.id === otherTabWithSamePath.id
+                      ? { ...t, pendingFocusPath: targetFocusPath }
+                      : t
+                  ),
                 },
               },
             };
@@ -885,12 +986,26 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
                     filterQuery: "",
                     selectedPaths: [],
                     lastSelectedPath: null,
+                    pendingFocusPath: targetFocusPath,
                   };
                 }),
               },
             },
           };
         }),
+
+      clearPendingFocus: (pane, tabId) =>
+        set((state) => ({
+          panes: {
+            ...state.panes,
+            [pane]: {
+              ...state.panes[pane],
+              tabs: state.panes[pane].tabs.map((t) =>
+                t.id === tabId ? { ...t, pendingFocusPath: null } : t
+              ),
+            },
+          },
+        })),
 
       goBack: (pane) =>
         set((state) => {
@@ -903,6 +1018,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             return state;
           const nextIndex = activeTab.historyIndex - 1;
           const nextPath = activeTab.history[nextIndex];
+          const pendingFocus = findDirectChildPath(nextPath, activeTab.path);
           return {
             panes: {
               ...state.panes,
@@ -917,6 +1033,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
                     historyIndex: nextIndex,
                     selectedPaths: [],
                     lastSelectedPath: null,
+                    pendingFocusPath: pendingFocus,
                   };
                 }),
               },
@@ -953,6 +1070,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
                     historyIndex: nextIndex,
                     selectedPaths: [],
                     lastSelectedPath: null,
+                    pendingFocusPath: null,
                   };
                 }),
               },

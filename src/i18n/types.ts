@@ -56,6 +56,8 @@ export interface Translations {
     details: string;
     showInExplorer: string;
     copyPath: string;
+    bookmarkDir: string;
+    batchBookmarkDirs: string;
   };
   settings: {
     title: string;

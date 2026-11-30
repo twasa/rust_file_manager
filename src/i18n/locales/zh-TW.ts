@@ -55,6 +55,8 @@ export const zhTW: Translations = {
     details: "詳細資訊...",
     showInExplorer: "在系統檔案總管中顯示",
     copyPath: "複製完整路徑",
+    bookmarkDir: "加入側邊欄書籤捷徑",
+    batchBookmarkDirs: "將選取的目錄加入書籤",
   },
   settings: {
     title: "系統設定與偏好",

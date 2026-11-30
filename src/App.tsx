@@ -107,6 +107,7 @@ export const App: React.FC = () => {
   const navigateTab = useAppStore((s) => s.navigateTab);
   const setTabSelection = useAppStore((s) => s.setTabSelection);
   const addBookmark = useAppStore((s) => s.addBookmark);
+  const addBookmarks = useAppStore((s) => s.addBookmarks);
   const initDefaultPaths = useAppStore((s) => s.initDefaultPaths);
   const triggerRefresh = useAppStore((s) => s.triggerRefresh);
 
@@ -865,6 +866,19 @@ export const App: React.FC = () => {
             notify(`已將「${entry.name}」加入書籤捷徑`);
           }
           break;
+        case "bookmark_selected_dirs":
+        case "批次加入書籤": {
+          const selectedDirs = sel.filter((e) => e.isDir);
+          if (selectedDirs.length > 0) {
+            const added = addBookmarks(
+              selectedDirs.map((d) => ({ label: d.name, path: d.path }))
+            );
+            notify(
+              `已將 ${added} 個目錄加入書籤（共選取 ${selectedDirs.length} 個目錄）`
+            );
+          }
+          break;
+        }
         case "在此目錄開啟終端機":
         case "在終端機環境開啟所屬目錄":
           if (entry) await apiOpenTerminal(entry.path);
@@ -994,6 +1008,19 @@ export const App: React.FC = () => {
               openDetailsModal([entry.path]);
             } else {
               openDetailsModal([dirPath], true);
+            }
+          } else if (
+            action.includes("加入書籤") &&
+            (action.includes("目錄") || action.includes("批次"))
+          ) {
+            const selectedDirs = sel.filter((e) => e.isDir);
+            if (selectedDirs.length > 0) {
+              const added = addBookmarks(
+                selectedDirs.map((d) => ({ label: d.name, path: d.path }))
+              );
+              notify(
+                `已將 ${added} 個目錄加入書籤（共選取 ${selectedDirs.length} 個目錄）`
+              );
             }
           } else if (action.startsWith("複製")) {
             setClipboard({ mode: "copy", paths: sel.map((s) => s.path) });

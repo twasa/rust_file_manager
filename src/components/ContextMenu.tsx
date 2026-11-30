@@ -73,6 +73,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const count = menu.selectedEntries.length;
   const isMulti = count > 1;
   const isDir = entry?.isDir ?? false;
+  const selectedDirs = menu.selectedEntries.filter((e) => e.isDir);
   const isArchive = entry?.kind === "archive";
   const isExecutableOrScript =
     entry?.kind === "executable" ||
@@ -89,17 +90,18 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const Item: React.FC<{
     icon: React.ReactNode;
     label: string;
+    actionId?: string;
     shortcut?: string;
     danger?: boolean;
     disabled?: boolean;
     onClick: () => void;
-  }> = ({ icon, label, shortcut, danger, disabled, onClick }) => (
+  }> = ({ icon, label, actionId, shortcut, danger, disabled, onClick }) => (
     <button
       type="button"
       disabled={disabled}
       onClick={() => {
         if (!disabled) {
-          onAction(label, entry);
+          onAction(actionId || label, entry);
           onClose();
         }
       }}
@@ -142,6 +144,19 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             : `檔案：${entry.name}`}
         </span>
       </div>
+
+      {/* 多選且包含目錄時：批次新增書籤捷徑 */}
+      {isMulti && selectedDirs.length > 0 && (
+        <>
+          <Item
+            icon={<BookmarkPlus size={14} className="text-purple-400" />}
+            label={`將選取的 ${selectedDirs.length} 個目錄加入書籤`}
+            actionId="bookmark_selected_dirs"
+            onClick={() => onAction("bookmark_selected_dirs", null)}
+          />
+          <div className="my-1 border-t border-slate-800" />
+        </>
+      )}
 
       {/* 針對目錄專屬功能 */}
       {entry && isDir && !isMulti && (
