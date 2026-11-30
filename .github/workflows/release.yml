@@ -86,5 +86,34 @@ jobs:
           releaseBody: "Cross-platform installers and portable binaries for Windows (.msi), Linux (.deb/.rpm/.AppImage), and macOS (.dmg/.app)."
           releaseDraft: false
           prerelease: false
-          releaseAssetNamePattern: "[name]_[version]_[arch].[ext]"
           args: --target ${{ matrix.rust_target }}
+
+      - name: Normalize Windows MSI release asset filename
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          Write-Host "Checking for MSI assets with language suffix in release $tag..."
+          $assetsJson = gh release view $tag --repo ${{ github.repository }} --json assets | ConvertFrom-Json
+          $msiAsset = $assetsJson.assets | Where-Object { $_.name -match '(_[a-zA-Z]{2}-[a-zA-Z]{2}|\.en-US|\.zh-TW)(?=\.msi$)' } | Select-Object -First 1
+          if ($msiAsset) {
+            $oldName = $msiAsset.name
+            $cleanName = $oldName -replace '(_[a-zA-Z]{2}-[a-zA-Z]{2}|\.en-US|\.zh-TW)(?=\.msi$)', ''
+            Write-Host "Found MSI asset with language suffix: $oldName"
+            $tempDir = Join-Path $env:RUNNER_TEMP "msi_normalize"
+            New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+            $downloadedFile = Join-Path $tempDir $oldName
+            $renamedFile = Join-Path $tempDir $cleanName
+            Write-Host "Downloading $oldName..."
+            gh release download $tag --repo ${{ github.repository }} --pattern $oldName --dir $tempDir
+            Rename-Item -Path $downloadedFile -NewName $renamedFile
+            Write-Host "Uploading normalized asset: $cleanName..."
+            gh release upload $tag $renamedFile --repo ${{ github.repository }} --clobber
+            Write-Host "Deleting old asset: $oldName..."
+            gh release delete-asset $tag $oldName --repo ${{ github.repository }} -y
+            Write-Host "Successfully normalized Windows MSI asset name to $cleanName!"
+          } else {
+            Write-Host "No MSI asset with language suffix found or already clean."
+          }
