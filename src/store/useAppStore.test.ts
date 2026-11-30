@@ -6,6 +6,7 @@ import {
   isConfigAutoSaveEnabled,
   saveSettingsToFile,
   flushAutoSave,
+  normalizeTabPath,
 } from "./useAppStore";
 import type { FileEntry } from "../types";
 
@@ -332,5 +333,133 @@ describe("useAppStore delete confirmation and settings", () => {
       })
     );
     expect(useAppStore.getState().bookmarks).toEqual([{ label: "Valid", path: "E:/data" }]);
+  });
+
+  describe("Locked Tab Navigation & Path Deduplication", () => {
+    it("normalizes tab paths correctly with normalizeTabPath", () => {
+      expect(normalizeTabPath("d:\\projects\\repo\\")).toBe("D:/projects/repo");
+      expect(normalizeTabPath("c:\\")).toBe("C:/");
+      expect(normalizeTabPath("C:")).toBe("C:/");
+      expect(normalizeTabPath("/var/log/")).toBe("/var/log");
+      expect(normalizeTabPath("/")).toBe("/");
+      expect(normalizeTabPath("~")).toBe("~");
+    });
+
+    it("prevents locked tab path from being modified and auto opens a new tab on navigation", () => {
+      // 準備初始分頁並鎖定
+      useAppStore.getState().initDefaultPaths("D:/locked_root");
+      const initialTabId = useAppStore.getState().panes.left.activeTabId;
+      useAppStore.getState().setTabColor("left", initialTabId, "#3b82f6");
+      useAppStore.getState().toggleTabLock("left", initialTabId);
+
+      const lockedTab = useAppStore.getState().panes.left.tabs[0];
+      expect(lockedTab.locked).toBe(true);
+      expect(lockedTab.path).toBe("D:/locked_root");
+
+      // 導航至不同路徑
+      useAppStore.getState().navigateTab("left", "D:/locked_root/child");
+
+      const paneState = useAppStore.getState().panes.left;
+      // 原鎖定分頁路徑依然固定不動！
+      const origTab = paneState.tabs.find((t) => t.id === initialTabId);
+      expect(origTab?.path).toBe("D:/locked_root");
+      expect(origTab?.locked).toBe(true);
+
+      // 自動建立了新分頁，且成為作用中分頁，並繼承父分頁顏色
+      expect(paneState.tabs.length).toBe(2);
+      const newActiveTab = paneState.tabs.find((t) => t.id === paneState.activeTabId);
+      expect(newActiveTab?.id).not.toBe(initialTabId);
+      expect(newActiveTab?.path).toBe("D:/locked_root/child");
+      expect(newActiveTab?.locked).toBe(false);
+      expect(newActiveTab?.color).toBe("#3b82f6");
+      // 新分頁應緊鄰插入於鎖定分頁後方 (index 1)
+      expect(paneState.tabs[1].id).toBe(newActiveTab?.id);
+    });
+
+    it("deduplicates tabs: switches to existing tab instead of creating duplicate when path already exists", () => {
+      useAppStore.getState().initDefaultPaths("D:/root");
+      const lockedTabId = useAppStore.getState().panes.left.activeTabId;
+      useAppStore.getState().toggleTabLock("left", lockedTabId);
+
+      // 第一次從鎖定分頁導航至 /sub1 -> 自動開新分頁
+      useAppStore.getState().navigateTab("left", "D:/sub1");
+      expect(useAppStore.getState().panes.left.tabs.length).toBe(2);
+      const sub1TabId = useAppStore.getState().panes.left.activeTabId;
+      expect(sub1TabId).not.toBe(lockedTabId);
+
+      // 切換回鎖定分頁
+      useAppStore.getState().setActiveTab("left", lockedTabId);
+      expect(useAppStore.getState().panes.left.activeTabId).toBe(lockedTabId);
+
+      // 第二次在鎖定分頁再次點擊 /sub1 (大小寫/反斜線等價)
+      useAppStore.getState().navigateTab("left", "d:\\sub1\\");
+
+      // 應直接切換至既有分頁 sub1TabId，不得增加重複分頁！
+      expect(useAppStore.getState().panes.left.tabs.length).toBe(2);
+      expect(useAppStore.getState().panes.left.activeTabId).toBe(sub1TabId);
+    });
+
+    it("stays on locked tab when navigating to its own path", () => {
+      useAppStore.getState().initDefaultPaths("D:/home");
+      const lockedTabId = useAppStore.getState().panes.left.activeTabId;
+      useAppStore.getState().toggleTabLock("left", lockedTabId);
+
+      // 在鎖定分頁重複導航至自身路徑
+      useAppStore.getState().navigateTab("left", "d:/home/");
+      expect(useAppStore.getState().panes.left.tabs.length).toBe(1);
+      expect(useAppStore.getState().panes.left.activeTabId).toBe(lockedTabId);
+    });
+
+    it("prevents goBack and goForward on locked tabs", () => {
+      // 先在未鎖定時導航產生歷史
+      useAppStore.getState().initDefaultPaths("D:/step1");
+      useAppStore.getState().navigateTab("left", "D:/step2");
+      const tabId = useAppStore.getState().panes.left.activeTabId;
+      expect(useAppStore.getState().panes.left.tabs[0].historyIndex).toBe(1);
+
+      // 鎖定此分頁
+      useAppStore.getState().toggleTabLock("left", tabId);
+
+      // 嘗試上一頁與下一頁
+      useAppStore.getState().goBack("left");
+      expect(useAppStore.getState().panes.left.tabs[0].path).toBe("D:/step2");
+      expect(useAppStore.getState().panes.left.tabs[0].historyIndex).toBe(1);
+
+      useAppStore.getState().goForward("left");
+      expect(useAppStore.getState().panes.left.tabs[0].path).toBe("D:/step2");
+      expect(useAppStore.getState().panes.left.tabs[0].historyIndex).toBe(1);
+    });
+
+    it("deduplicates when addTab is called with an existing path, unless forceNew is specified", () => {
+      useAppStore.getState().initDefaultPaths("D:/initial");
+      const firstTabId = useAppStore.getState().panes.left.activeTabId;
+
+      // 呼叫 addTab 傳入既有路徑 -> 切換至該分頁
+      useAppStore.getState().addTab("left", "D:/initial");
+      expect(useAppStore.getState().panes.left.tabs.length).toBe(1);
+      expect(useAppStore.getState().panes.left.activeTabId).toBe(firstTabId);
+
+      // 呼叫 addTab 傳入新路徑 -> 開立新分頁
+      useAppStore.getState().addTab("left", "D:/new_path");
+      expect(useAppStore.getState().panes.left.tabs.length).toBe(2);
+
+      // 呼叫 addTab forceNew=true -> 強制開立新分頁
+      useAppStore.getState().addTab("left", "D:/new_path", "none", true);
+      expect(useAppStore.getState().panes.left.tabs.length).toBe(3);
+    });
+
+    it("switches to existing tab when an unlocked tab navigates to an already-open path", () => {
+      useAppStore.getState().initDefaultPaths("D:/tab1");
+      const tab1Id = useAppStore.getState().panes.left.activeTabId;
+
+      // 建立第二個分頁
+      useAppStore.getState().addTab("left", "D:/tab2", "none", true);
+      expect(useAppStore.getState().panes.left.tabs.length).toBe(2);
+      expect(useAppStore.getState().panes.left.activeTabId).not.toBe(tab1Id);
+
+      // 在 tab2 中導航至 tab1 的路徑 -> 智慧切換回 tab1，避免分頁路徑重複
+      useAppStore.getState().navigateTab("left", "D:/tab1");
+      expect(useAppStore.getState().panes.left.activeTabId).toBe(tab1Id);
+    });
   });
 });

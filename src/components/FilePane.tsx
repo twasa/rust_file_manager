@@ -907,21 +907,23 @@ export const FilePane: React.FC<FilePaneProps> = ({
       <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900/90 border-b border-slate-800 text-xs">
         <button
           type="button"
-          disabled={!activeTab || activeTab.historyIndex <= 0}
+          disabled={!activeTab || activeTab.locked || activeTab.historyIndex <= 0}
           onClick={() => goBack(pane)}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30"
-          title="上一頁 (Alt+Left)"
+          title={activeTab?.locked ? "分頁已鎖定，路徑固定" : "上一頁 (Alt+Left)"}
         >
           <ArrowLeft size={14} />
         </button>
         <button
           type="button"
           disabled={
-            !activeTab || activeTab.historyIndex >= activeTab.history.length - 1
+            !activeTab ||
+            activeTab.locked ||
+            activeTab.historyIndex >= activeTab.history.length - 1
           }
           onClick={() => goForward(pane)}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30"
-          title="下一頁 (Alt+Right)"
+          title={activeTab?.locked ? "分頁已鎖定，路徑固定" : "下一頁 (Alt+Right)"}
         >
           <ArrowRight size={14} />
         </button>

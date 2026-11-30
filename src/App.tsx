@@ -647,7 +647,7 @@ export const App: React.FC = () => {
           break;
         }
         case "new_tab": {
-          addTab(activePane, currentTab.path);
+          addTab(activePane, currentTab.path, "none", true);
           break;
         }
         case "close_tab": {
@@ -660,7 +660,11 @@ export const App: React.FC = () => {
         }
         case "lock_tab": {
           toggleTabLock(activePane, currentTab.id);
-          notify(currentTab.locked ? "已解除分頁鎖定" : "已鎖定目前分頁");
+          notify(
+            currentTab.locked
+              ? "已解除分頁鎖定"
+              : "已鎖定目前分頁 (路徑固定，切換路徑自動開新分頁)"
+          );
           break;
         }
         case "refresh": {

@@ -214,8 +214,27 @@ export function sanitizeTabHistory(
   return { history: list, historyIndex: idx };
 }
 
+export function normalizeTabPath(p: string): string {
+  if (!p) return "";
+  let norm = p.trim().replace(/\\/g, "/");
+  // Normalize Windows drive letter, e.g. "c:/" -> "C:/" or "d:" -> "D:/"
+  if (/^[a-zA-Z]:/.test(norm)) {
+    norm = norm[0].toUpperCase() + norm.slice(1);
+    if (norm.length === 2) {
+      norm += "/";
+    }
+  }
+  // Remove redundant trailing slashes, but keep "/" or "C:/"
+  if (norm.length > 3 && norm.endsWith("/")) {
+    norm = norm.replace(/\/+$/, "");
+  } else if (norm.length > 1 && !/^[a-zA-Z]:\/$/.test(norm) && norm.endsWith("/")) {
+    norm = norm.replace(/\/+$/, "");
+  }
+  return norm;
+}
+
 export function createNewTab(path: string, color = "none"): TabItem {
-  const normalized = path.replace(/\\/g, "/");
+  const normalized = normalizeTabPath(path);
   return {
     id: `tab_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     title: getBaseName(normalized),
@@ -320,7 +339,7 @@ interface AppStoreState {
 
   // Tab & Navigation actions
   initDefaultPaths: (defaultPath: string) => void;
-  addTab: (pane: PaneId, path?: string, color?: string) => void;
+  addTab: (pane: PaneId, path?: string, color?: string, forceNew?: boolean) => void;
   closeTab: (pane: PaneId, tabId: string) => void;
   closeOtherTabs: (pane: PaneId, keepTabId: string) => void;
   duplicateTab: (pane: PaneId, tabId: string) => void;
@@ -552,13 +571,49 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           };
         }),
 
-      addTab: (pane, path, color = "none") =>
+      addTab: (pane, path, color = "none", forceNew = false) =>
         set((state) => {
           const paneState = state.panes[pane];
           const currentActive =
             paneState.tabs.find((t) => t.id === paneState.activeTabId) ||
             paneState.tabs[0];
-          const targetPath = path || currentActive?.path || "D:/";
+
+          // 若顯式指定目標路徑且未要求強制開新分頁，先檢查是否已有相同路徑的分頁存在（路徑去重）
+          if (path && !forceNew) {
+            const normalized = normalizeTabPath(path);
+            const existingTab = paneState.tabs.find(
+              (t) =>
+                normalizeTabPath(t.path).toLowerCase() ===
+                normalized.toLowerCase()
+            );
+            if (existingTab) {
+              return {
+                activePane: pane,
+                panes: {
+                  ...state.panes,
+                  [pane]: {
+                    ...paneState,
+                    activeTabId: existingTab.id,
+                  },
+                },
+              };
+            }
+            const newTab = createNewTab(normalized, color);
+            return {
+              activePane: pane,
+              panes: {
+                ...state.panes,
+                [pane]: {
+                  tabs: [...paneState.tabs, newTab],
+                  activeTabId: newTab.id,
+                },
+              },
+            };
+          }
+
+          const targetPath = path
+            ? normalizeTabPath(path)
+            : currentActive?.path || "D:/";
           const newTab = createNewTab(targetPath, color);
           return {
             activePane: pane,
@@ -712,8 +767,96 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
 
       navigateTab: (pane, rawPath) =>
         set((state) => {
-          const path = rawPath.replace(/\\/g, "/");
+          const path = normalizeTabPath(rawPath);
+          if (!path) return state;
+
           const paneState = state.panes[pane];
+          const currentActive =
+            paneState.tabs.find((t) => t.id === paneState.activeTabId) ||
+            paneState.tabs[0];
+
+          // 1. 若目前分頁已鎖定：路徑固定不動！導航至其他路徑時自動開新分頁，並進行路徑去重
+          if (currentActive?.locked) {
+            // 若目標路徑與已鎖定分頁相同，保持在目前鎖定分頁
+            if (
+              normalizeTabPath(currentActive.path).toLowerCase() ===
+              path.toLowerCase()
+            ) {
+              return { activePane: pane };
+            }
+
+            // 檢查該面板是否已有相同路徑的分頁（避免產生大量相同路徑的分頁）
+            const existingTab = paneState.tabs.find(
+              (t) =>
+                normalizeTabPath(t.path).toLowerCase() === path.toLowerCase()
+            );
+
+            if (existingTab) {
+              // 直接切換至該既有分頁
+              return {
+                activePane: pane,
+                panes: {
+                  ...state.panes,
+                  [pane]: {
+                    ...paneState,
+                    activeTabId: existingTab.id,
+                  },
+                },
+              };
+            }
+
+            // 無既有分頁，自動建立新分頁並緊鄰插入於目前鎖定分頁後方
+            const inheritedColor =
+              currentActive.color && currentActive.color !== "none"
+                ? currentActive.color
+                : "none";
+            const newTab = createNewTab(path, inheritedColor);
+            const currentIdx = paneState.tabs.findIndex(
+              (t) => t.id === currentActive.id
+            );
+            const nextTabs = [...paneState.tabs];
+            if (currentIdx !== -1) {
+              nextTabs.splice(currentIdx + 1, 0, newTab);
+            } else {
+              nextTabs.push(newTab);
+            }
+
+            return {
+              activePane: pane,
+              panes: {
+                ...state.panes,
+                [pane]: {
+                  ...paneState,
+                  tabs: nextTabs,
+                  activeTabId: newTab.id,
+                },
+              },
+            };
+          }
+
+          // 2. 若目前分頁未鎖定：
+          // 檢查該面板是否有其他分頁已在此路徑（避免分頁路徑重複）
+          const otherTabWithSamePath = paneState.tabs.find(
+            (t) =>
+              t.id !== currentActive?.id &&
+              normalizeTabPath(t.path).toLowerCase() === path.toLowerCase()
+          );
+
+          if (otherTabWithSamePath) {
+            // 切換至已開啟該路徑之分頁
+            return {
+              activePane: pane,
+              panes: {
+                ...state.panes,
+                [pane]: {
+                  ...paneState,
+                  activeTabId: otherTabWithSamePath.id,
+                },
+              },
+            };
+          }
+
+          // 未鎖定分頁在原地正常導覽
           return {
             activePane: pane,
             panes: {
@@ -752,16 +895,21 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
       goBack: (pane) =>
         set((state) => {
           const paneState = state.panes[pane];
+          const activeTab = paneState.tabs.find(
+            (t) => t.id === paneState.activeTabId
+          );
+          // 若目前分頁已鎖定，路徑固定不動，不允許歷史導航
+          if (!activeTab || activeTab.locked || activeTab.historyIndex <= 0)
+            return state;
+          const nextIndex = activeTab.historyIndex - 1;
+          const nextPath = activeTab.history[nextIndex];
           return {
             panes: {
               ...state.panes,
               [pane]: {
                 ...paneState,
                 tabs: paneState.tabs.map((t) => {
-                  if (t.id !== paneState.activeTabId || t.historyIndex <= 0)
-                    return t;
-                  const nextIndex = t.historyIndex - 1;
-                  const nextPath = t.history[nextIndex];
+                  if (t.id !== activeTab.id) return t;
                   return {
                     ...t,
                     path: nextPath,
@@ -779,19 +927,25 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
       goForward: (pane) =>
         set((state) => {
           const paneState = state.panes[pane];
+          const activeTab = paneState.tabs.find(
+            (t) => t.id === paneState.activeTabId
+          );
+          // 若目前分頁已鎖定，路徑固定不動，不允許歷史導航
+          if (
+            !activeTab ||
+            activeTab.locked ||
+            activeTab.historyIndex >= activeTab.history.length - 1
+          )
+            return state;
+          const nextIndex = activeTab.historyIndex + 1;
+          const nextPath = activeTab.history[nextIndex];
           return {
             panes: {
               ...state.panes,
               [pane]: {
                 ...paneState,
                 tabs: paneState.tabs.map((t) => {
-                  if (
-                    t.id !== paneState.activeTabId ||
-                    t.historyIndex >= t.history.length - 1
-                  )
-                    return t;
-                  const nextIndex = t.historyIndex + 1;
-                  const nextPath = t.history[nextIndex];
+                  if (t.id !== activeTab.id) return t;
                   return {
                     ...t,
                     path: nextPath,
