@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **鎖定分頁路徑固定防護、導航自動開新分頁與智慧路徑去重 (Locked Tab Fixed Path & Auto-New Tab & Path Deduplication)** (`src/store/useAppStore.ts`, `src/components/FilePane.tsx`, `src/components/TabBar.tsx`, `src/App.tsx`, `README.md`):
+  - 當分頁處於鎖定狀態時，禁止在原地變更其瀏覽路徑，並停用上一頁 / 下一頁歷史導航按鈕，實現路徑絕對凍結。
+  - 在鎖定分頁中點選子資料夾、上一層目錄或側邊欄捷徑時，自動建立新分頁並緊鄰插入於目前鎖定分頁後方，同時繼承標籤色彩。
+  - 內建智慧路徑去重 (Path Deduplication) 機制：切換或開啟分頁時，若目前面板已有指向相同路徑之分頁，自動平滑切換至既有分頁，杜絕無限膨脹的重複分頁。
+  - 於 `useAppStore.test.ts` 新增 7 項完整單元測試覆蓋鎖定導航、歷史攔截與路徑正規化去重邏輯。
+
 ### Fixed
 - **徹底修復雲端發布流程 Windows MSI 檔名後綴問題 (Release Workflow MSI Filename Normalization)** (`.github/workflows/release.yml`, `src-tauri/tauri.conf.json`):
   - 將 `tauri.conf.json` 中之 WiX `language` 從陣列 `["zh-TW"]` 改為單一字串 `"zh-TW"`，防止 WiX bundler 強制附加多語言尾綴。
