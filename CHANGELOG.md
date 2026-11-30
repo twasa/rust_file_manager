@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+### Added
+- **回到上一層目錄游標位置記憶 (Parent Navigation Cursor Memory)** (`src/types.ts`, `src/store/useAppStore.ts`, `src/components/FilePane.tsx`, `README.md`):
+  - 進入子目錄後，無論透過工具列「上一層目錄 (Backspace)」、鍵盤快捷鍵、路徑麵包屑或「上一頁 (Alt+Left)」返回父目錄，游標與焦點選取皆會自動定位並停留於剛退出的子目錄項目上。
+  - 虛擬列表 (`rowVirtualizer.scrollToIndex` / `scrollIntoView`) 自動滾動至該項目所在位置，免除在巨量檔案目錄中重新尋找位置的困擾。
+- **多選目錄右鍵批次新增書籤 (Batch Bookmarking)** (`src/components/ContextMenu.tsx`, `src/store/useAppStore.ts`, `src/App.tsx`, `src/i18n/`, `README.md`):
+  - 在檔案列表中多選項目且包含資料夾時，右鍵選單動態呈現「將選取的 N 個目錄加入書籤」動作項目。
+  - 支援大小寫不敏感之智慧路徑去重，並自動持久化寫入磁碟 `settings.json`。
+- **單元測試與國際化對齊** (`src/store/useAppStore.test.ts`, `src/i18n/`):
+  - 補齊 `findDirectChildPath`、`pendingFocusPath` 與 `addBookmarks` 去重測試。
+  - 擴充繁中與英文多語系翻譯字典與型別宣告。
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
