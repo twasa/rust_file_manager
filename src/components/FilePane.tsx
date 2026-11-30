@@ -103,6 +103,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const setTabViewMode = useAppStore((s) => s.setTabViewMode);
   const setTabFilterQuery = useAppStore((s) => s.setTabFilterQuery);
   const setTabSelection = useAppStore((s) => s.setTabSelection);
+  const clearPendingFocus = useAppStore((s) => s.clearPendingFocus);
 
   const activeTab = useMemo(
     () =>
@@ -265,6 +266,69 @@ export const FilePane: React.FC<FilePaneProps> = ({
   useEffect(() => {
     rowVirtualizer.measure();
   }, [fontSettings.rowHeightPx, rowVirtualizer]);
+
+  // 當回到上一層或歷史導覽時，若有 pendingFocusPath 則自動選取該子目錄並滾動至可見區域
+  useEffect(() => {
+    const focusTarget = activeTab?.pendingFocusPath;
+    if (!focusTarget || loading || !listing) return;
+
+    // 比對路徑時標準化並忽略大小寫
+    const normTarget = focusTarget.replace(/\\/g, "/").toLowerCase();
+    const targetIndex = processedEntries.findIndex(
+      (e) => e.path.replace(/\\/g, "/").toLowerCase() === normTarget
+    );
+
+    if (targetIndex !== -1) {
+      const targetEntry = processedEntries[targetIndex];
+      setTabSelection(pane, [targetEntry.path], targetEntry.path);
+      navAnchorRef.current = {
+        anchorPath: targetEntry.path,
+        cursorPath: targetEntry.path,
+      };
+
+      if (activeTab?.id) {
+        clearPendingFocus(pane, activeTab.id);
+      }
+
+      // 滾動至該項目所在位置 (列表檢視使用 rowVirtualizer，網格檢視使用 scrollIntoView)
+      requestAnimationFrame(() => {
+        if (activeTab?.viewMode !== "grid") {
+          rowVirtualizer.scrollToIndex(targetIndex, { align: "auto" });
+        } else {
+          const gridItems = parentRef.current?.querySelectorAll<HTMLElement>(
+            "[data-grid-item-path]"
+          );
+          if (gridItems) {
+            for (const item of gridItems) {
+              const itemPath = (item.getAttribute("data-grid-item-path") || "")
+                .replace(/\\/g, "/")
+                .toLowerCase();
+              if (itemPath === normTarget) {
+                item.scrollIntoView({ block: "nearest", inline: "nearest" });
+                break;
+              }
+            }
+          }
+        }
+      });
+    } else if (processedEntries.length > 0) {
+      // 若目標子目錄不存在（如已被刪除），清空 pendingFocusPath 避免後續重複嘗試
+      if (activeTab?.id) {
+        clearPendingFocus(pane, activeTab.id);
+      }
+    }
+  }, [
+    activeTab?.id,
+    activeTab?.pendingFocusPath,
+    activeTab?.viewMode,
+    processedEntries,
+    loading,
+    listing,
+    pane,
+    setTabSelection,
+    clearPendingFocus,
+    rowVirtualizer,
+  ]);
 
   // 依指定模式圈選原地改名輸入框範圍：
   // - "stem": 僅全選主檔名 (不含 .ext)

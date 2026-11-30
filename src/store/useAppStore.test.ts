@@ -7,6 +7,7 @@ import {
   saveSettingsToFile,
   flushAutoSave,
   normalizeTabPath,
+  findDirectChildPath,
 } from "./useAppStore";
 import type { FileEntry } from "../types";
 
@@ -460,6 +461,77 @@ describe("useAppStore delete confirmation and settings", () => {
       // 在 tab2 中導航至 tab1 的路徑 -> 智慧切換回 tab1，避免分頁路徑重複
       useAppStore.getState().navigateTab("left", "D:/tab1");
       expect(useAppStore.getState().panes.left.activeTabId).toBe(tab1Id);
+    });
+  });
+
+  describe("parent navigation cursor memory and batch bookmarks", () => {
+    it("computes direct child path correctly using findDirectChildPath", () => {
+      expect(findDirectChildPath("D:/projects", "D:/projects/repo/src")).toBe(
+        "D:/projects/repo"
+      );
+      expect(findDirectChildPath("D:/projects", "D:/projects/repo")).toBe(
+        "D:/projects/repo"
+      );
+      expect(findDirectChildPath("D:/", "D:/projects/repo")).toBe("D:/projects");
+      expect(findDirectChildPath("/home/user", "/home/user/docs/report.pdf")).toBe(
+        "/home/user/docs"
+      );
+      // Not a descendant or same path
+      expect(findDirectChildPath("D:/projects", "D:/projects")).toBeNull();
+      expect(findDirectChildPath("D:/projects", "C:/other/path")).toBeNull();
+      expect(findDirectChildPath("D:/projects/a", "D:/projects/b")).toBeNull();
+    });
+
+    it("sets pendingFocusPath when navigating to a parent directory via navigateTab", () => {
+      useAppStore.getState().initDefaultPaths("D:/parent/child_folder");
+      useAppStore.getState().navigateTab("left", "D:/parent");
+      const activeTab = useAppStore
+        .getState()
+        .panes.left.tabs.find(
+          (t) => t.id === useAppStore.getState().panes.left.activeTabId
+        );
+      expect(activeTab?.path).toBe("D:/parent");
+      expect(activeTab?.pendingFocusPath).toBe("D:/parent/child_folder");
+
+      // clearPendingFocus resets it
+      useAppStore.getState().clearPendingFocus("left", activeTab!.id);
+      const updatedTab = useAppStore
+        .getState()
+        .panes.left.tabs.find((t) => t.id === activeTab!.id);
+      expect(updatedTab?.pendingFocusPath).toBeNull();
+    });
+
+    it("sets pendingFocusPath when navigating back via goBack", () => {
+      useAppStore.getState().initDefaultPaths("D:/parent");
+      useAppStore.getState().navigateTab("left", "D:/parent/sub_dir");
+      expect(useAppStore.getState().panes.left.tabs[0].path).toBe(
+        "D:/parent/sub_dir"
+      );
+
+      useAppStore.getState().goBack("left");
+      const activeTab = useAppStore.getState().panes.left.tabs[0];
+      expect(activeTab.path).toBe("D:/parent");
+      expect(activeTab.pendingFocusPath).toBe("D:/parent/sub_dir");
+    });
+
+    it("supports batch adding bookmarks with addBookmarks and deduplicates", () => {
+      useAppStore.getState().addBookmark("Existing", "D:/existing");
+      expect(useAppStore.getState().bookmarks.length).toBe(1);
+
+      const added = useAppStore.getState().addBookmarks([
+        { label: "Existing Duplicate", path: "d:/existing/" }, // duplicate, should be skipped
+        { label: "Folder 1", path: "D:/folder1" },
+        { label: "Folder 2", path: "D:/folder2" },
+      ]);
+
+      expect(added).toBe(2);
+      const currentBookmarks = useAppStore.getState().bookmarks;
+      expect(currentBookmarks.length).toBe(3);
+      expect(currentBookmarks.map((b) => b.path)).toEqual([
+        "D:/existing",
+        "D:/folder1",
+        "D:/folder2",
+      ]);
     });
   });
 });

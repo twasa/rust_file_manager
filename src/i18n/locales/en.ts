@@ -55,6 +55,8 @@ export const en: Translations = {
     details: "Details...",
     showInExplorer: "Show in System Explorer",
     copyPath: "Copy Full Path",
+    bookmarkDir: "Add to Bookmarks",
+    batchBookmarkDirs: "Add Selected Directories to Bookmarks",
   },
   settings: {
     title: "Settings & Preferences",
