@@ -105,7 +105,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
               } ${
                 dragOverTabId === tab.id ? "ring-2 ring-blue-500 bg-blue-500/20" : ""
               }`}
-              title={`${tab.path}${tab.locked ? " (分頁已鎖定，防止誤關)" : ""}`}
+              title={`${tab.path}${tab.locked ? " (分頁已鎖定，路徑固定)" : ""}`}
             >
               {/* 顏色圓點標記 */}
               {hasColor && (
@@ -117,7 +117,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
 
               {/* 鎖定圖示 */}
               {tab.locked && (
-                <span title="已鎖定分頁（點擊右鍵可解鎖）" className="shrink-0 flex items-center">
+                <span title="已鎖定分頁（路徑固定，點擊按鈕或右鍵可解鎖）" className="shrink-0 flex items-center">
                   <Lock size={12} className="text-amber-400" />
                 </span>
               )}
@@ -158,7 +158,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
 
         <button
           type="button"
-          onClick={() => addTab(pane)}
+          onClick={() => addTab(pane, undefined, "none", true)}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white transition-colors shrink-0"
           title={`${t.tabBar.newTab} (Ctrl+T)`}
         >
@@ -204,7 +204,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
               ) : (
                 <>
                   <Lock size={14} className="text-amber-400" />
-                  <span>鎖定分頁 (避免誤關閉)</span>
+                  <span>鎖定分頁 (路徑固定，導航自動開新分頁)</span>
                 </>
               )}
             </button>
