@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 新增跨平台 Node.js 腳本 `scripts/extract-changelog.mjs` 與對應單元測試，於發布工作流自動從 `CHANGELOG.md` 擷取該版號之 `Added` / `Fixed` / `Changed` 完整變更紀錄並填入 GitHub Release 頁面說明，取代過往固定單行預設字串。
 - **預設英文更新日誌與雙語切換列 (English-Default Changelog & Bilingual Switcher)** (`CHANGELOG.md`, `CHANGELOG.zh-TW.md`):
   - 將主 `CHANGELOG.md` 統一改為英文，供 GitHub Releases 自動擷取與國際社群檢視，並於 `CHANGELOG.zh-TW.md` 保留完整繁體中文更新紀錄與頂部語言切換連結。
+- **發布產物 `SHA256SUMS.txt` 自動校驗檔與簽章聲明更新** (`.github/workflows/release.yml`, `README.md`, `README.zh-TW.md`, `CODE_SIGNING.md`):
+  - 於 `.github/workflows/release.yml` 新增 `publish-checksums` 後置任務，待全平台建置與檔名正規化完成後自動計算並上傳涵蓋所有產物之 `SHA256SUMS.txt`。
+  - 移除 `README.md`、`README.zh-TW.md` 與 `CODE_SIGNING.md` 中尚未核准之 SignPath Foundation 署名條文，改以誠實說明目前簽章現況與校驗方式。
 
 ## [0.7.1] - 2026-12-01
 

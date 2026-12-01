@@ -13,7 +13,7 @@ Windows evaluates downloaded executables and `.msi` installers through two disti
 
 | Signing Method | Authenticode / UAC Verified Publisher | Eliminates SmartScreen for Public Browser Downloads | Intended Use |
 | :--- | :--- | :--- | :--- |
-| **Public CA / SignPath Foundation** | Yes (globally trusted) | Yes (builds cloud reputation under a publicly trusted CA) | Official public GitHub Releases |
+| **Publicly Trusted CA (Planned)** | Yes (globally trusted) | Yes (builds cloud reputation under a publicly trusted CA) | Future public GitHub Releases |
 | **Local Self-Signed Certificate** | Yes (on machines where the `.cer` is imported) | **No** (SmartScreen ignores locally imported self-signed root CAs) | Local development, CI dry runs, and private testing |
 
 > **Note on Local Testing:** On a development or test machine, binaries built locally or downloaded via CLI (`gh release download`) do not receive a browser `Zone.Identifier` tag. If you download an artifact via a browser for local testing, you can clear the Mark of the Web with `Unblock-File -Path .\Rust.File.Manager_*.msi`.
@@ -23,8 +23,8 @@ Windows evaluates downloaded executables and `.msi` installers through two disti
 ## 2. Official Release Signing Policy
 
 - Official Windows release builds are produced transparently on GitHub-hosted Actions runners from tagged commits in this public repository ([`.github/workflows/release.yml`](.github/workflows/release.yml)).
-- Release artifacts are accompanied by `SHA256SUMS.txt` checksums for integrity verification.
-- For SignPath-signed releases, free code signing is provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+- Release artifacts are accompanied by `SHA256SUMS.txt` checksums automatically published by the release workflow for integrity verification.
+- Public GitHub Releases do not currently use a publicly trusted CA certificate, so Windows SmartScreen may display an "Unknown Publisher" prompt for browser-downloaded installers. Always verify downloaded installers against `SHA256SUMS.txt`.
 
 ---
 

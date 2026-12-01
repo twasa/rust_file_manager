@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added cross-platform Node.js extractor `scripts/extract-changelog.mjs` with Vitest unit tests (`scripts/extract-changelog.test.mjs`) to automatically extract the matching `## [X.Y.Z]` section from `CHANGELOG.md` into the GitHub Release body instead of using a static one-liner.
 - **English-Default Changelog & Bilingual Switcher** (`CHANGELOG.md`, `CHANGELOG.zh-TW.md`):
   - Standardized `CHANGELOG.md` in English for GitHub Releases and international contributors, while preserving the full Traditional Chinese changelog in `CHANGELOG.zh-TW.md` with a top language switcher banner.
+- **Automated Release Checksums (`SHA256SUMS.txt`) & Code Signing Policy Update** (`.github/workflows/release.yml`, `README.md`, `README.zh-TW.md`, `CODE_SIGNING.md`):
+  - Added a post-build `publish-checksums` job to `.github/workflows/release.yml` that computes and uploads `SHA256SUMS.txt` covering all cross-platform release artifacts after all matrix builds finish.
+  - Removed premature SignPath Foundation attribution from `README.md`, `README.zh-TW.md`, and `CODE_SIGNING.md` and clarified current checksum verification and signing status.
 
 ## [0.7.1] - 2026-12-01
 

@@ -142,7 +142,7 @@ Release artifacts and `SHA256SUMS.txt` are generated in `release-artifacts/`. Of
 - **Privacy & Network Guarantee:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 - **Team Roles:**
   - Maintainer / Author / Approver: William Wang (`@twasa`)
-- **Signing Infrastructure:** For SignPath-signed releases, free code signing is provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [`CODE_SIGNING.md`](CODE_SIGNING.md) for signing architecture and local development details.
+- **Signing & Integrity:** Official release artifacts are accompanied by `SHA256SUMS.txt` checksums for integrity verification. Public releases do not currently use a publicly trusted CA certificate (so Windows SmartScreen may show a warning on browser downloads); see [`CODE_SIGNING.md`](CODE_SIGNING.md) for verification instructions and local development signing details.
 
 ### Privacy Policy
 Rust File Manager runs strictly locally and does not collect or transmit any personal data or telemetry. See [`PRIVACY.md`](PRIVACY.md) for the full Privacy Policy.
