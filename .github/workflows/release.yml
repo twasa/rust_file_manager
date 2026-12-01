@@ -121,3 +121,32 @@ jobs:
           } else {
             Write-Host "No MSI asset with language suffix found or already clean."
           }
+
+  publish-checksums:
+    needs: build-tauri
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate and upload SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          work_dir="$(mktemp -d)"
+          gh release download "$RELEASE_TAG" --repo "$REPO" --dir "$work_dir" --clobber
+          rm -f "$work_dir/SHA256SUMS.txt"
+          (
+            cd "$work_dir"
+            LC_ALL=C find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\n' \
+              | sort \
+              | tr '\n' '\0' \
+              | xargs -0 -r sha256sum > SHA256SUMS.txt
+          )
+          if [ ! -s "$work_dir/SHA256SUMS.txt" ]; then
+            echo "No release assets found to hash for $RELEASE_TAG" >&2
+            exit 1
+          fi
+          cat "$work_dir/SHA256SUMS.txt"
+          gh release upload "$RELEASE_TAG" "$work_dir/SHA256SUMS.txt" --repo "$REPO" --clobber

@@ -389,7 +389,7 @@ xattr -cr "/Applications/Rust File Manager.app"
 - **Privacy & Network Guarantee:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 - **Team Roles:**
   - Maintainer / Author / Approver: William Wang (`@twasa`)
-- **Signing Infrastructure:** For SignPath-signed releases, free code signing is provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [`CODE_SIGNING.md`](CODE_SIGNING.md) for local signing details.
+- **簽章現況與完整性校驗 (Signing & Integrity)：** 官方發布產物皆隨附 `SHA256SUMS.txt` 供驗證檔案完整性。公開發行版目前尚未導入公開信任 CA 憑證（透過瀏覽器下載安裝檔時 Windows SmartScreen 可能會出現提示）；驗證方式與本機開發簽章說明請見 [`CODE_SIGNING.md`](CODE_SIGNING.md)。
 
 ### Privacy Policy
 Rust File Manager runs strictly locally and does not collect or transmit any personal data or telemetry. See [`PRIVACY.md`](PRIVACY.md) for the full Privacy Policy.
