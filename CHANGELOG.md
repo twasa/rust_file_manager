@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **修復進入子目錄再返回上層時游標未記住位置之競態缺陷 (Parent Cursor Restoration Race Fix)** (`src/utils/focusRestoration.ts`, `src/components/FilePane.tsx`, `src/store/useAppStore.ts`, `src/App.tsx`):
+  - 修正返回父目錄當下 `FilePane` 尚未載入新目錄前，因舊子目錄 `listing` 尚未切換而誤判目標不存在並提早清空 `pendingFocusPath` 之 React 生命週期競態問題。
+  - 新增 `loadedPath` 請求來源路徑比對與請求序號 (`loadRequestIdRef`) 防護，確保僅在父目錄真正載入完成後才選取並置中捲動至剛退出的子目錄（並支援 symlink / junction 規範化路徑回退比對）。
+  - 補齊 `Alt+Left` / `Alt+Right` 鍵盤歷史導覽捷徑、修正 POSIX 根目錄 `/` 返回邏輯，並於 `goBack` / `goForward` 時同步清空搜尋過濾條件以免遮蔽目標目錄。
+
 ## [0.7.0] - 2026-12-01
 
 ### Added
