@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Rust File Manager — 跨平台高效能檔案總管",
+        "title": "Rust File Manager",
         "width": 1380,
         "height": 860,
         "minWidth": 900,
@@ -72,7 +72,7 @@
         ]
       },
       "wix": {
-        "language": "zh-TW"
+        "language": "en-US"
       }
     }
   }
