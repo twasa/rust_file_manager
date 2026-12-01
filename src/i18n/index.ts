@@ -42,7 +42,7 @@ export function useTranslation() {
   const setLanguage = useAppStore((state) => state.setLanguage);
 
   const effectiveLanguage = getEffectiveLanguage(currentLanguageSetting);
-  const t = translations[effectiveLanguage] || zhTW;
+  const t = translations[effectiveLanguage] || en;
 
   return {
     t,
