@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **自動化 GitHub Release 更新說明擷取 (Automated Release Notes from CHANGELOG)** (`.github/workflows/release.yml`, `scripts/extract-changelog.mjs`):
+  - 新增跨平台 Node.js 腳本 `scripts/extract-changelog.mjs` 與對應單元測試，於發布工作流自動從 `CHANGELOG.md` 擷取該版號之 `Added` / `Fixed` / `Changed` 完整變更紀錄並填入 GitHub Release 頁面說明，取代過往固定單行預設字串。
+
 ## [0.7.1] - 2026-12-01
 
 ### Fixed
