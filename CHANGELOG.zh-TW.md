@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Playwright + WebView2 CDP 全自動功能展示錄製腳本** (`scripts/record-demo.mjs`, `scripts/demo-fixture.mjs`, `scripts/demo-fixture.test.mjs`, `package.json`, `README.md`, `README.zh-TW.md`):
+  - 新增 `npm run demo:record`，自動於獨立暫存沙盒建立乾淨無隱私之 `DemoWorkspace` 示範目錄（含 Markdown、Rust 程式碼、SVG 圖卡與 4 MB 測試檔）並與使用者本機 `settings.json` 完全隔離。
+  - 透過 WebView2 CDP 與 `ffmpeg` 自動演練並錄製全部 10 大核心場景（Markdown/SVG/程式碼預覽、打字跳轉、回上層游標記憶、鎖定分頁、網格檢視、批次改名、批次書籤、雜湊校驗、雙欄傳輸佇列與外掛設定），一次產出 MP4、GIF 與 10 張高解析截圖。
+
 ### Changed
 - **自動化 GitHub Release 更新說明擷取 (Automated Release Notes from CHANGELOG)** (`.github/workflows/release.yml`, `scripts/extract-changelog.mjs`):
   - 新增跨平台 Node.js 腳本 `scripts/extract-changelog.mjs` 與對應單元測試，於發布工作流自動從 `CHANGELOG.md` 擷取該版號之 `Added` / `Fixed` / `Changed` 完整變更紀錄並填入 GitHub Release 頁面說明，取代過往固定單行預設字串。

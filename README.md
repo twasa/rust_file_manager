@@ -114,7 +114,12 @@ npm test
 
 # Rust backend unit tests
 cargo test --manifest-path src-tauri/Cargo.toml
+
+# Automated Playwright + WebView2 CDP demo recording (Windows, requires ffmpeg)
+npm run demo:record
 ```
+
+`npm run demo:record` spins up an isolated portable sandbox with a clean sample workspace, drives all core features automatically via WebView2 CDP, and writes `demo-output/rust-file-manager-demo.mp4`, `demo-output/rust-file-manager-demo.gif`, and 10 full-resolution screenshots without touching your personal `settings.json`.
 
 ### Release Packaging
 

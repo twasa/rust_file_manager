@@ -287,11 +287,17 @@ npm install
 npm run tauri dev
 ```
 
-### 3. 執行後端單元測試與前端建置檢查
+### 3. 執行單元測試、前端建置檢查與自動化展示錄製
 ```powershell
 npm run build
+npm test
 cargo test --manifest-path src-tauri/Cargo.toml
+
+# 自動化 Playwright + WebView2 CDP 功能展示錄製 (Windows，需安裝 ffmpeg)
+npm run demo:record
 ```
+
+執行 `npm run demo:record` 會自動於暫存沙盒建立乾淨無隱私之示範資料夾與隔離版設定檔，透過 WebView2 CDP 全自動演練 10 大核心功能並輸出 `demo-output/rust-file-manager-demo.mp4`、`demo-output/rust-file-manager-demo.gif` 與 10 張高解析截圖（不影響本機原有 `settings.json`）。
 
 ### 4. 打包跨平台單一執行檔 (Portable) 與原生安裝包 (Installer)
 
