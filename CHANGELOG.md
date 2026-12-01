@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-01
+
 ### Fixed
 - **修復進入子目錄再返回上層時游標未記住位置之競態缺陷 (Parent Cursor Restoration Race Fix)** (`src/utils/focusRestoration.ts`, `src/components/FilePane.tsx`, `src/store/useAppStore.ts`, `src/App.tsx`):
   - 修正返回父目錄當下 `FilePane` 尚未載入新目錄前，因舊子目錄 `listing` 尚未切換而誤判目標不存在並提早清空 `pendingFocusPath` 之 React 生命週期競態問題。
