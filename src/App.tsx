@@ -105,6 +105,8 @@ export const App: React.FC = () => {
   const closeTab = useAppStore((s) => s.closeTab);
   const toggleTabLock = useAppStore((s) => s.toggleTabLock);
   const navigateTab = useAppStore((s) => s.navigateTab);
+  const goBack = useAppStore((s) => s.goBack);
+  const goForward = useAppStore((s) => s.goForward);
   const setTabSelection = useAppStore((s) => s.setTabSelection);
   const addBookmark = useAppStore((s) => s.addBookmark);
   const addBookmarks = useAppStore((s) => s.addBookmarks);
@@ -709,6 +711,8 @@ export const App: React.FC = () => {
             const parent =
               parts.length === 1 && parts[0].endsWith(":")
                 ? `${parts[0]}/`
+                : parts.length === 1 && parts[0] === ""
+                ? "/"
                 : parts.join("/");
             navigateTab(activePane, parent);
           }
@@ -793,6 +797,23 @@ export const App: React.FC = () => {
       )
         return;
 
+      // Alt+Left / Alt+Right 歷史上一頁 / 下一頁導覽
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        (e.key === "ArrowLeft" || e.key === "ArrowRight")
+      ) {
+        e.preventDefault();
+        if (e.key === "ArrowLeft") {
+          goBack(activePane);
+        } else {
+          goForward(activePane);
+        }
+        return;
+      }
+
       // Enter 直接進入目錄或開啟檔案
       if (
         e.key === "Enter" &&
@@ -832,6 +853,8 @@ export const App: React.FC = () => {
     selectedEntries,
     activePane,
     navigateTab,
+    goBack,
+    goForward,
     executeShortcutAction,
     notify,
   ]);

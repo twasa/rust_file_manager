@@ -501,9 +501,10 @@ describe("useAppStore delete confirmation and settings", () => {
       expect(updatedTab?.pendingFocusPath).toBeNull();
     });
 
-    it("sets pendingFocusPath when navigating back via goBack", () => {
+    it("sets pendingFocusPath when navigating back via goBack and clears filterQuery", () => {
       useAppStore.getState().initDefaultPaths("D:/parent");
       useAppStore.getState().navigateTab("left", "D:/parent/sub_dir");
+      useAppStore.getState().setTabFilterQuery("left", "abc");
       expect(useAppStore.getState().panes.left.tabs[0].path).toBe(
         "D:/parent/sub_dir"
       );
@@ -512,6 +513,13 @@ describe("useAppStore delete confirmation and settings", () => {
       const activeTab = useAppStore.getState().panes.left.tabs[0];
       expect(activeTab.path).toBe("D:/parent");
       expect(activeTab.pendingFocusPath).toBe("D:/parent/sub_dir");
+      expect(activeTab.filterQuery).toBe("");
+
+      useAppStore.getState().setTabFilterQuery("left", "xyz");
+      useAppStore.getState().goForward("left");
+      const forwardTab = useAppStore.getState().panes.left.tabs[0];
+      expect(forwardTab.path).toBe("D:/parent/sub_dir");
+      expect(forwardTab.filterQuery).toBe("");
     });
 
     it("supports batch adding bookmarks with addBookmarks and deduplicates", () => {

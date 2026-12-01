@@ -31,8 +31,9 @@ import {
   apiRenameItem,
   apiStartNativeDrag,
 } from "../api";
-import { useAppStore } from "../store/useAppStore";
+import { normalizeTabPath, useAppStore } from "../store/useAppStore";
 import { formatBytes, formatDateTime, keyboardEventToCombo } from "../utils/formatters";
+import { resolvePendingFocus } from "../utils/focusRestoration";
 import { findTypeAheadMatchIndex, isTypeAheadKey } from "../utils/typeAhead";
 import {
   computeKeyboardNavigation,
@@ -113,6 +114,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   );
 
   const [listing, setListing] = useState<DirectoryListing | null>(null);
+  const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingPath, setEditingPath] = useState(false);
@@ -130,6 +132,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
 
   const parentRef = useRef<HTMLDivElement>(null);
   const inlineInputRef = useRef<HTMLInputElement>(null);
+  const loadRequestIdRef = useRef(0);
+  const pendingScrollRafRef = useRef<number | null>(null);
 
   // 打字跳轉 (Type-to-Select) 狀態
   const typeAheadBufferRef = useRef("");
@@ -185,16 +189,22 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const loadDirectory = useCallback(
     async (targetPath: string, force = false) => {
       if (!targetPath) return;
+      const reqId = ++loadRequestIdRef.current;
       setLoading(true);
       setError(null);
       try {
         const res = await apiReadDirectory(targetPath, force);
+        if (loadRequestIdRef.current !== reqId) return;
         setListing(res);
+        setLoadedPath(normalizeTabPath(targetPath));
         setPathInput(res.path);
       } catch (err) {
+        if (loadRequestIdRef.current !== reqId) return;
         setError(String(err));
       } finally {
-        setLoading(false);
+        if (loadRequestIdRef.current === reqId) {
+          setLoading(false);
+        }
       }
     },
     []
@@ -267,19 +277,22 @@ export const FilePane: React.FC<FilePaneProps> = ({
     rowVirtualizer.measure();
   }, [fontSettings.rowHeightPx, rowVirtualizer]);
 
-  // 當回到上一層或歷史導覽時，若有 pendingFocusPath 則自動選取該子目錄並滾動至可見區域
+  // 當回到上一層或歷史導覽時，等待目標目錄真正載入完成後再自動選取該子目錄並滾動至可見區域
   useEffect(() => {
-    const focusTarget = activeTab?.pendingFocusPath;
-    if (!focusTarget || loading || !listing) return;
+    const resolution = resolvePendingFocus({
+      pendingFocusPath: activeTab?.pendingFocusPath,
+      activeTabPath: activeTab?.path,
+      loadedForPath: loadedPath,
+      listingPath: listing?.path,
+      loading,
+      entries: processedEntries,
+    });
 
-    // 比對路徑時標準化並忽略大小寫
-    const normTarget = focusTarget.replace(/\\/g, "/").toLowerCase();
-    const targetIndex = processedEntries.findIndex(
-      (e) => e.path.replace(/\\/g, "/").toLowerCase() === normTarget
-    );
+    if (resolution.status === "wait") return;
 
-    if (targetIndex !== -1) {
-      const targetEntry = processedEntries[targetIndex];
+    if (resolution.status === "found") {
+      const { index: targetIndex, entry: targetEntry } = resolution;
+      const normTarget = normalizeTabPath(targetEntry.path).toLowerCase();
       setTabSelection(pane, [targetEntry.path], targetEntry.path);
       navAnchorRef.current = {
         anchorPath: targetEntry.path,
@@ -291,36 +304,40 @@ export const FilePane: React.FC<FilePaneProps> = ({
       }
 
       // 滾動至該項目所在位置 (列表檢視使用 rowVirtualizer，網格檢視使用 scrollIntoView)
-      requestAnimationFrame(() => {
+      if (pendingScrollRafRef.current !== null) {
+        cancelAnimationFrame(pendingScrollRafRef.current);
+      }
+      pendingScrollRafRef.current = requestAnimationFrame(() => {
+        pendingScrollRafRef.current = null;
         if (activeTab?.viewMode !== "grid") {
-          rowVirtualizer.scrollToIndex(targetIndex, { align: "auto" });
+          rowVirtualizer.scrollToIndex(targetIndex, { align: "center" });
         } else {
           const gridItems = parentRef.current?.querySelectorAll<HTMLElement>(
             "[data-grid-item-path]"
           );
           if (gridItems) {
             for (const item of gridItems) {
-              const itemPath = (item.getAttribute("data-grid-item-path") || "")
-                .replace(/\\/g, "/")
-                .toLowerCase();
+              const itemPath = normalizeTabPath(
+                item.getAttribute("data-grid-item-path") || ""
+              ).toLowerCase();
               if (itemPath === normTarget) {
-                item.scrollIntoView({ block: "nearest", inline: "nearest" });
+                item.scrollIntoView({ block: "center", inline: "nearest" });
                 break;
               }
             }
           }
         }
       });
-    } else if (processedEntries.length > 0) {
-      // 若目標子目錄不存在（如已被刪除），清空 pendingFocusPath 避免後續重複嘗試
-      if (activeTab?.id) {
-        clearPendingFocus(pane, activeTab.id);
-      }
+    } else if (activeTab?.id) {
+      // 確認已載入目標目錄但該子目錄不存在（如已被刪除或被隱藏檔過濾），清空 pendingFocusPath
+      clearPendingFocus(pane, activeTab.id);
     }
   }, [
     activeTab?.id,
+    activeTab?.path,
     activeTab?.pendingFocusPath,
     activeTab?.viewMode,
+    loadedPath,
     processedEntries,
     loading,
     listing,
@@ -599,11 +616,14 @@ export const FilePane: React.FC<FilePaneProps> = ({
     clearTypeAhead();
   }, [activeTab?.path, clearTypeAhead]);
 
-  // 元件卸載時清理計時器
+  // 元件卸載時清理計時器與待執行的滾動動畫
   useEffect(() => {
     return () => {
       if (typeAheadTimerRef.current) {
         clearTimeout(typeAheadTimerRef.current);
+      }
+      if (pendingScrollRafRef.current !== null) {
+        cancelAnimationFrame(pendingScrollRafRef.current);
       }
     };
   }, []);
