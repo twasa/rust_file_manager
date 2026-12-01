@@ -76,6 +76,10 @@ jobs:
           certificate-base64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
           certificate-password: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
+      - name: Extract release notes from CHANGELOG.md
+        id: release_notes
+        run: node scripts/extract-changelog.mjs "${{ github.ref_name }}" --github-output
+
       - name: Build Tauri application (Portable + Native Installers)
         uses: tauri-apps/tauri-action@v0
         env:
@@ -83,7 +87,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "Rust File Manager v__VERSION__"
-          releaseBody: "Cross-platform installers and portable binaries for Windows (.msi), Linux (.deb/.rpm/.AppImage), and macOS (.dmg/.app)."
+          releaseBody: ${{ steps.release_notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           args: --target ${{ matrix.rust_target }}
