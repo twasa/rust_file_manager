@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Automated Playwright + WebView2 CDP Demo Recorder** (`scripts/record-demo.mjs`, `scripts/demo-fixture.mjs`, `scripts/demo-fixture.test.mjs`, `package.json`, `README.md`, `README.zh-TW.md`):
+  - Added `npm run demo:record` to spin up an isolated portable sandbox with a clean, privacy-free `DemoWorkspace` fixture (Markdown, Rust source, SVG graphics, and 4 MB binary payload) without modifying user `settings.json`.
+  - Automatically drives and records all 10 core feature scenes (Markdown/SVG/Code previews, type-to-select, parent cursor restoration, locked tabs, grid view, batch rename, batch bookmarking, cryptographic checksums, dual-pane chunked transfer queue, and plugin settings) via WebView2 CDP + `ffmpeg` into MP4, GIF, and 10 PNG screenshots.
+
 ### Changed
 - **Automated GitHub Release Notes from CHANGELOG** (`.github/workflows/release.yml`, `scripts/extract-changelog.mjs`):
   - Added cross-platform Node.js extractor `scripts/extract-changelog.mjs` with Vitest unit tests (`scripts/extract-changelog.test.mjs`) to automatically extract the matching `## [X.Y.Z]` section from `CHANGELOG.md` into the GitHub Release body instead of using a static one-liner.
