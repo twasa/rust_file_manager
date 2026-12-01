@@ -377,3 +377,20 @@ xattr -cr "/Applications/Rust File Manager.app"
 
 #### 跨平台雲端自動打包 (GitHub Actions CI/CD)
 專案已內建 [`.github/workflows/release.yml`](.github/workflows/release.yml)，只要推送版本標籤（例如 `git tag v0.1.0 && git push origin v0.1.0`）或在 GitHub Actions 手動觸發，就會自動平行啟動 **Windows、Ubuntu Linux、macOS (Intel & Apple Silicon)** 四台雲端建置機，一次產出三大平台的所有安裝包與單一執行檔並發布至 GitHub Releases。
+
+---
+
+## 🔒 Code Signing Policy & Privacy
+
+### Code Signing Policy
+- **Build Transparency:** Official Windows release binaries and `.msi` installers are built reproducibly on GitHub-hosted Actions runners directly from tagged commits in this public repository.
+- **Privacy & Network Guarantee:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+- **Team Roles:**
+  - Maintainer / Author / Approver: William Wang (`@twasa`)
+- **Signing Infrastructure:** For SignPath-signed releases, free code signing is provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [`CODE_SIGNING.md`](CODE_SIGNING.md) for local signing details.
+
+### Privacy Policy
+Rust File Manager runs strictly locally and does not collect or transmit any personal data or telemetry. See [`PRIVACY.md`](PRIVACY.md) for the full Privacy Policy.
+
+### License
+This project is licensed under the **MIT License** — see [`LICENSE`](LICENSE) for details.
