@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { apiEnqueueTransfer } from "../api";
 import { useAppStore } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
 import { formatBytes, formatDateTime } from "../utils/formatters";
 import type { ConflictStrategy } from "../types";
 
@@ -20,6 +21,7 @@ interface ConflictDialogModalProps {
 export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
   onNotify,
 }) => {
+  const { t, format } = useTranslation();
   const prompt = useAppStore((s) => s.pendingConflictPrompt);
   const setPendingConflictPrompt = useAppStore(
     (s) => s.setPendingConflictPrompt
@@ -33,7 +35,9 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
 
   if (!prompt) return null;
 
-  const handleChoose = async (chosenStrategy: "rename" | "overwrite" | "skip") => {
+  const handleChoose = async (
+    chosenStrategy: "rename" | "overwrite" | "skip"
+  ) => {
     setSubmitting(true);
     try {
       if (rememberChoice) {
@@ -50,7 +54,7 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
       setShowQueueDrawer(true);
       setTimeout(() => triggerRefresh(), 200);
     } catch (err) {
-      onNotify(`排入佇列失敗: ${String(err)}`);
+      onNotify(format(t.toasts.enqueueFailed, { error: String(err) }));
     } finally {
       setSubmitting(false);
     }
@@ -67,10 +71,14 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-white">
-                偵測到同名檔案或目錄衝突 ({prompt.conflicts.length} 項)
+                {format(t.conflictModal.title, {
+                  count: prompt.conflicts.length,
+                })}
               </h2>
               <p className="text-xs text-slate-400">
-                目標目錄 <code className="text-slate-200">{prompt.destination}</code> 已存在同名項目，請選擇處理方式：
+                {t.conflictModal.subtitlePrefix}
+                <code className="text-slate-200">{prompt.destination}</code>
+                {t.conflictModal.subtitleSuffix}
               </p>
             </div>
           </div>
@@ -102,10 +110,12 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
               {!item.isDir && (
                 <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-400 pl-5 font-mono">
                   <div>
-                    來源：{formatBytes(item.sourceSize)} ({formatDateTime(item.sourceModifiedMs)})
+                    {t.conflictModal.sourceLabel} {formatBytes(item.sourceSize)}{" "}
+                    ({formatDateTime(item.sourceModifiedMs)})
                   </div>
                   <div>
-                    目標：{formatBytes(item.targetSize)} ({formatDateTime(item.targetModifiedMs)})
+                    {t.conflictModal.targetLabel} {formatBytes(item.targetSize)}{" "}
+                    ({formatDateTime(item.targetModifiedMs)})
                   </div>
                 </div>
               )}
@@ -125,10 +135,10 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
               <CopyPlus size={18} className="text-cyan-400 shrink-0" />
               <div>
                 <div className="font-semibold text-white">
-                  自動重新命名並保留兩者 (產生 _1, _2 副本)
+                  {t.conflictModal.renameTitle}
                 </div>
                 <div className="text-[11px] text-slate-300">
-                  不覆蓋目標檔案，將新貼上的項目自動加上編號後綴
+                  {t.conflictModal.renameDesc}
                 </div>
               </div>
             </div>
@@ -144,10 +154,10 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
               <RefreshCw size={18} className="text-rose-400 shrink-0" />
               <div>
                 <div className="font-semibold text-white">
-                  直接覆寫目標檔案 (Overwrite)
+                  {t.conflictModal.overwriteTitle}
                 </div>
                 <div className="text-[11px] text-slate-300">
-                  以來源檔案取代目標目錄中的同名檔案
+                  {t.conflictModal.overwriteDesc}
                 </div>
               </div>
             </div>
@@ -163,16 +173,15 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
               <SkipForward size={18} className="text-amber-400 shrink-0" />
               <div>
                 <div className="font-semibold text-white">
-                  略過同名檔案 (Skip)
+                  {t.conflictModal.skipTitle}
                 </div>
                 <div className="text-[11px] text-slate-300">
-                  不處理同名項目，僅傳輸其餘未衝突的檔案
+                  {t.conflictModal.skipDesc}
                 </div>
               </div>
             </div>
           </button>
 
-          {/* Footer Remember Choice & Cancel */}
           <div className="flex items-center justify-between pt-2">
             <label className="flex items-center gap-2 text-slate-400 cursor-pointer hover:text-slate-200">
               <input
@@ -181,7 +190,7 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
                 onChange={(e) => setRememberChoice(e.target.checked)}
                 className="rounded border-slate-600"
               />
-              <span>記住我的選擇（更新預設衝突策略，下次不再詢問）</span>
+              <span>{t.conflictModal.rememberChoice}</span>
             </label>
 
             <button
@@ -189,7 +198,7 @@ export const ConflictDialogModal: React.FC<ConflictDialogModalProps> = ({
               onClick={() => setPendingConflictPrompt(null)}
               className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
             >
-              取消操作
+              {t.conflictModal.cancelAction}
             </button>
           </div>
         </div>

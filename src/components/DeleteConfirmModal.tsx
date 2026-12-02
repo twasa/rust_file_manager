@@ -1,13 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  File,
-  Folder,
-  Trash2,
-  X,
-} from "lucide-react";
+import { AlertTriangle, File, Folder, Trash2, X } from "lucide-react";
 import { apiEnqueueTransfer } from "../api";
 import { useAppStore } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
 import { formatBytes, formatDateTime } from "../utils/formatters";
 
 interface DeleteConfirmModalProps {
@@ -17,6 +12,7 @@ interface DeleteConfirmModalProps {
 export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
   onNotify,
 }) => {
+  const { t, format } = useTranslation();
   const prompt = useAppStore((s) => s.pendingDeletePrompt);
   const setPendingDeletePrompt = useAppStore((s) => s.setPendingDeletePrompt);
   const confirmDelete = useAppStore((s) => s.confirmDelete);
@@ -54,13 +50,14 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
       setPendingDeletePrompt(null);
       setShowQueueDrawer(true);
       onNotify(
-        isTrash
-          ? `已將 ${prompt.items.length} 個項目排入移至資源回收桶佇列`
-          : `已將 ${prompt.items.length} 個項目排入永久刪除佇列`
+        format(
+          isTrash ? t.toasts.enqueuedTrash : t.toasts.enqueuedDelete,
+          { count: prompt.items.length }
+        )
       );
       setTimeout(() => triggerRefresh(), 200);
     } catch (err) {
-      onNotify(`刪除任務排入佇列失敗: ${String(err)}`);
+      onNotify(format(t.toasts.deleteEnqueueFailed, { error: String(err) }));
     } finally {
       setSubmitting(false);
     }
@@ -75,6 +72,8 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
     setShowQueueDrawer,
     onNotify,
     triggerRefresh,
+    format,
+    t,
   ]);
 
   useEffect(() => {
@@ -119,12 +118,15 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-white">
-                {isTrash ? "確認移至資源回收桶" : "確認永久刪除檔案"}
+                {isTrash ? t.deleteModal.trashTitle : t.deleteModal.permanentTitle}
               </h2>
               <p className="text-xs text-slate-400">
-                {isTrash
-                  ? `即將將 ${items.length} 個項目移至系統資源回收桶`
-                  : `即將從磁碟永久抹除 ${items.length} 個項目（無法復原）`}
+                {format(
+                  isTrash
+                    ? t.deleteModal.moveToTrashMessage
+                    : t.deleteModal.permanentDeleteMessage,
+                  { count: items.length }
+                )}
               </p>
             </div>
           </div>
@@ -134,23 +136,22 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             disabled={submitting}
             onClick={handleClose}
             className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
-            title="關閉 (Esc)"
+            title={t.deleteModal.closeEscTooltip}
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* 永久刪除警示標籤 */}
         {!isTrash && (
           <div className="mx-5 mt-4 p-3 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-300 text-xs flex items-center gap-2.5">
             <AlertTriangle size={16} className="text-rose-400 shrink-0" />
             <span>
-              <strong>警告：</strong>永久刪除將直接抹除檔案，<strong>不會</strong>放入資源回收桶且無法復原，請確認後再執行！
+              <strong>{t.deleteModal.permanentWarningPrefix}</strong>{" "}
+              {t.deleteModal.permanentWarningBody}
             </span>
           </div>
         )}
 
-        {/* 待刪除項目清單或單項詳細資料 */}
         <div className="p-5 space-y-3">
           {singleItem ? (
             <div className="p-3.5 rounded-lg bg-slate-950/60 border border-slate-800 flex items-start gap-3">
@@ -170,10 +171,15 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                 </div>
                 <div className="text-[11px] text-slate-400 flex items-center gap-3 pt-1">
                   {!singleItem.isDir && (
-                    <span>大小：{formatBytes(singleItem.size)}</span>
+                    <span>
+                      {t.deleteModal.sizeLabel} {formatBytes(singleItem.size)}
+                    </span>
                   )}
                   {singleItem.modifiedMs > 0 && (
-                    <span>修改時間：{formatDateTime(singleItem.modifiedMs)}</span>
+                    <span>
+                      {t.deleteModal.modifiedLabel}{" "}
+                      {formatDateTime(singleItem.modifiedMs)}
+                    </span>
                   )}
                 </div>
               </div>
@@ -181,8 +187,16 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           ) : (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>選取的項目清單 ({items.length} 項)</span>
-                <span>檔案合計約 {formatBytes(totalBytes)}</span>
+                <span>
+                  {format(t.deleteModal.selectedListLabel, {
+                    count: items.length,
+                  })}
+                </span>
+                <span>
+                  {format(t.deleteModal.totalApproxSize, {
+                    size: formatBytes(totalBytes),
+                  })}
+                </span>
               </div>
               <div className="max-h-52 overflow-y-auto p-2 space-y-1 rounded-lg bg-slate-950/60 border border-slate-800 text-xs">
                 {items.map((item) => (
@@ -219,7 +233,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
               onChange={(e) => setAlwaysConfirm(e.target.checked)}
               className="rounded border-slate-700 bg-slate-900 accent-blue-500"
             />
-            <span>刪除檔案前先確認</span>
+            <span>{t.deleteModal.confirmBeforeDelete}</span>
           </label>
 
           <div className="flex items-center gap-2">
@@ -229,7 +243,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
               onClick={handleClose}
               className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition-colors"
             >
-              取消 (Esc)
+              {t.deleteModal.cancelEsc}
             </button>
             <button
               type="button"
@@ -242,7 +256,11 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
               }`}
             >
               {isTrash ? <Trash2 size={13} /> : <AlertTriangle size={13} />}
-              <span>{isTrash ? "移至回收桶 (Enter)" : "永久刪除 (Enter)"}</span>
+              <span>
+                {isTrash
+                  ? t.deleteModal.moveToTrashEnter
+                  : t.deleteModal.permanentDeleteEnter}
+              </span>
             </button>
           </div>
         </div>
