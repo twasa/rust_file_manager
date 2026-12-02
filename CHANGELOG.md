@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Full-Stack Internationalization (`en` & `zh-TW`)** (`src/i18n/`, `src/components/`, `src/App.tsx`, `plugins/`, `src/plugins/`):
+  - Completed bilingual localization across all core UI screens, dialogs, menus, toolbars, toast notifications, and built-in preview plugins (Image, Media, Markdown, Code, PDF) with real-time language switching (no restart required).
+  - Normalized backend-provided structured fields (Quick Access locations by `id`, `(Local Disk)` drive labels, `EntryKind` descriptions, and completed transfer job summaries) dynamically on the frontend.
+- **Host SDK v1.1.0 i18n Exposure** (`src/plugins/hostSdk.ts`):
+  - Exposed `useTranslation`, `getEffectiveLanguage`, and `formatI18n` on `window.RFM` so both built-in and external `.rfmp` preview plugins can localize dynamically.
+- **Automated i18n CI Guardrail Test** (`src/i18n/noHardcodedCjk.test.ts`):
+  - Added a Vitest static guardrail that scans `src/`, `plugins/`, and non-test Rust backend code in `src-tauri/src/` to prevent new hardcoded CJK strings from slipping outside `src/i18n/locales/zh-TW.ts`.
+
+### Changed
+- **Strongly-Typed Context Menu Dispatch** (`src/components/ContextMenu.tsx`, `src/App.tsx`):
+  - Refactored context menu action routing from hardcoded display labels to a strongly-typed `ContextMenuActionId` union so menu actions work identically in every language.
+- **English Standardization of Rust Backend Errors & Logs** (`src-tauri/src/`):
+  - Standardized low-level backend error messages, file dialog titles, and structured diagnostic logs (`logs/rfm.jsonl`) in pure English for consistent debugging and international issue reports.
+- **Language-Independent Playwright Demo Selectors** (`scripts/record-demo.mjs`, `src/components/`, `src/App.tsx`):
+  - Replaced text/title-based selectors in `scripts/record-demo.mjs` with stable `data-testid` and `data-context-action` attributes so automated demo recording works identically in English and Traditional Chinese.
+
 ## [0.7.2] - 2026-12-02
 
 ### Added

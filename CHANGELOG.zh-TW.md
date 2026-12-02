@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **全端國際化多語系完整覆蓋 (`en` & `zh-TW`)** (`src/i18n/`, `src/components/`, `src/App.tsx`, `plugins/`, `src/plugins/`):
+  - 完成全部核心 UI 介面、彈窗、右鍵選單、工具列、Toast 通知與內建預覽外掛（圖片、影音、Markdown、程式碼、PDF）之雙語國際化，支援切換語系即時生效且無須重啟。
+  - 前端依結構化欄位動態在地化快速存取（依 `id`）、`(Local Disk)` 磁碟標籤、`EntryKind` 檔案類型與傳輸佇列完成摘要。
+- **Host SDK v1.1.0 國際化介面開放** (`src/plugins/hostSdk.ts`):
+  - 於 `window.RFM` 開放 `useTranslation`、`getEffectiveLanguage` 與 `formatI18n`，供內建與外部 `.rfmp` 預覽外掛即時響應語系切換。
+- **自動化 i18n CI 防呆測試** (`src/i18n/noHardcodedCjk.test.ts`):
+  - 新增 Vitest 靜態守門測試，自動掃描 `src/`、`plugins/` 與 `src-tauri/src/` 非測試程式碼，杜絕任何寫死中文字串流落於 `src/i18n/locales/zh-TW.ts` 之外。
+
+### Changed
+- **強型別右鍵選單動作派發重構** (`src/components/ContextMenu.tsx`, `src/App.tsx`):
+  - 將右鍵選單事件派發從比對中文顯示文字重構為強型別 `ContextMenuActionId` 聯合型別，確保所有語系下右鍵功能 100% 穩定運作。
+- **Rust 後端錯誤與結構化日誌全英文標準化** (`src-tauri/src/`):
+  - 將底層後端錯誤訊息、系統檔案對話框標題與結構化診斷日誌 (`logs/rfm.jsonl`) 統一改為純英文，提升除錯與跨國回報一致性。
+- **Playwright 示範錄製腳本無語系相依選取器** (`scripts/record-demo.mjs`, `src/components/`, `src/App.tsx`):
+  - 將 `scripts/record-demo.mjs` 中的中文按鈕與提示文字選取器全面改為穩定的 `data-testid` 與 `data-context-action` 屬性，於英文與繁中介面皆可穩定執行。
+
 ## [0.7.2] - 2026-12-02
 
 ### Added
