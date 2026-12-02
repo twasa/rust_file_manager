@@ -25,6 +25,7 @@ export const en: Translations = {
     bookmarks: "Bookmarks",
     quickAccess: "Quick Access",
     drives: "Drives & Devices",
+    refreshDrives: "Refresh drives & free space",
     addBookmark: "Add Bookmark",
     removeBookmark: "Remove Bookmark",
     settings: "Settings",

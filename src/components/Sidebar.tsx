@@ -11,6 +11,7 @@ import {
   FolderGit2,
   Bookmark,
   Trash2,
+  RefreshCw,
 } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { useTranslation } from "../i18n";
@@ -20,11 +21,15 @@ import type { SystemLocations } from "../types";
 interface SidebarProps {
   systemLocations: SystemLocations | null;
   onDropFilesToDir: (targetPath: string) => void;
+  onRefreshDrives?: () => void;
+  refreshingDrives?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   systemLocations,
   onDropFilesToDir,
+  onRefreshDrives,
+  refreshingDrives = false,
 }) => {
   const { t } = useTranslation();
   const activePane = useAppStore((s) => s.activePane);
@@ -136,8 +141,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 本機磁碟與掛載點 */}
       <div className="px-3 pb-4 mt-auto">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2 mb-1.5">
-          {t.sidebar.drives}
+        <div className="flex items-center justify-between px-2 mb-1.5">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            {t.sidebar.drives}
+          </div>
+          {onRefreshDrives && (
+            <button
+              type="button"
+              onClick={onRefreshDrives}
+              disabled={refreshingDrives}
+              className="p-0.5 rounded text-slate-500 hover:text-slate-200 hover:bg-slate-800 transition-colors disabled:opacity-50"
+              title={t.sidebar.refreshDrives}
+              aria-label={t.sidebar.refreshDrives}
+            >
+              <RefreshCw
+                size={11}
+                className={refreshingDrives ? "animate-spin text-blue-400" : ""}
+              />
+            </button>
+          )}
         </div>
         <div className="space-y-2">
           {[...(systemLocations?.volumes || [])]

@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **側邊欄磁碟清單與剩餘空間即時更新 (Real-Time Drives & Free Space Refresh)** (`src/utils/systemLocations.ts`, `src/utils/systemLocations.test.ts`, `src/App.tsx`, `src/components/Sidebar.tsx`, `src/i18n/`):
+  - 補齊磁碟與掛載點即時刷新機制：於按 `F5` 重新整理、背景檔案複製/搬移/刪除完成、視窗切回焦點（`focus` / `visibilitychange`）以及視窗可見時每 5 秒輕量背景輪詢自動更新磁碟列表（含外接硬碟與 RAM Disk）與可用空間，並透過結構比對僅在資料實際異動時重繪。
+  - 於側邊欄「磁碟代號與裝置」標題右側新增手動重整按鈕。
 - **Playwright + WebView2 CDP 全自動功能展示錄製腳本** (`scripts/record-demo.mjs`, `scripts/demo-fixture.mjs`, `scripts/demo-fixture.test.mjs`, `package.json`, `README.md`, `README.zh-TW.md`):
   - 新增 `npm run demo:record`，自動於獨立暫存沙盒建立乾淨無隱私之 `DemoWorkspace` 示範目錄（含 Markdown、Rust 程式碼、SVG 圖卡與 4 MB 測試檔）並與使用者本機 `settings.json` 完全隔離。
   - 透過 WebView2 CDP 與 `ffmpeg` 自動演練並錄製全部 10 大核心場景（Markdown/SVG/程式碼預覽、打字跳轉、回上層游標記憶、鎖定分頁、網格檢視、批次改名、批次書籤、雜湊校驗、雙欄傳輸佇列與外掛設定），一次產出 MP4、GIF 與 10 張高解析截圖。

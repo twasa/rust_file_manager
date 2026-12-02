@@ -48,6 +48,10 @@ import {
 } from "./store/useAppStore";
 import { keyboardEventToCombo } from "./utils/formatters";
 import { isBrowserHotkeySuppressed } from "./utils/browserEvents";
+import {
+  areSystemLocationsEqual,
+  DRIVES_POLL_INTERVAL_MS,
+} from "./utils/systemLocations";
 import { Sidebar } from "./components/Sidebar";
 import { FilePane } from "./components/FilePane";
 import { PreviewPanel } from "./components/PreviewPanel";
@@ -111,10 +115,13 @@ export const App: React.FC = () => {
   const addBookmark = useAppStore((s) => s.addBookmark);
   const addBookmarks = useAppStore((s) => s.addBookmarks);
   const initDefaultPaths = useAppStore((s) => s.initDefaultPaths);
+  const refreshVersion = useAppStore((s) => s.refreshVersion);
   const triggerRefresh = useAppStore((s) => s.triggerRefresh);
 
   const [systemLocations, setSystemLocations] =
     useState<SystemLocations | null>(null);
+  const [refreshingDrives, setRefreshingDrives] = useState(false);
+  const isFetchingLocationsRef = useRef(false);
   const [paneEntriesMap, setPaneEntriesMap] = useState<
     Record<PaneId, FileEntry[]>
   >({
@@ -263,20 +270,55 @@ export const App: React.FC = () => {
       .catch(console.error);
   }, [queueRetention, setTransferJobs]);
 
-  // 初始化系統掛載點與背景佇列事件監聽
-  useEffect(() => {
-    apiGetSystemLocations()
-      .then((locs) => {
-        setSystemLocations(locs);
-        if (locs.homeDir) {
+  // 重新查詢本機磁碟掛載點與剩餘空間（防重疊請求，內容無異動時避免無謂重繪）
+  const refreshSystemLocations = useCallback(
+    async (options?: { initPaths?: boolean; showSpinner?: boolean }) => {
+      if (isFetchingLocationsRef.current) return;
+      isFetchingLocationsRef.current = true;
+      if (options?.showSpinner) {
+        setRefreshingDrives(true);
+      }
+      try {
+        const locs = await apiGetSystemLocations();
+        setSystemLocations((prev) =>
+          areSystemLocationsEqual(prev, locs) ? prev : locs
+        );
+        if (options?.initPaths && locs.homeDir) {
           initDefaultPaths(locs.homeDir);
         }
-      })
-      .catch(console.error);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        isFetchingLocationsRef.current = false;
+        if (options?.showSpinner) {
+          setRefreshingDrives(false);
+        }
+      }
+    },
+    [initDefaultPaths]
+  );
+
+  // 初始化系統掛載點、背景佇列事件監聽，以及磁碟空間即時輪詢 / 視窗焦點同步
+  useEffect(() => {
+    refreshSystemLocations({ initPaths: true });
 
     apiListTransferJobs()
       .then((jobs) => setTransferJobs(jobs))
       .catch(console.error);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        refreshSystemLocations();
+      }
+    };
+
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    const drivesTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshSystemLocations();
+      }
+    }, DRIVES_POLL_INTERVAL_MS);
 
     let unlistenFn: (() => void) | null = null;
     const announcedCompletedIds = new Set<string>();
@@ -301,9 +343,19 @@ export const App: React.FC = () => {
     }
 
     return () => {
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.clearInterval(drivesTimer);
       if (unlistenFn) unlistenFn();
     };
-  }, [initDefaultPaths, notify, setTransferJobs, triggerRefresh]);
+  }, [refreshSystemLocations, notify, setTransferJobs, triggerRefresh]);
+
+  // 每次手動重新整理 (F5) 或檔案傳輸 / 刪除 / 異動完成時，同步刷新磁碟清單與剩餘容量
+  useEffect(() => {
+    if (refreshVersion > 0) {
+      refreshSystemLocations();
+    }
+  }, [refreshVersion, refreshSystemLocations]);
 
   const handleEntriesLoaded = useCallback(
     (pane: PaneId, entries: FileEntry[]) => {
@@ -1307,6 +1359,8 @@ export const App: React.FC = () => {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <Sidebar
           systemLocations={systemLocations}
+          refreshingDrives={refreshingDrives}
+          onRefreshDrives={() => refreshSystemLocations({ showSpinner: true })}
           onDropFilesToDir={async (targetDirPath) => {
             if (!dragPayload || dragPayload.paths.length === 0) return;
             const sources = dragPayload.paths;
