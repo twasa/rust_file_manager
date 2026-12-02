@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Real-Time Drives & Free Space Refresh** (`src/utils/systemLocations.ts`, `src/utils/systemLocations.test.ts`, `src/App.tsx`, `src/components/Sidebar.tsx`, `src/i18n/`):
+  - Automatically refreshes sidebar drives, removable media / RAM disks, and available disk space on `F5` refresh, completed background transfer/delete jobs, window `focus` / `visibilitychange`, and lightweight 5-second background polling while visible (with structural equality guards to avoid redundant re-renders).
+  - Added a manual refresh button next to the Sidebar `Drives & Devices` header.
 - **Automated Playwright + WebView2 CDP Demo Recorder** (`scripts/record-demo.mjs`, `scripts/demo-fixture.mjs`, `scripts/demo-fixture.test.mjs`, `package.json`, `README.md`, `README.zh-TW.md`):
   - Added `npm run demo:record` to spin up an isolated portable sandbox with a clean, privacy-free `DemoWorkspace` fixture (Markdown, Rust source, SVG graphics, and 4 MB binary payload) without modifying user `settings.json`.
   - Automatically drives and records all 10 core feature scenes (Markdown/SVG/Code previews, type-to-select, parent cursor restoration, locked tabs, grid view, batch rename, batch bookmarking, cryptographic checksums, dual-pane chunked transfer queue, and plugin settings) via WebView2 CDP + `ffmpeg` into MP4, GIF, and 10 PNG screenshots.

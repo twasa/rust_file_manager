@@ -25,6 +25,7 @@ export const zhTW: Translations = {
     bookmarks: "我的書籤",
     quickAccess: "快速存取",
     drives: "磁碟代號與裝置",
+    refreshDrives: "重新整理磁碟與剩餘空間",
     addBookmark: "加入書籤",
     removeBookmark: "移除書籤",
     settings: "全域設定",

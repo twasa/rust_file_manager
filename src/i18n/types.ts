@@ -26,6 +26,7 @@ export interface Translations {
     bookmarks: string;
     quickAccess: string;
     drives: string;
+    refreshDrives: string;
     addBookmark: string;
     removeBookmark: string;
     settings: string;
