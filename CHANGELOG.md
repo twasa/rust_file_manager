@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-03
+
 ### Added
 - **Full-Stack Internationalization (`en` & `zh-TW`)** (`src/i18n/`, `src/components/`, `src/App.tsx`, `plugins/`, `src/plugins/`):
   - Completed bilingual localization across all core UI screens, dialogs, menus, toolbars, toast notifications, and built-in preview plugins (Image, Media, Markdown, Code, PDF) with real-time language switching (no restart required).
