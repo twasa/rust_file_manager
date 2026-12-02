@@ -3,12 +3,16 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { ZoomIn, ZoomOut, RotateCcw, CopyCheck, AlertCircle, ExternalLink } from "lucide-react";
 import { apiOpenItem } from "../../src/api";
 import { formatBytes } from "../../src/utils/formatters";
+import { useTranslation } from "../../src/i18n";
 import type { PreviewPluginProps } from "../../src/plugins/types";
 
 export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
 }) => {
+  const { t } = (typeof window !== "undefined" && window.RFM?.useTranslation
+    ? window.RFM.useTranslation
+    : useTranslation)();
   const [zoom, setZoom] = useState(1);
   const [fit, setFit] = useState(true);
   const [dimensions, setDimensions] = useState<{
@@ -58,7 +62,7 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={handleZoomOut}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="縮小"
+            title={t.plugins.image.zoomOut}
           >
             <ZoomOut size={13} />
           </button>
@@ -69,7 +73,7 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={handleZoomIn}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="放大"
+            title={t.plugins.image.zoomIn}
           >
             <ZoomIn size={13} />
           </button>
@@ -77,7 +81,7 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={handleReset}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="自適應大小 (Fit)"
+            title={t.plugins.image.fit}
           >
             <RotateCcw size={13} />
           </button>
@@ -85,10 +89,10 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={() => {
               navigator.clipboard.writeText(entry.path);
-              onNotify("已複製圖片完整路徑");
+              onNotify(t.plugins.image.copiedPath);
             }}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white ml-1"
-            title="複製完整路徑"
+            title={t.plugins.image.copyPath}
           >
             <CopyCheck size={13} />
           </button>
@@ -100,24 +104,26 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
         {loadError ? (
           <div className="flex flex-col items-center justify-center text-center p-6 max-w-md bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-3">
             <AlertCircle size={32} className="text-amber-400" />
-            <div className="text-sm font-semibold text-slate-200">無法預覽此圖片</div>
+            <div className="text-sm font-semibold text-slate-200">
+              {t.plugins.image.loadFailed}
+            </div>
             <div className="text-xs text-slate-400 leading-relaxed">
-              此格式可能包含特殊色彩配置、編碼或受系統環境限制。您可以嘗試使用作業系統預設的圖片檢視器開啟此檔案。
+              {t.plugins.image.loadFailedHint}
             </div>
             <button
               type="button"
               onClick={async () => {
                 try {
                   await apiOpenItem(entry.path);
-                  onNotify("已使用系統預設程式開啟");
+                  onNotify(t.plugins.image.openedExternal);
                 } catch {
-                  onNotify("無法開啟此檔案");
+                  onNotify(t.plugins.image.openFailed);
                 }
               }}
               className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-sm"
             >
               <ExternalLink size={13} />
-              以系統預設程式開啟
+              {t.plugins.image.openExternal}
             </button>
           </div>
         ) : (

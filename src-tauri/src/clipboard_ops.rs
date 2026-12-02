@@ -26,7 +26,7 @@ mod platform {
     pub fn get_system_clipboard_files() -> Result<Option<ClipboardFilesResult>, String> {
         unsafe {
             if OpenClipboard(std::ptr::null_mut()) == 0 {
-                return Err("無法開啟系統剪貼簿 (OpenClipboard failed)".to_string());
+                return Err("Failed to open system clipboard (OpenClipboard failed)".to_string());
             }
 
             let handle = GetClipboardData(CF_HDROP);
@@ -105,12 +105,12 @@ mod platform {
         unsafe {
             let h_dropfiles = GlobalAlloc(GHND, total_bytes);
             if h_dropfiles.is_null() {
-                return Err("無法配置全域記憶體以存放 DROPFILES".to_string());
+                return Err("Failed to allocate global memory for DROPFILES".to_string());
             }
 
             let p_mem = GlobalLock(h_dropfiles);
             if p_mem.is_null() {
-                return Err("無法鎖定 DROPFILES 全域記憶體".to_string());
+                return Err("Failed to lock global memory for DROPFILES".to_string());
             }
 
             let p_drop = p_mem as *mut DROPFILES;
@@ -138,7 +138,7 @@ mod platform {
             }
 
             if OpenClipboard(std::ptr::null_mut()) == 0 {
-                return Err("無法開啟系統剪貼簿以寫入檔案清單".to_string());
+                return Err("Failed to open system clipboard to write file list".to_string());
             }
 
             EmptyClipboard();

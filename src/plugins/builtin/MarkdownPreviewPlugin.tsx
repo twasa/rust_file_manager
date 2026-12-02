@@ -5,8 +5,8 @@ export { MarkdownPreviewComponent };
 
 export const markdownPreviewPlugin: PreviewPlugin = {
   id: "builtin.markdown",
-  name: "Markdown 結構排版檢視器",
-  description: "提供 Markdown 即時結構排版（標題、清單、引言、GFM 表格）與原始碼一鍵切換視圖",
+  name: "Markdown Previewer",
+  description: "Live rendered Markdown (headings, checklists, code blocks, GFM tables) with raw source toggle",
   version: "1.0.0",
   category: "viewer",
   defaultEnabled: true,

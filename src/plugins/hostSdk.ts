@@ -4,6 +4,7 @@ import * as TauriCore from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { pluginRegistry } from "./registry";
 import { formatBytes, formatDateTime } from "../utils/formatters";
+import { formatI18n, getEffectiveLanguage, useTranslation } from "../i18n";
 import type { PreviewPlugin } from "./types";
 
 export interface RfmHostSdk {
@@ -13,6 +14,9 @@ export interface RfmHostSdk {
   convertFileSrc: typeof convertFileSrc;
   formatBytes: typeof formatBytes;
   formatDateTime: typeof formatDateTime;
+  useTranslation: typeof useTranslation;
+  getEffectiveLanguage: typeof getEffectiveLanguage;
+  formatI18n: typeof formatI18n;
   registerPlugin: (plugin: PreviewPlugin) => void;
   unregisterPlugin: (id: string) => void;
   getPlugin: (id: string) => PreviewPlugin | undefined;
@@ -40,6 +44,9 @@ export function initHostSdk(): RfmHostSdk {
     convertFileSrc,
     formatBytes,
     formatDateTime,
+    useTranslation,
+    getEffectiveLanguage,
+    formatI18n,
     registerPlugin: (plugin: PreviewPlugin) => {
       pluginRegistry.register(plugin);
     },
@@ -52,7 +59,7 @@ export function initHostSdk(): RfmHostSdk {
     getAllPlugins: () => {
       return pluginRegistry.getAllPlugins();
     },
-    version: "1.0.0",
+    version: "1.1.0",
   };
 
   if (typeof window !== "undefined") {

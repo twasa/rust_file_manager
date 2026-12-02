@@ -5,8 +5,8 @@ export { MediaPreviewComponent };
 
 export const mediaPreviewPlugin: PreviewPlugin = {
   id: "builtin.media",
-  name: "音訊與影片原生播放器",
-  description: "支援 MP3, WAV, OGG, FLAC, MP4, WebM 原生多媒體播放控制與串流檢視",
+  name: "Native Audio & Video Player",
+  description: "Supports MP3, WAV, OGG, FLAC, MP4, and WebM with native playback controls",
   version: "1.0.0",
   category: "viewer",
   defaultEnabled: true,

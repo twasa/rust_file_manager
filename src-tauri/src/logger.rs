@@ -119,7 +119,7 @@ impl AppLogger {
                 "PANIC",
                 "backend::panic",
                 "unhandled_panic",
-                &format!("應用程式發生未預期 Panic: {}", payload),
+                &format!("Unhandled application panic: {}", payload),
                 Some(json!({
                     "location": location,
                     "thread": std::thread::current().name().unwrap_or("unnamed")
@@ -135,7 +135,7 @@ impl AppLogger {
             "INFO",
             "backend::logger",
             "log_format_changed",
-            &format!("日誌輸出格式已切換為 {:?}", fmt),
+            &format!("Log output format switched to {:?}", fmt),
             None,
         );
     }
@@ -274,7 +274,7 @@ impl AppLogger {
     pub fn clear_logs(&self) -> Result<(), String> {
         let _guard = self.write_lock.lock();
         if self.log_path.exists() {
-            fs::write(&self.log_path, "").map_err(|e| format!("清除日誌失敗: {}", e))?;
+            fs::write(&self.log_path, "").map_err(|e| format!("Failed to clear log file: {}", e))?;
         }
         Ok(())
     }
@@ -322,14 +322,14 @@ pub fn diagnose_config_value(val: &Value) -> Vec<String> {
     let cfg = val.get("settings").unwrap_or(val);
 
     if !cfg.is_object() {
-        warnings.push("根節點或 settings 欄位不是有效的 JSON Object".to_string());
+        warnings.push("Root node or settings field is not a valid JSON object".to_string());
         return warnings;
     }
 
     if let Some(strategy) = cfg.get("conflictStrategy").and_then(|v| v.as_str()) {
         if !["ask", "overwrite", "skip", "rename"].contains(&strategy) {
             warnings.push(format!(
-                "未知的 conflictStrategy 值「{}」，將自動回退為預設值 'ask'",
+                "Unknown conflictStrategy value \"{}\", falling back to default 'ask'",
                 strategy
             ));
         }
@@ -338,14 +338,14 @@ pub fn diagnose_config_value(val: &Value) -> Vec<String> {
     if let Some(font) = cfg.get("fontSettings") {
         if let Some(size) = font.get("fontSizePx").and_then(|v| v.as_u64()) {
             if !(8..=48).contains(&size) {
-                warnings.push(format!("fontSizePx ({}) 超出合理範圍 (8~48)", size));
+                warnings.push(format!("fontSizePx ({}) is out of valid range (8-48)", size));
             }
         }
     }
 
     if let Some(kbs) = cfg.get("keybindings") {
         if !kbs.is_array() {
-            warnings.push("keybindings 欄位格式錯誤 (應為 Array)".to_string());
+            warnings.push("Invalid keybindings field format (expected Array)".to_string());
         }
     }
 

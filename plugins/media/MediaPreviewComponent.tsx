@@ -3,12 +3,16 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { Music, Video, CopyCheck, AlertCircle, ExternalLink } from "lucide-react";
 import { apiOpenItem } from "../../src/api";
 import { formatBytes } from "../../src/utils/formatters";
+import { useTranslation } from "../../src/i18n";
 import type { PreviewPluginProps } from "../../src/plugins/types";
 
 export const MediaPreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
 }) => {
+  const { t } = (typeof window !== "undefined" && window.RFM?.useTranslation
+    ? window.RFM.useTranslation
+    : useTranslation)();
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
@@ -42,10 +46,10 @@ export const MediaPreviewComponent: React.FC<PreviewPluginProps> = ({
           type="button"
           onClick={() => {
             navigator.clipboard.writeText(entry.path);
-            onNotify("已複製媒體檔案路徑");
+            onNotify(t.plugins.media.copiedPath);
           }}
           className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-          title="複製完整路徑"
+          title={t.plugins.media.copyPath}
         >
           <CopyCheck size={13} />
         </button>
@@ -57,25 +61,27 @@ export const MediaPreviewComponent: React.FC<PreviewPluginProps> = ({
           <div className="flex flex-col items-center justify-center text-center p-6 max-w-md bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-3">
             <AlertCircle size={32} className="text-amber-400" />
             <div className="text-sm font-semibold text-slate-200">
-              無法直接播放此{isVideo ? "影片" : "音訊"}
+              {isVideo
+                ? t.plugins.media.cannotPlayVideo
+                : t.plugins.media.cannotPlayAudio}
             </div>
             <div className="text-xs text-slate-400 leading-relaxed">
-              系統內建 WebView 播放器主要支援標準串流編碼（如 MP4 / H.264、WebM、MP3、WAV、OGG）。特殊封裝（如 MKV、AVI、WMV、FLAC 或非標準編碼）建議使用系統已安裝的專業影音播放器（如 VLC、MPC-HC、PotPlayer 等）直接開啟。
+              {t.plugins.media.unsupportedHint}
             </div>
             <button
               type="button"
               onClick={async () => {
                 try {
                   await apiOpenItem(entry.path);
-                  onNotify("已使用系統預設播放器開啟");
+                  onNotify(t.plugins.media.openedExternal);
                 } catch {
-                  onNotify("無法開啟此檔案");
+                  onNotify(t.plugins.media.openFailed);
                 }
               }}
               className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-purple-600 hover:bg-purple-500 text-white transition-colors shadow-sm"
             >
               <ExternalLink size={13} />
-              以系統預設程式開啟
+              {t.plugins.media.openExternal}
             </button>
           </div>
         ) : isVideo ? (
@@ -89,7 +95,7 @@ export const MediaPreviewComponent: React.FC<PreviewPluginProps> = ({
               className="w-full max-h-[50vh] object-contain"
               preload="metadata"
             >
-              您的系統環境不支援直接播放此影片格式
+              {t.plugins.media.videoUnsupportedFallback}
             </video>
           </div>
         ) : (
@@ -109,7 +115,7 @@ export const MediaPreviewComponent: React.FC<PreviewPluginProps> = ({
               className="w-full mt-1"
               preload="metadata"
             >
-              您的系統環境不支援直接播放此音訊格式
+              {t.plugins.media.audioUnsupportedFallback}
             </audio>
           </div>
         )}

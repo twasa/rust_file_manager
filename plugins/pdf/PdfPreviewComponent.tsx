@@ -12,12 +12,16 @@ import {
 } from "lucide-react";
 import { apiOpenItem } from "../../src/api";
 import { formatBytes } from "../../src/utils/formatters";
+import { useTranslation } from "../../src/i18n";
 import type { PreviewPluginProps } from "../../src/plugins/types";
 
 export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
 }) => {
+  const { t } = (typeof window !== "undefined" && window.RFM?.useTranslation
+    ? window.RFM.useTranslation
+    : useTranslation)();
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [fit, setFit] = useState(true);
@@ -86,9 +90,9 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
   const handleOpenExternal = async () => {
     try {
       await apiOpenItem(entry.path);
-      onNotify("已使用系統預設 PDF 閱讀器開啟");
+      onNotify(t.plugins.pdf.openedExternal);
     } catch {
-      onNotify("無法使用系統預設程式開啟此檔案");
+      onNotify(t.plugins.pdf.openFailed);
     }
   };
 
@@ -112,7 +116,7 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={handleZoomOut}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="縮小"
+            title={t.plugins.pdf.zoomOut}
           >
             <ZoomOut size={13} />
           </button>
@@ -123,7 +127,7 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={handleZoomIn}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="放大"
+            title={t.plugins.pdf.zoomIn}
           >
             <ZoomIn size={13} />
           </button>
@@ -131,7 +135,7 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={handleRotate}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="順時針旋轉 90°"
+            title={t.plugins.pdf.rotate}
           >
             <RotateCw size={13} />
           </button>
@@ -139,7 +143,7 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={handleReset}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="重設大小與旋轉角度"
+            title={t.plugins.pdf.resetView}
           >
             <RotateCcw size={13} />
           </button>
@@ -147,7 +151,7 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={handleOpenExternal}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="以系統預設程式開啟"
+            title={t.plugins.pdf.openExternalTooltip}
           >
             <ExternalLink size={13} />
           </button>
@@ -155,10 +159,10 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
             type="button"
             onClick={() => {
               navigator.clipboard.writeText(entry.path);
-              onNotify("已複製 PDF 完整路徑");
+              onNotify(t.plugins.pdf.copiedPath);
             }}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white ml-0.5"
-            title="複製完整路徑"
+            title={t.plugins.pdf.copyPath}
           >
             <CopyCheck size={13} />
           </button>
@@ -170,14 +174,16 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
         {loading && !pdfUrl ? (
           <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
             <div className="w-5 h-5 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs">正在載入 PDF 預覽...</span>
+            <span className="text-xs">{t.plugins.pdf.loadingPdf}</span>
           </div>
         ) : loadError ? (
           <div className="flex flex-col items-center justify-center text-center p-6 max-w-md bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-3">
             <AlertCircle size={32} className="text-red-400" />
-            <div className="text-sm font-semibold text-slate-200">無法預覽此 PDF 文件</div>
+            <div className="text-sm font-semibold text-slate-200">
+              {t.plugins.pdf.loadFailed}
+            </div>
             <div className="text-xs text-slate-400 leading-relaxed">
-              此檔案可能已損壞、加密受密碼保護，或目前環境的 WebView 尚未就緒。您可以直接透過外部閱讀器檢視。
+              {t.plugins.pdf.loadFailedHint}
             </div>
             <button
               type="button"
@@ -185,7 +191,7 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
               className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-500 text-white transition-colors shadow-sm"
             >
               <ExternalLink size={13} />
-              以系統預設 PDF 閱讀器開啟
+              {t.plugins.pdf.openExternal}
             </button>
           </div>
         ) : (
