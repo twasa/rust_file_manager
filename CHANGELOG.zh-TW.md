@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-03
+
 ### Added
 - **全端國際化多語系完整覆蓋 (`en` & `zh-TW`)** (`src/i18n/`, `src/components/`, `src/App.tsx`, `plugins/`, `src/plugins/`):
   - 完成全部核心 UI 介面、彈窗、右鍵選單、工具列、Toast 通知與內建預覽外掛（圖片、影音、Markdown、程式碼、PDF）之雙語國際化，支援切換語系即時生效且無須重啟。
