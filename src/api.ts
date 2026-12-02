@@ -50,7 +50,7 @@ export async function apiGetSystemLocations(): Promise<SystemLocations> {
         },
       ],
       specialLocations: [
-        { id: "home", label: "家目錄 (Home)", path: "~", icon: "home" },
+        { id: "home", label: "Home", path: "~", icon: "home" },
       ],
     };
   }
@@ -127,7 +127,7 @@ export async function apiGetItemDetailedInfo(
       accessedMs: Date.now(),
       extension: path.split(".").pop() || "",
       kind: "file",
-      typeDescription: "檔案",
+      typeDescription: "File",
     };
   }
   return invoke<ItemDetailedInfo>("cmd_get_item_detailed_info", { path });
@@ -460,7 +460,7 @@ export async function apiInstallPluginPackage(
   archivePath: string
 ): Promise<InstalledPluginInfo> {
   if (!isTauriRuntime()) {
-    throw new Error("Web preview 不支援安裝外掛");
+    throw new Error("Plugin installation is not supported in web preview mode");
   }
   return invoke<InstalledPluginInfo>("cmd_install_plugin_package", {
     archivePath,

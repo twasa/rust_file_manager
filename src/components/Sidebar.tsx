@@ -14,9 +14,9 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
-import { useTranslation } from "../i18n";
+import { translations, useTranslation } from "../i18n";
 import { formatBytes } from "../utils/formatters";
-import type { SystemLocations } from "../types";
+import type { SystemLocations, VolumeInfo } from "../types";
 
 interface SidebarProps {
   systemLocations: SystemLocations | null;
@@ -31,12 +31,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onRefreshDrives,
   refreshingDrives = false,
 }) => {
-  const { t } = useTranslation();
+  const { t, format } = useTranslation();
   const activePane = useAppStore((s) => s.activePane);
   const navigateTab = useAppStore((s) => s.navigateTab);
   const addTab = useAppStore((s) => s.addTab);
   const bookmarks = useAppStore((s) => s.bookmarks);
   const removeBookmark = useAppStore((s) => s.removeBookmark);
+
+  const getSpecialLocationLabel = (id: string, fallbackLabel: string): string => {
+    const map = t.sidebar.specialLocations as Record<string, string>;
+    return map[id] || fallbackLabel;
+  };
+
+  const getVolumeDisplayName = (vol: VolumeInfo): string => {
+    // Normalize generic local disk labels from backend into the active UI language
+    const localDiskMatch = vol.name.match(/^([A-Za-z]:)\s*\((.+)\)$/);
+    if (
+      localDiskMatch &&
+      (localDiskMatch[2] === translations.en.sidebar.localDisk ||
+        localDiskMatch[2] === translations["zh-TW"].sidebar.localDisk)
+    ) {
+      return `${localDiskMatch[1]} (${t.sidebar.localDisk})`;
+    }
+    return vol.name;
+  };
 
   const renderSpecialIcon = (icon: string) => {
     switch (icon) {
@@ -61,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside className="w-56 border-r border-slate-800 bg-slate-900/80 flex flex-col overflow-y-auto select-none shrink-0 text-xs">
-      {/* 快速存取捷徑 */}
+      {/* Quick Access */}
       <div className="p-3">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2 mb-1.5">
           {t.sidebar.quickAccess}
@@ -85,23 +103,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onDropFilesToDir(loc.path);
               }}
               className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-slate-300 hover:bg-slate-800 hover:text-white transition-colors text-left"
-              title={`${loc.path} (Ctrl+點擊在新分頁開啟)`}
+              title={format(t.sidebar.ctrlClickNewTab, { path: loc.path })}
             >
               {renderSpecialIcon(loc.icon)}
-              <span className="truncate">{loc.label}</span>
+              <span className="truncate">
+                {getSpecialLocationLabel(loc.id, loc.label)}
+              </span>
             </button>
           ))}
         </div>
       </div>
 
-      {/* 自訂書籤捷徑 */}
+      {/* Bookmarks */}
       <div className="px-3 pb-3">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2 mb-1.5">
           {t.sidebar.bookmarks}
         </div>
         {bookmarks.length === 0 ? (
           <div className="px-2.5 py-2 text-[11px] text-slate-500 italic">
-            尚無書籤（可對任一目錄按右鍵加入書籤）
+            {t.sidebar.noBookmarks}
           </div>
         ) : (
           <div className="space-y-0.5">
@@ -129,7 +149,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => removeBookmark(bm.path)}
                   className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-500 hover:text-rose-400"
-                  title="移除書籤"
+                  title={t.sidebar.removeBookmark}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -139,7 +159,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      {/* 本機磁碟與掛載點 */}
+      {/* Drives & Devices */}
       <div className="px-3 pb-4 mt-auto">
         <div className="flex items-center justify-between px-2 mb-1.5">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -170,48 +190,56 @@ export const Sidebar: React.FC<SidebarProps> = ({
               })
             )
             .map((vol) => {
-            const used = Math.max(0, vol.totalSpace - vol.availableSpace);
-            const pct =
-              vol.totalSpace > 0
-                ? Math.min(100, Math.round((used / vol.totalSpace) * 100))
-                : 0;
-            return (
-              <button
-                key={vol.mountPoint}
-                data-drop-folder-path={vol.mountPoint}
-                type="button"
-                onClick={() => navigateTab(activePane, vol.mountPoint)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  onDropFilesToDir(vol.mountPoint);
-                }}
-                className="w-full p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 text-left transition-all"
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="flex items-center gap-1.5 font-medium text-slate-200 truncate">
-                    <HardDrive size={13} className="text-blue-400 shrink-0" />
-                    <span className="truncate">{vol.name}</span>
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    {pct}%
-                  </span>
-                </div>
-                <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-1">
-                  <div
-                    style={{ width: `${pct}%` }}
-                    className={`h-full ${
-                      pct > 85 ? "bg-rose-500" : "bg-blue-500"
-                    }`}
-                  />
-                </div>
-                <div className="text-[10px] text-slate-400 flex justify-between">
-                  <span>可用 {formatBytes(vol.availableSpace)}</span>
-                  <span>共 {formatBytes(vol.totalSpace)}</span>
-                </div>
-              </button>
-            );
-          })}
+              const used = Math.max(0, vol.totalSpace - vol.availableSpace);
+              const pct =
+                vol.totalSpace > 0
+                  ? Math.min(100, Math.round((used / vol.totalSpace) * 100))
+                  : 0;
+              return (
+                <button
+                  key={vol.mountPoint}
+                  data-drop-folder-path={vol.mountPoint}
+                  type="button"
+                  onClick={() => navigateTab(activePane, vol.mountPoint)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    onDropFilesToDir(vol.mountPoint);
+                  }}
+                  className="w-full p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 text-left transition-all"
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="flex items-center gap-1.5 font-medium text-slate-200 truncate">
+                      <HardDrive size={13} className="text-blue-400 shrink-0" />
+                      <span className="truncate">{getVolumeDisplayName(vol)}</span>
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      {pct}%
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-1">
+                    <div
+                      style={{ width: `${pct}%` }}
+                      className={`h-full ${
+                        pct > 85 ? "bg-rose-500" : "bg-blue-500"
+                      }`}
+                    />
+                  </div>
+                  <div className="text-[10px] text-slate-400 flex justify-between">
+                    <span>
+                      {format(t.sidebar.freeSpace, {
+                        size: formatBytes(vol.availableSpace),
+                      })}
+                    </span>
+                    <span>
+                      {format(t.sidebar.totalSpace, {
+                        size: formatBytes(vol.totalSpace),
+                      })}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
         </div>
       </div>
     </aside>

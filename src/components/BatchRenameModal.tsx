@@ -18,6 +18,7 @@ import type {
   FileEntry,
 } from "../types";
 import { useAppStore } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
 
 interface BatchRenameModalProps {
   visible: boolean;
@@ -48,6 +49,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const { t, format } = useTranslation();
   const [rule, setRule] = useState<BatchRenameRule>(DEFAULT_RULE);
   const [previews, setPreviews] = useState<BatchRenamePreviewItem[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -96,7 +98,9 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
       } else {
         setLastUndoRenamePairs(res.undoPairs);
         triggerRefresh();
-        onSuccess(`成功批次重新命名 ${res.successCount} 個項目（可隨時點擊復原）`);
+        onSuccess(
+          format(t.toasts.batchRenameSuccess, { count: res.successCount })
+        );
         onClose();
       }
     } catch (err) {
@@ -117,11 +121,10 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-white">
-                進階批次重新命名工具 (Multi-Rename Tool)
+                {t.batchRename.title}
               </h2>
               <p className="text-xs text-slate-400">
-                已載入 {entries.length} 個項目 — 支援正規表示式 (Regex)、日期變數{" "}
-                <code className="text-purple-300">{"{date}"}</code>、自動流水號與兩階段防撞更名
+                {format(t.batchRename.subtitle, { count: entries.length })}
               </p>
             </div>
           </div>
@@ -133,7 +136,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300"
             >
               <RotateCcw size={13} />
-              <span>重設規則</span>
+              <span>{t.batchRename.resetRules}</span>
             </button>
             <button
               type="button"
@@ -150,7 +153,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
           {/* Column 1: Find & Replace */}
           <div className="space-y-2.5 bg-slate-950/60 p-3 rounded-lg border border-slate-800/80">
             <div className="font-medium text-slate-200 flex items-center justify-between">
-              <span>1. 尋找與取代 (支援 Regex)</span>
+              <span>{t.batchRename.section1Title}</span>
               <div className="flex items-center gap-2 text-[11px]">
                 <label className="flex items-center gap-1 cursor-pointer text-slate-300">
                   <input
@@ -172,35 +175,41 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                     }
                     className="rounded border-slate-600"
                   />
-                  <span>區分大小寫</span>
+                  <span>{t.batchRename.caseSensitive}</span>
                 </label>
               </div>
             </div>
 
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                尋找字串 / 正規表示式
+                {t.batchRename.findLabel}
               </label>
               <input
                 type="text"
+                data-testid="batch-rename-find"
                 value={rule.findText}
                 onChange={(e) => setRule({ ...rule, findText: e.target.value })}
-                placeholder={rule.useRegex ? "例如: ^IMG_(\\d+)" : "輸入要尋找的文字..."}
+                placeholder={
+                  rule.useRegex
+                    ? t.batchRename.findPlaceholderRegex
+                    : t.batchRename.findPlaceholderText
+                }
                 className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
               />
             </div>
 
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                取代為 (可用 $1, {"{date}"}, {"{name}"})
+                {t.batchRename.replaceLabel}
               </label>
               <input
                 type="text"
+                data-testid="batch-rename-replace"
                 value={rule.replaceText}
                 onChange={(e) =>
                   setRule({ ...rule, replaceText: e.target.value })
                 }
-                placeholder="例如: Photo_{date}_$1"
+                placeholder={t.batchRename.replacePlaceholder}
                 className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
               />
             </div>
@@ -209,31 +218,31 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
           {/* Column 2: Prefix, Suffix, Case & Extension */}
           <div className="space-y-2.5 bg-slate-950/60 p-3 rounded-lg border border-slate-800/80">
             <div className="font-medium text-slate-200">
-              2. 前綴、後綴、大小寫與副檔名
+              {t.batchRename.section2Title}
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  前綴 (Prefix)
+                  {t.batchRename.prefixLabel}
                 </label>
                 <input
                   type="text"
                   value={rule.prefix}
                   onChange={(e) => setRule({ ...rule, prefix: e.target.value })}
-                  placeholder="例如: {date}_"
+                  placeholder={t.batchRename.prefixPlaceholder}
                   className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
                 />
               </div>
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  後綴 (Suffix)
+                  {t.batchRename.suffixLabel}
                 </label>
                 <input
                   type="text"
                   value={rule.suffix}
                   onChange={(e) => setRule({ ...rule, suffix: e.target.value })}
-                  placeholder="例如: _backup"
+                  placeholder={t.batchRename.suffixPlaceholder}
                   className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
                 />
               </div>
@@ -242,27 +251,28 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  大小寫轉換
+                  {t.batchRename.caseTransformLabel}
                 </label>
                 <select
                   value={rule.caseTransform}
                   onChange={(e) =>
                     setRule({
                       ...rule,
-                      caseTransform: e.target.value as BatchRenameRule["caseTransform"],
+                      caseTransform: e.target
+                        .value as BatchRenameRule["caseTransform"],
                     })
                   }
                   className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
                 >
-                  <option value="none">維持原樣</option>
-                  <option value="lower">全部小寫 (lowercase)</option>
-                  <option value="upper">全部大寫 (UPPERCASE)</option>
-                  <option value="title">首字大寫 (Title Case)</option>
+                  <option value="none">{t.batchRename.caseNone}</option>
+                  <option value="lower">{t.batchRename.caseLower}</option>
+                  <option value="upper">{t.batchRename.caseUpper}</option>
+                  <option value="title">{t.batchRename.caseTitle}</option>
                 </select>
               </div>
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  統一修改副檔名
+                  {t.batchRename.extOverrideLabel}
                 </label>
                 <input
                   type="text"
@@ -270,7 +280,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                   onChange={(e) =>
                     setRule({ ...rule, extensionOverride: e.target.value })
                   }
-                  placeholder="留空維持原副檔名"
+                  placeholder={t.batchRename.extOverridePlaceholder}
                   className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
                 />
               </div>
@@ -280,7 +290,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
           {/* Column 3: Sequence Numbering */}
           <div className="space-y-2.5 bg-slate-950/60 p-3 rounded-lg border border-slate-800/80">
             <div className="flex items-center justify-between font-medium text-slate-200">
-              <span>3. 自動流水號編碼</span>
+              <span>{t.batchRename.section3Title}</span>
               <label className="flex items-center gap-1.5 cursor-pointer text-purple-300">
                 <input
                   type="checkbox"
@@ -290,14 +300,14 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                   }
                   className="rounded border-slate-600"
                 />
-                <span>啟用流水號</span>
+                <span>{t.batchRename.enableSequence}</span>
               </label>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  起始數字
+                  {t.batchRename.startNumber}
                 </label>
                 <input
                   type="number"
@@ -315,7 +325,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  遞增步長
+                  {t.batchRename.step}
                 </label>
                 <input
                   type="number"
@@ -333,7 +343,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  補零位數
+                  {t.batchRename.padding}
                 </label>
                 <input
                   type="number"
@@ -354,7 +364,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
 
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                流水號插入位置
+                {t.batchRename.positionLabel}
               </label>
               <select
                 disabled={!rule.sequenceEnabled}
@@ -362,17 +372,15 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                 onChange={(e) =>
                   setRule({
                     ...rule,
-                    sequencePosition:
-                      e.target.value as BatchRenameRule["sequencePosition"],
+                    sequencePosition: e.target
+                      .value as BatchRenameRule["sequencePosition"],
                   })
                 }
                 className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white disabled:opacity-40"
               >
-                <option value="suffix">加在檔名末端 (Name_001.ext)</option>
-                <option value="prefix">加在檔名開頭 (001_Name.ext)</option>
-                <option value="replace_name">
-                  完全取代原檔名 (Prefix + 001 + Suffix.ext)
-                </option>
+                <option value="suffix">{t.batchRename.posSuffix}</option>
+                <option value="prefix">{t.batchRename.posPrefix}</option>
+                <option value="replace_name">{t.batchRename.posReplace}</option>
               </select>
             </div>
           </div>
@@ -382,7 +390,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
         <div className="px-4 py-2 bg-slate-950/40 border-b border-slate-800 flex items-center gap-2 text-xs overflow-x-auto">
           <span className="text-slate-400 flex items-center gap-1 shrink-0">
             <Sparkles size={13} className="text-amber-400" />
-            快速範本：
+            {t.batchRename.presetsLabel}
           </span>
           <button
             type="button"
@@ -397,7 +405,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
             }
             className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0"
           >
-            今日日期前綴 + 3位流水號
+            {t.batchRename.presetDateSeq}
           </button>
           <button
             type="button"
@@ -411,7 +419,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
             }
             className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0"
           >
-            將所有空白改為底線 (_)
+            {t.batchRename.presetSpaceToUnderscore}
           </button>
           <button
             type="button"
@@ -423,7 +431,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
             }
             className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0"
           >
-            檔名統一轉小寫
+            {t.batchRename.presetLowercase}
           </button>
         </div>
 
@@ -440,10 +448,10 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
             <thead>
               <tr className="border-b border-slate-800 text-slate-400">
                 <th className="py-2 px-3 w-12">#</th>
-                <th className="py-2 px-3">原始檔名</th>
+                <th className="py-2 px-3">{t.batchRename.colOriginal}</th>
                 <th className="py-2 px-2 w-8"></th>
-                <th className="py-2 px-3">新檔名預覽</th>
-                <th className="py-2 px-3 w-40">狀態檢查</th>
+                <th className="py-2 px-3">{t.batchRename.colPreview}</th>
+                <th className="py-2 px-3 w-40">{t.batchRename.colStatus}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -482,15 +490,17 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                     {item.hasConflict ? (
                       <span className="inline-flex items-center gap-1 text-rose-400">
                         <AlertTriangle size={13} />
-                        {item.error || "衝突"}
+                        {item.error || t.batchRename.statusConflict}
                       </span>
                     ) : item.changed ? (
                       <span className="inline-flex items-center gap-1 text-emerald-400">
                         <Check size={13} />
-                        準備就緒
+                        {t.batchRename.statusReady}
                       </span>
                     ) : (
-                      <span className="text-slate-500">無變更</span>
+                      <span className="text-slate-500">
+                        {t.batchRename.statusUnchanged}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -503,15 +513,18 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
         <div className="flex items-center justify-between px-5 py-3 border-t border-slate-800 bg-slate-950/80 text-xs">
           <div className="flex items-center gap-4 text-slate-400">
             <span>
-              總項目數：<strong className="text-white">{previews.length}</strong>
+              {t.batchRename.totalItems}{" "}
+              <strong className="text-white">{previews.length}</strong>
             </span>
             <span>
-              即將變更：
+              {t.batchRename.pendingChanges}{" "}
               <strong className="text-emerald-400">{changedCount}</strong>
             </span>
             {conflictCount > 0 && (
               <span className="text-rose-400 font-medium">
-                偵測到衝突：{conflictCount} 項
+                {format(t.batchRename.conflictsDetected, {
+                  count: conflictCount,
+                })}
               </span>
             )}
           </div>
@@ -522,10 +535,11 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
               onClick={onClose}
               className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
             >
-              取消
+              {t.common.cancel}
             </button>
             <button
               type="button"
+              data-testid="batch-rename-apply"
               disabled={isExecuting || changedCount === 0 || conflictCount > 0}
               onClick={handleApply}
               className="flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium shadow-lg shadow-blue-600/20"
@@ -533,8 +547,8 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
               <Check size={15} />
               <span>
                 {isExecuting
-                  ? "正在執行批次更名..."
-                  : `套用批次重新命名 (${changedCount})`}
+                  ? t.batchRename.executing
+                  : format(t.batchRename.applyBtn, { count: changedCount })}
               </span>
             </button>
           </div>

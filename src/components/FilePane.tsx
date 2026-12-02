@@ -32,6 +32,7 @@ import {
   apiStartNativeDrag,
 } from "../api";
 import { normalizeTabPath, useAppStore } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
 import { formatBytes, formatDateTime, keyboardEventToCombo } from "../utils/formatters";
 import { resolvePendingFocus } from "../utils/focusRestoration";
 import { findTypeAheadMatchIndex, isTypeAheadKey } from "../utils/typeAhead";
@@ -80,6 +81,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   onEntriesLoaded,
   onNotify,
 }) => {
+  const { t, format } = useTranslation();
   const paneState = useAppStore((s) => s.panes[pane]);
   const activePane = useAppStore((s) => s.activePane);
   const setActivePane = useAppStore((s) => s.setActivePane);
@@ -524,7 +526,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
       try {
         await apiOpenItem(entry.path);
       } catch (err) {
-        onNotify(`開啟失敗: ${String(err)}`);
+        onNotify(format(t.toasts.openFailed, { error: String(err) }));
       }
     }
   };
@@ -538,9 +540,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
       const newPath = await apiRenameItem(entry.path, trimmed);
       setTabSelection(pane, [newPath], newPath);
       await loadDirectory(activeTab.path, true);
-      onNotify(`已重新命名為「${trimmed}」`);
+      onNotify(format(t.toasts.renamedTo, { name: trimmed }));
     } catch (err) {
-      onNotify(`重新命名失敗: ${String(err)}`);
+      onNotify(format(t.toasts.renameFailed, { error: String(err) }));
     }
   };
 
@@ -557,9 +559,14 @@ export const FilePane: React.FC<FilePaneProps> = ({
           : await apiCreateFile(activeTab.path, name);
       setTabSelection(pane, [createdPath], createdPath);
       await loadDirectory(activeTab.path, true);
-      onNotify(`已建立${mode === "folder" ? "資料夾" : "檔案"}「${name}」`);
+      onNotify(
+        format(
+          mode === "folder" ? t.toasts.createdFolder : t.toasts.createdFile,
+          { name }
+        )
+      );
     } catch (err) {
-      onNotify(`建立失敗: ${String(err)}`);
+      onNotify(format(t.toasts.createFailed, { error: String(err) }));
     }
   };
 
@@ -601,13 +608,14 @@ export const FilePane: React.FC<FilePaneProps> = ({
       );
       setShowQueueDrawer(true);
       onNotify(
-        `已排入佇列：${jobType === "copy" ? "複製" : "搬移"} ${
-          validSources.length
-        } 個項目至 ${destDirPath}`
+        format(t.toasts.dropEnqueuedInternal, {
+          count: validSources.length,
+          dest: destDirPath,
+        })
       );
       setTimeout(() => triggerRefresh(), 250);
     } catch (err) {
-      onNotify(`拖拉佇列失敗: ${String(err)}`);
+      onNotify(format(t.toasts.dragEnqueueFailed, { error: String(err) }));
     }
   };
 
@@ -994,7 +1002,11 @@ export const FilePane: React.FC<FilePaneProps> = ({
           disabled={!activeTab || activeTab.locked || activeTab.historyIndex <= 0}
           onClick={() => goBack(pane)}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30"
-          title={activeTab?.locked ? "分頁已鎖定，路徑固定" : "上一頁 (Alt+Left)"}
+          title={
+            activeTab?.locked
+              ? t.filePane.backLockedTooltip
+              : t.filePane.backTooltip
+          }
         >
           <ArrowLeft size={14} />
         </button>
@@ -1007,7 +1019,11 @@ export const FilePane: React.FC<FilePaneProps> = ({
           }
           onClick={() => goForward(pane)}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30"
-          title={activeTab?.locked ? "分頁已鎖定，路徑固定" : "下一頁 (Alt+Right)"}
+          title={
+            activeTab?.locked
+              ? t.filePane.backLockedTooltip
+              : t.filePane.forwardTooltip
+          }
         >
           <ArrowRight size={14} />
         </button>
@@ -1018,7 +1034,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
             if (listing?.parentPath) navigateTab(pane, listing.parentPath);
           }}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30"
-          title="上一層目錄 (Backspace)"
+          title={t.filePane.upTooltip}
         >
           <ArrowUp size={14} />
         </button>
@@ -1026,7 +1042,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
           type="button"
           onClick={() => loadDirectory(activeTab.path, true)}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300"
-          title="重新整理並更新快取 (F5)"
+          title={t.filePane.refreshTooltip}
         >
           <RefreshCw size={14} className={loading ? "animate-spin text-blue-400" : ""} />
         </button>
@@ -1093,8 +1109,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
               }`}
               title={
                 listing.fromCache
-                  ? "命中 Rust LRU 記憶體快取 (0ms)"
-                  : `Rust Rayon 多執行緒掃描耗時 ${listing.elapsedMs}ms`
+                  ? t.filePane.cacheBadgeTooltip
+                  : format(t.filePane.scanBadgeTooltip, {
+                      ms: listing.elapsedMs,
+                    })
               }
             >
               <Zap size={10} />
@@ -1114,7 +1132,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
             type="text"
             value={activeTab?.filterQuery || ""}
             onChange={(e) => setTabFilterQuery(pane, e.target.value)}
-            placeholder="快速過濾 (Ctrl+F)..."
+            placeholder={t.filePane.filterPlaceholder}
             className="w-full pl-7 pr-6 py-1 rounded-md bg-slate-950 border border-slate-700/80 text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
           />
           {activeTab?.filterQuery && (
@@ -1133,10 +1151,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
           type="button"
           onClick={() => {
             setCreatingMode("folder");
-            setNewEntryName("新資料夾");
+            setNewEntryName(t.filePane.newFolderDefaultName);
           }}
           className="p-1.5 rounded hover:bg-slate-800 text-amber-400"
-          title="新增資料夾 (Ctrl+Shift+N)"
+          title={t.filePane.newFolderTooltip}
         >
           <FolderPlus size={15} />
         </button>
@@ -1147,12 +1165,13 @@ export const FilePane: React.FC<FilePaneProps> = ({
             setNewEntryName("new_file.txt");
           }}
           className="p-1.5 rounded hover:bg-slate-800 text-sky-400"
-          title="新增空白檔案"
+          title={t.filePane.newFileTooltip}
         >
           <FilePlus size={15} />
         </button>
         <button
           type="button"
+          data-testid="toggle-view-mode"
           onClick={() =>
             setTabViewMode(
               pane,
@@ -1160,7 +1179,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
             )
           }
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300"
-          title="切換詳細列表 / 網格檢視"
+          title={t.filePane.toggleViewTooltip}
         >
           {activeTab?.viewMode === "grid" ? (
             <LayoutList size={15} />
@@ -1174,7 +1193,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
       {creatingMode && (
         <div className="flex items-center gap-2 px-3 py-2 bg-blue-950/40 border-b border-blue-500/40 text-xs">
           <span className="text-blue-300 font-medium">
-            建立{creatingMode === "folder" ? "新資料夾" : "新檔案"}：
+            {creatingMode === "folder"
+              ? t.filePane.creatingFolderLabel
+              : t.filePane.creatingFileLabel}
           </span>
           <input
             type="text"
@@ -1209,10 +1230,22 @@ export const FilePane: React.FC<FilePaneProps> = ({
         <div className="grid grid-cols-12 px-3 py-1.5 bg-slate-900/60 border-b border-slate-800 text-[11px] font-medium text-slate-400 select-none">
           {(
             [
-              { field: "name", label: "名稱 (Name)", span: "col-span-6" },
-              { field: "size", label: "大小 (Size)", span: "col-span-2 text-right pr-4" },
-              { field: "extension", label: "類型 (Type)", span: "col-span-1" },
-              { field: "modifiedMs", label: "修改日期 (Modified)", span: "col-span-3" },
+              { field: "name", label: t.fileTable.name, span: "col-span-6" },
+              {
+                field: "size",
+                label: t.fileTable.size,
+                span: "col-span-2 text-right pr-4",
+              },
+              {
+                field: "extension",
+                label: t.fileTable.type,
+                span: "col-span-1",
+              },
+              {
+                field: "modifiedMs",
+                label: t.fileTable.dateModified,
+                span: "col-span-3",
+              },
             ] as { field: SortField; label: string; span: string }[]
           ).map((col) => (
             <div
@@ -1281,10 +1314,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
           <div className="p-6 text-center text-rose-400 text-xs">{error}</div>
         ) : processedEntries.length === 0 && !loading ? (
           <div className="h-full flex flex-col items-center justify-center text-slate-500 text-xs">
-            <p>此目錄目前沒有符合條件的項目</p>
-            <p className="text-[11px] mt-1">
-              可將檔案拖拉至此處，或點擊滑鼠右鍵新增檔案/資料夾
-            </p>
+            <p>{t.filePane.emptyTitle}</p>
+            <p className="text-[11px] mt-1">{t.filePane.emptyHint}</p>
           </div>
         ) : activeTab?.viewMode === "grid" ? (
           /* 網格檢視模式 */
@@ -1373,7 +1404,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     </span>
                   )}
                   <span className="text-[10px] text-slate-400 mt-0.5">
-                    {entry.isDir ? "資料夾" : formatBytes(entry.size)}
+                    {entry.isDir ? t.fileTable.folder : formatBytes(entry.size)}
                   </span>
                 </div>
               );
@@ -1531,9 +1562,11 @@ export const FilePane: React.FC<FilePaneProps> = ({
           <div
             onClick={clearTypeAhead}
             className="absolute bottom-3 right-3 z-30 px-3 py-1.5 rounded-lg bg-slate-900/95 border border-blue-500/70 shadow-xl text-xs text-blue-300 font-mono flex items-center gap-2 backdrop-blur-md cursor-pointer transition-all animate-in fade-in duration-150 select-none hover:border-blue-400 group"
-            title="點擊或按 Esc 關閉"
+            title={t.filePane.jumpToCloseTooltip}
           >
-            <span className="text-[11px] text-slate-400">跳至:</span>
+            <span className="text-[11px] text-slate-400">
+              {t.filePane.jumpTo}
+            </span>
             <span className="font-semibold text-white tracking-wide text-sm">
               {typeAheadBadge}
             </span>
@@ -1544,7 +1577,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                 clearTypeAhead();
               }}
               className="ml-1 p-0.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
-              title="清除 (Esc)"
+              title={t.filePane.clearJumpTooltip}
             >
               <X size={12} />
             </button>
@@ -1556,23 +1589,30 @@ export const FilePane: React.FC<FilePaneProps> = ({
       <div className="flex items-center justify-between px-3 py-1 bg-slate-900 border-t border-slate-800 text-[11px] text-slate-400 select-none">
         <div className="flex items-center gap-3">
           <span>
-            目錄：<strong className="text-slate-200">{listing?.totalDirs ?? 0}</strong>
+            {t.filePane.statusDirs}{" "}
+            <strong className="text-slate-200">{listing?.totalDirs ?? 0}</strong>
           </span>
           <span>
-            檔案：<strong className="text-slate-200">{listing?.totalFiles ?? 0}</strong>
+            {t.filePane.statusFiles}{" "}
+            <strong className="text-slate-200">{listing?.totalFiles ?? 0}</strong>
           </span>
           <span>
-            顯示：<strong className="text-slate-200">{processedEntries.length}</strong>
+            {t.filePane.statusShown}{" "}
+            <strong className="text-slate-200">{processedEntries.length}</strong>
           </span>
         </div>
 
         <div className="flex items-center gap-3">
           {selectedSet.size > 0 && (
             <span className="text-blue-400 font-medium">
-              已選取 {selectedSet.size} 項
+              {format(t.filePane.statusSelected, { count: selectedSet.size })}
             </span>
           )}
-          <span>總容量：{formatBytes(listing?.totalSize ?? 0)}</span>
+          <span>
+            {format(t.filePane.statusTotalSize, {
+              size: formatBytes(listing?.totalSize ?? 0),
+            })}
+          </span>
         </div>
       </div>
     </div>

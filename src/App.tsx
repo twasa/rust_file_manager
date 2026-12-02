@@ -58,7 +58,12 @@ import { PreviewPanel } from "./components/PreviewPanel";
 import "./plugins/builtin";
 import { initExternalPlugins } from "./plugins/loader";
 import { QueueDrawer } from "./components/QueueDrawer";
-import { ContextMenu, ContextMenuState } from "./components/ContextMenu";
+import {
+  ContextMenu,
+  ContextMenuActionId,
+  ContextMenuState,
+} from "./components/ContextMenu";
+import { useTranslation } from "./i18n";
 import { BatchRenameModal } from "./components/BatchRenameModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { ConflictDialogModal } from "./components/ConflictDialogModal";
@@ -73,6 +78,10 @@ import type {
 } from "./types";
 
 export const App: React.FC = () => {
+  const { t, format } = useTranslation();
+  const i18nRef = useRef({ t, format });
+  i18nRef.current = { t, format };
+
   const activePane = useAppStore((s) => s.activePane);
   const panes = useAppStore((s) => s.panes);
   const dualPaneEnabled = useAppStore((s) => s.dualPaneEnabled);
@@ -332,7 +341,17 @@ export const App: React.FC = () => {
           ) {
             announcedCompletedIds.add(job.id);
             triggerRefresh();
-            notify(job.currentFile);
+            const { t: curT, format: curFmt } = i18nRef.current;
+            const count = job.processedFiles || job.totalFiles || 0;
+            const completedTemplate =
+              job.jobType === "copy"
+                ? curT.toasts.jobCompletedCopy
+                : job.jobType === "move"
+                ? curT.toasts.jobCompletedMove
+                : job.jobType === "trash"
+                ? curT.toasts.jobCompletedTrash
+                : curT.toasts.jobCompletedDelete;
+            notify(curFmt(completedTemplate, { count }));
           }
         }
       })
@@ -398,7 +417,7 @@ export const App: React.FC = () => {
       }
 
       if (sources.length === 0) {
-        notify("剪貼簿中沒有可貼上的項目");
+        notify(t.toasts.clipboardEmpty);
         return;
       }
 
@@ -433,21 +452,25 @@ export const App: React.FC = () => {
         }
         setShowQueueDrawer(true);
         notify(
-          `已加入背景佇列：${
-            jobType === "move" ? "搬移" : "複製"
-          } ${sources.length} 個項目`
+          format(t.toasts.enqueuedTransfer, {
+            action:
+              jobType === "move" ? t.toasts.enqueuedMove : t.toasts.enqueuedCopy,
+            count: sources.length,
+          })
         );
       } catch (err) {
-        notify(`貼上失敗: ${String(err)}`);
+        notify(format(t.toasts.pasteFailed, { error: String(err) }));
       }
     },
     [
       clipboard,
       conflictStrategy,
+      format,
       notify,
       setClipboard,
       setPendingConflictPrompt,
       setShowQueueDrawer,
+      t,
     ]
   );
 
@@ -510,14 +533,19 @@ export const App: React.FC = () => {
         setShowQueueDrawer(true);
         notify(
           isInternal
-            ? `已排入傳輸佇列：${validSources.length} 個項目至 ${targetDirPath}`
-            : `已從外部拖入並加入傳輸佇列：${validSources.length} 個項目`
+            ? format(t.toasts.dropEnqueuedInternal, {
+                count: validSources.length,
+                dest: targetDirPath,
+              })
+            : format(t.toasts.dropEnqueuedExternal, {
+                count: validSources.length,
+              })
         );
       } catch (err) {
-        notify(`檔案拖入佇列失敗: ${String(err)}`);
+        notify(format(t.toasts.dropFailed, { error: String(err) }));
       }
     },
-    [conflictStrategy, notify, setPendingConflictPrompt, setShowQueueDrawer]
+    [conflictStrategy, format, notify, setPendingConflictPrompt, setShowQueueDrawer, t]
   );
 
   const panesRef = useRef(panes);
@@ -622,7 +650,7 @@ export const App: React.FC = () => {
             setBatchRenameTargets(selectedEntries);
             setBatchRenameModalOpen(true);
           } else {
-            notify("請先選取要重新命名的檔案或目錄");
+            notify(t.toasts.selectToRename);
           }
           break;
         }
@@ -630,7 +658,7 @@ export const App: React.FC = () => {
           const targets =
             selectedEntries.length > 0 ? selectedEntries : currentEntries;
           if (targets.length === 0) {
-            notify("目前目錄沒有可批次更名的項目");
+            notify(t.toasts.noItemsToBatchRename);
             return;
           }
           setBatchRenameTargets(targets);
@@ -645,7 +673,11 @@ export const App: React.FC = () => {
             paths,
           });
           apiSetSystemClipboardFiles(paths, false);
-          notify(`已複製 ${selectedEntries.length} 個項目至系統剪貼簿`);
+          notify(
+            format(t.toasts.copiedToClipboard, {
+              count: selectedEntries.length,
+            })
+          );
           break;
         }
         case "cut_selected": {
@@ -656,7 +688,11 @@ export const App: React.FC = () => {
             paths,
           });
           apiSetSystemClipboardFiles(paths, true);
-          notify(`已剪下 ${selectedEntries.length} 個項目（貼上後將搬移）`);
+          notify(
+            format(t.toasts.cutToClipboard, {
+              count: selectedEntries.length,
+            })
+          );
           break;
         }
         case "paste_items": {
@@ -678,7 +714,11 @@ export const App: React.FC = () => {
               conflictStrategy
             );
             setShowQueueDrawer(true);
-            notify(`正在將 ${selectedEntries.length} 個項目移至資源回收桶`);
+            notify(
+              format(t.toasts.enqueuedTrash, {
+                count: selectedEntries.length,
+              })
+            );
           }
           break;
         }
@@ -697,7 +737,11 @@ export const App: React.FC = () => {
               conflictStrategy
             );
             setShowQueueDrawer(true);
-            notify(`正在永久刪除 ${selectedEntries.length} 個項目`);
+            notify(
+              format(t.toasts.enqueuedDelete, {
+                count: selectedEntries.length,
+              })
+            );
           }
           break;
         }
@@ -707,7 +751,7 @@ export const App: React.FC = () => {
         }
         case "close_tab": {
           if (currentTab.locked) {
-            notify("此分頁已被鎖定，避免誤關（可按右鍵或 Ctrl+L 解鎖）");
+            notify(t.toasts.tabLockedCannotClose);
           } else {
             closeTab(activePane, currentTab.id);
           }
@@ -716,19 +760,19 @@ export const App: React.FC = () => {
         case "lock_tab": {
           toggleTabLock(activePane, currentTab.id);
           notify(
-            currentTab.locked
-              ? "已解除分頁鎖定"
-              : "已鎖定目前分頁 (路徑固定，切換路徑自動開新分頁)"
+            currentTab.locked ? t.toasts.tabUnlocked : t.toasts.tabLockedMsg
           );
           break;
         }
         case "refresh": {
           triggerRefresh();
-          notify("已重新整理並更新快取");
+          notify(t.toasts.refreshedCache);
           break;
         }
         case "new_folder": {
-          const folderName = `新資料夾_${Date.now().toString().slice(-4)}`;
+          const folderName = `${t.filePane.newFolderDefaultName}_${Date.now()
+            .toString()
+            .slice(-4)}`;
           try {
             const created = await apiCreateDirectory(
               currentTab.path,
@@ -738,7 +782,9 @@ export const App: React.FC = () => {
             setTabSelection(activePane, [created], created);
             setInlineRenameTargetPath(created);
           } catch (err) {
-            notify(`建立資料夾失敗: ${String(err)}`);
+            notify(
+              format(t.toasts.createFolderFailed, { error: String(err) })
+            );
           }
           break;
         }
@@ -820,6 +866,8 @@ export const App: React.FC = () => {
       executePasteToDir,
       openDetailsModal,
       notify,
+      t,
+      format,
     ]
   );
 
@@ -913,7 +961,7 @@ export const App: React.FC = () => {
 
   // 處理右鍵選單動作
   const handleContextMenuAction = async (
-    action: string,
+    action: ContextMenuActionId,
     entry: FileEntry | null
   ) => {
     const pane = contextMenu.pane;
@@ -922,74 +970,81 @@ export const App: React.FC = () => {
 
     try {
       switch (action) {
-        case "進入此目錄":
+        case "open_dir":
           if (entry) navigateTab(pane, entry.path);
           break;
-        case "在新分頁中開啟此目錄":
+        case "open_in_new_tab":
           if (entry) addTab(pane, entry.path, "#3b82f6");
           break;
-        case "在另一側面板開啟 (Dual-Pane)":
+        case "open_in_other_pane":
           if (entry) {
             const otherPane: PaneId = pane === "left" ? "right" : "left";
             setDualPaneEnabled(true);
             navigateTab(otherPane, entry.path);
           }
           break;
-        case "加入側邊欄書籤捷徑":
+        case "bookmark_dir":
           if (entry) {
             addBookmark(entry.name, entry.path);
-            notify(`已將「${entry.name}」加入書籤捷徑`);
+            notify(format(t.toasts.bookmarkAdded, { name: entry.name }));
           }
           break;
-        case "bookmark_selected_dirs":
-        case "批次加入書籤": {
+        case "bookmark_selected_dirs": {
           const selectedDirs = sel.filter((e) => e.isDir);
           if (selectedDirs.length > 0) {
             const added = addBookmarks(
               selectedDirs.map((d) => ({ label: d.name, path: d.path }))
             );
             notify(
-              `已將 ${added} 個目錄加入書籤（共選取 ${selectedDirs.length} 個目錄）`
+              format(t.toasts.batchBookmarksAdded, {
+                added,
+                selected: selectedDirs.length,
+              })
             );
           }
           break;
         }
-        case "在此目錄開啟終端機":
-        case "在終端機環境開啟所屬目錄":
+        case "open_terminal_here":
           if (entry) await apiOpenTerminal(entry.path);
           break;
-        case "在目前目錄開啟終端機":
+        case "open_terminal_current":
           await apiOpenTerminal(dirPath);
           break;
-        case "使用系統預設程式開啟":
+        case "open_system":
           if (entry) await apiOpenItem(entry.path);
           break;
-        case "解壓縮至此處 (自動建立同名資料夾)":
+        case "extract_archive":
           if (entry) {
-            notify(`正在解壓縮 ${entry.name}...`);
+            notify(format(t.toasts.extracting, { name: entry.name }));
             const outDir = await apiExtractArchive(entry.path);
             triggerRefresh();
-            notify(`已解壓縮至 ${outDir}`);
+            notify(format(t.toasts.extractedTo, { dir: outDir }));
           }
           break;
-        case "計算檔案雜湊值 (MD5 / SHA-256 / CRC32)":
+        case "compute_checksum":
           if (entry) {
             setShowPreviewPanel(true);
             const res = await apiComputeChecksum(entry.path);
-            notify(`SHA-256: ${res.sha256.slice(0, 16)}... (詳見右側預覽欄)`);
+            notify(
+              format(t.toasts.checksumShort, {
+                hash: res.sha256.slice(0, 16),
+              })
+            );
           }
           break;
-        case "新增資料夾": {
+        case "new_folder": {
           const created = await apiCreateDirectory(
             dirPath,
-            `新資料夾_${Date.now().toString().slice(-4)}`
+            `${t.filePane.newFolderDefaultName}_${Date.now()
+              .toString()
+              .slice(-4)}`
           );
           triggerRefresh();
           setTabSelection(pane, [created], created);
           setInlineRenameTargetPath(created);
           break;
         }
-        case "新增空白文字檔": {
+        case "new_file": {
           const created = await apiCreateFile(
             dirPath,
             `new_file_${Date.now().toString().slice(-4)}.txt`
@@ -999,26 +1054,59 @@ export const App: React.FC = () => {
           setInlineRenameTargetPath(created);
           break;
         }
-        case "強制重新整理 (清除此目錄快取)":
+        case "refresh_force":
           triggerRefresh();
           break;
-        case "貼上至目前目錄 (佇列傳輸)":
-        case "貼上至目前目錄":
+        case "paste_here":
           await executePasteToDir(dirPath);
           break;
-        case "重新命名":
+        case "inline_rename":
           if (entry) setInlineRenameTargetPath(entry.path);
           break;
-        case "複製完整路徑至剪貼簿":
-          if (entry) {
-            await navigator.clipboard.writeText(entry.path);
-            notify(`已複製路徑：${entry.path}`);
+        case "batch_rename":
+          setBatchRenameTargets(sel);
+          setBatchRenameModalOpen(true);
+          break;
+        case "copy": {
+          const paths = sel.map((s) => s.path);
+          setClipboard({ mode: "copy", paths });
+          apiSetSystemClipboardFiles(paths, false);
+          notify(format(t.toasts.copiedItems, { count: sel.length }));
+          break;
+        }
+        case "cut": {
+          const paths = sel.map((s) => s.path);
+          setClipboard({ mode: "cut", paths });
+          apiSetSystemClipboardFiles(paths, true);
+          notify(format(t.toasts.cutItems, { count: sel.length }));
+          break;
+        }
+        case "compress_zip":
+          if (sel.length > 0) {
+            const baseName =
+              sel.length === 1
+                ? `${sel[0].name}.zip`
+                : `Archive_${Date.now()}.zip`;
+            const outZip = `${dirPath.replace(/\/+$/, "")}/${baseName}`;
+            notify(format(t.toasts.compressing, { name: baseName }));
+            await apiCompressToZip(
+              sel.map((s) => s.path),
+              outZip
+            );
+            triggerRefresh();
+            notify(format(t.toasts.archiveCreated, { name: baseName }));
           }
           break;
-        case "在系統原生檔案總管中顯示":
+        case "copy_path":
+          if (entry) {
+            await navigator.clipboard.writeText(entry.path);
+            notify(format(t.toasts.pathCopied, { path: entry.path }));
+          }
+          break;
+        case "reveal_in_shell":
           if (entry) await apiRevealInShell(entry.path);
           break;
-        case "移至資源回收桶":
+        case "trash":
           if (sel.length > 0) {
             if (confirmDelete) {
               setPendingDeletePrompt({
@@ -1033,11 +1121,11 @@ export const App: React.FC = () => {
                 conflictStrategy
               );
               setShowQueueDrawer(true);
-              notify(`已排入佇列：移至資源回收桶 (${sel.length} 項)`);
+              notify(format(t.toasts.enqueuedTrash, { count: sel.length }));
             }
           }
           break;
-        case "永久刪除 (無法復原)":
+        case "delete_permanent":
           if (sel.length > 0) {
             if (confirmDelete) {
               setPendingDeletePrompt({
@@ -1052,17 +1140,12 @@ export const App: React.FC = () => {
                 conflictStrategy
               );
               setShowQueueDrawer(true);
-              notify(`已排入佇列：永久刪除 (${sel.length} 項)`);
+              notify(format(t.toasts.enqueuedDelete, { count: sel.length }));
             }
           }
           break;
         case "details":
-        case "詳細資訊":
-        case "詳細資訊 (屬性)":
-        case "目前目錄詳細資訊":
-          if (action === "目前目錄詳細資訊" || (!entry && sel.length === 0)) {
-            openDetailsModal([dirPath], true);
-          } else if (sel.length > 0) {
+          if (sel.length > 0) {
             openDetailsModal(sel.map((s) => s.path));
           } else if (entry) {
             openDetailsModal([entry.path]);
@@ -1073,58 +1156,9 @@ export const App: React.FC = () => {
         case "details_current":
           openDetailsModal([dirPath], true);
           break;
-        default: {
-          if (action.includes("詳細資訊") || action.includes("details")) {
-            if (action.includes("目前目錄") || (!entry && sel.length === 0)) {
-              openDetailsModal([dirPath], true);
-            } else if (sel.length > 0) {
-              openDetailsModal(sel.map((s) => s.path));
-            } else if (entry) {
-              openDetailsModal([entry.path]);
-            } else {
-              openDetailsModal([dirPath], true);
-            }
-          } else if (
-            action.includes("加入書籤") &&
-            (action.includes("目錄") || action.includes("批次"))
-          ) {
-            const selectedDirs = sel.filter((e) => e.isDir);
-            if (selectedDirs.length > 0) {
-              const added = addBookmarks(
-                selectedDirs.map((d) => ({ label: d.name, path: d.path }))
-              );
-              notify(
-                `已將 ${added} 個目錄加入書籤（共選取 ${selectedDirs.length} 個目錄）`
-              );
-            }
-          } else if (action.startsWith("複製")) {
-            setClipboard({ mode: "copy", paths: sel.map((s) => s.path) });
-            notify(`已複製 ${sel.length} 個項目`);
-          } else if (action.startsWith("剪下")) {
-            setClipboard({ mode: "cut", paths: sel.map((s) => s.path) });
-            notify(`已剪下 ${sel.length} 個項目`);
-          } else if (action.includes("批次重新命名")) {
-            setBatchRenameTargets(sel);
-            setBatchRenameModalOpen(true);
-          } else if (action.includes("壓縮")) {
-            if (sel.length > 0) {
-              const baseName =
-                sel.length === 1 ? `${sel[0].name}.zip` : `Archive_${Date.now()}.zip`;
-              const outZip = `${dirPath.replace(/\/+$/, "")}/${baseName}`;
-              notify(`正在壓縮為 ${baseName}...`);
-              await apiCompressToZip(
-                sel.map((s) => s.path),
-                outZip
-              );
-              triggerRefresh();
-              notify(`已建立壓縮檔：${baseName}`);
-            }
-          }
-          break;
-        }
       }
     } catch (err) {
-      notify(`操作失敗: ${String(err)}`);
+      notify(format(t.toasts.actionFailed, { error: String(err) }));
     }
   };
 
@@ -1153,31 +1187,32 @@ export const App: React.FC = () => {
             disabled={selectedEntries.length === 0}
             onClick={() => executeShortcutAction("copy_selected")}
             className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-40"
-            title="複製 (Ctrl+C)"
+            title={t.toolbar.copyTooltip}
           >
             <Copy size={13} />
-            <span>複製</span>
+            <span>{t.common.copy}</span>
           </button>
           <button
             type="button"
             disabled={selectedEntries.length === 0}
             onClick={() => executeShortcutAction("cut_selected")}
             className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-40"
-            title="剪下 (Ctrl+X)"
+            title={t.toolbar.cutTooltip}
           >
             <Scissors size={13} />
-            <span>剪下</span>
+            <span>{t.common.cut}</span>
           </button>
           <button
             type="button"
             disabled={!clipboard}
             onClick={() => executeShortcutAction("paste_items")}
             className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-emerald-400 disabled:opacity-40"
-            title="貼上至目前目錄 (Ctrl+V)"
+            title={t.toolbar.pasteTooltip}
           >
             <ClipboardPaste size={13} />
             <span>
-              貼上{clipboard ? ` (${clipboard.paths.length})` : ""}
+              {t.common.paste}
+              {clipboard ? ` (${clipboard.paths.length})` : ""}
             </span>
           </button>
 
@@ -1186,10 +1221,10 @@ export const App: React.FC = () => {
             disabled={selectedEntries.length === 0}
             onClick={() => executeShortcutAction("trash_selected")}
             className="flex items-center gap-1 px-2 py-1 rounded hover:bg-rose-500/20 text-rose-400 disabled:opacity-40"
-            title="移至資源回收桶 (Delete)"
+            title={t.toolbar.deleteTooltip}
           >
             <Trash2 size={13} />
-            <span>刪除</span>
+            <span>{t.common.delete}</span>
           </button>
 
           <div className="h-4 w-px bg-slate-800 mx-1" />
@@ -1198,10 +1233,10 @@ export const App: React.FC = () => {
             type="button"
             onClick={() => executeShortcutAction("batch_rename")}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/30 text-purple-300 font-medium"
-            title="批次重新命名工具 (Ctrl+Shift+R 或多選時按 F2)"
+            title={t.toolbar.batchRenameTooltip}
           >
             <Wand2 size={13} />
-            <span>批次重新命名</span>
+            <span>{t.toolbar.batchRename}</span>
           </button>
 
           {lastUndoRenamePairs.length > 0 && (
@@ -1212,16 +1247,20 @@ export const App: React.FC = () => {
                   const count = await apiUndoBatchRename(lastUndoRenamePairs);
                   setLastUndoRenamePairs([]);
                   triggerRefresh();
-                  notify(`已成功復原 ${count} 個檔案的原始名稱`);
+                  notify(format(t.toasts.undoBatchRenameSuccess, { count }));
                 } catch (err) {
-                  notify(`復原失敗: ${String(err)}`);
+                  notify(
+                    format(t.toasts.undoBatchRenameFailed, {
+                      error: String(err),
+                    })
+                  );
                 }
               }}
               className="flex items-center gap-1 px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300"
-              title="復原上一次的批次重新命名"
+              title={t.toolbar.undoBatchRenameTooltip}
             >
               <RotateCcw size={13} />
-              <span>復原批次改名</span>
+              <span>{t.toolbar.undoBatchRename}</span>
             </button>
           )}
         </div>
@@ -1243,15 +1282,16 @@ export const App: React.FC = () => {
                 })
               }
               className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-300 font-mono"
-              title="同時縮小檔案列表與 UI 介面字體"
+              title={t.toolbar.decreaseFontTooltip}
             >
               A-
             </button>
             <span
               className="text-[11px] font-mono text-blue-400 px-1"
-              title={`檔案列表: ${fontSettings.fontSizePx}px / UI 介面: ${
-                fontSettings.uiFontSizePx || 14
-              }px`}
+              title={format(t.toolbar.fontSizeTooltip, {
+                listSize: fontSettings.fontSizePx,
+                uiSize: fontSettings.uiFontSizePx || 14,
+              })}
             >
               {fontSettings.fontSizePx}px
             </span>
@@ -1267,7 +1307,7 @@ export const App: React.FC = () => {
                 })
               }
               className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-300 font-mono"
-              title="同時放大檔案列表與 UI 介面字體"
+              title={t.toolbar.increaseFontTooltip}
             >
               A+
             </button>
@@ -1281,10 +1321,10 @@ export const App: React.FC = () => {
                 ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
                 : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
             }`}
-            title="顯示/隱藏系統隱藏檔 (Ctrl+H)"
+            title={t.toolbar.hiddenFilesTooltip}
           >
             {showHiddenFiles ? <Eye size={13} /> : <EyeOff size={13} />}
-            <span className="hidden lg:inline">隱藏檔</span>
+            <span className="hidden lg:inline">{t.toolbar.hiddenFiles}</span>
           </button>
 
           <button
@@ -1295,10 +1335,10 @@ export const App: React.FC = () => {
                 ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-300"
                 : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
             }`}
-            title="切換雙欄指揮官模式 (F6)"
+            title={t.toolbar.dualPaneTooltip}
           >
             <Columns size={13} />
-            <span>雙欄並排</span>
+            <span>{t.toolbar.dualPane}</span>
           </button>
 
           <button
@@ -1309,10 +1349,10 @@ export const App: React.FC = () => {
                 ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
                 : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
             }`}
-            title="顯示/隱藏右側預覽與雜湊面板"
+            title={t.toolbar.previewPanelTooltip}
           >
             <PanelRight size={13} />
-            <span className="hidden xl:inline">預覽欄</span>
+            <span className="hidden xl:inline">{t.toolbar.previewPanel}</span>
           </button>
 
           <button
@@ -1325,32 +1365,35 @@ export const App: React.FC = () => {
                 ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
                 : "bg-slate-950 border-slate-800 text-slate-300"
             }`}
-            title="開啟 / 關閉背景傳輸佇列懸浮視窗 (Ctrl+Q)"
+            title={t.toolbar.queueTooltip}
           >
             <Activity size={13} />
-            <span>佇列 ({transferJobs.length})</span>
+            <span>
+              {format(t.toolbar.queueLabel, { count: transferJobs.length })}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => executeShortcutAction("open_terminal")}
             className="p-1.5 rounded bg-slate-950 border border-slate-800 hover:border-slate-700 text-cyan-400"
-            title="在目前目錄開啟終端機 (Ctrl+`)"
+            title={t.toolbar.openTerminalTooltip}
           >
             <Terminal size={14} />
           </button>
 
           <button
             type="button"
+            data-testid="toolbar-settings"
             onClick={() => {
               setSettingsInitialTab("appearance");
               setSettingsModalOpen(true);
             }}
             className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium"
-            title="開啟偏好設定"
+            title={t.toolbar.settingsTooltip}
           >
             <Settings size={13} />
-            <span>設定</span>
+            <span>{t.toolbar.settings}</span>
           </button>
         </div>
       </header>
@@ -1387,7 +1430,12 @@ export const App: React.FC = () => {
               conflictStrategy
             );
             setShowQueueDrawer(true);
-            notify(`已排入佇列：搬移 ${sources.length} 個項目至 ${targetDirPath}`);
+            notify(
+              format(t.toasts.dropEnqueuedInternal, {
+                count: sources.length,
+                dest: targetDirPath,
+              })
+            );
           }}
         />
 

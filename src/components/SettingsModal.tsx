@@ -23,7 +23,6 @@ import {
   apiExportConfigWithDialog,
   apiGetDefaultConfigPath,
   apiGetLogFilePath,
-  apiGetLogLevel,
   apiGetPluginsDirectory,
   apiImportConfigWithDialog,
   apiInstallPluginWithDialog,
@@ -56,10 +55,36 @@ import type {
 
 interface SettingsModalProps {
   visible: boolean;
-  initialTab?: "appearance" | "shortcuts" | "queue" | "plugins" | "config" | "logs";
+  initialTab?:
+    | "appearance"
+    | "shortcuts"
+    | "queue"
+    | "plugins"
+    | "config"
+    | "logs";
   onClose: () => void;
   onNotify?: (msg: string) => void;
 }
+
+const FONT_I18N_KEYS: Array<keyof ReturnType<typeof useTranslation>["t"]["fonts"]> = [
+  "systemUi",
+  "microsoftJhengHei",
+  "inter",
+  "jetbrainsMono",
+  "cascadiaCode",
+  "consolas",
+];
+
+const BUILTIN_PLUGIN_I18N_MAP: Record<
+  string,
+  "image" | "media" | "markdown" | "code" | "pdf"
+> = {
+  "builtin.image": "image",
+  "builtin.media": "media",
+  "builtin.markdown": "markdown",
+  "builtin.code": "code",
+  "rfm.preview.pdf": "pdf",
+};
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   visible,
@@ -67,7 +92,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onNotify,
 }) => {
-  const { t, currentLanguageSetting, setLanguage, effectiveLanguage } = useTranslation();
+  const { t, format, currentLanguageSetting, setLanguage, effectiveLanguage } =
+    useTranslation();
   const [activeTab, setActiveTab] = useState<
     "appearance" | "shortcuts" | "queue" | "plugins" | "config" | "logs"
   >(initialTab);
@@ -80,7 +106,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   } | null>(null);
   const [confirmResetAll, setConfirmResetAll] = useState(false);
 
-  // 結構化日誌檢視器狀態
   const [logFilePath, setLogFilePath] = useState("");
   const [logRecords, setLogRecords] = useState<StructuredLogRecord[]>([]);
   const [logLevelFilter, setLogLevelFilter] = useState<string>("ALL");
@@ -93,7 +118,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const keybindings = useAppStore((s) => s.keybindings);
   const updateKeybinding = useAppStore((s) => s.updateKeybinding);
   const resetKeybindings = useAppStore((s) => s.resetKeybindings);
-  const resetAllSettings = useAppStore((s) => s.resetAllSettings);
   const resetToFactoryDefaults = useAppStore((s) => s.resetToFactoryDefaults);
   const clearAllTabHistory = useAppStore((s) => s.clearAllTabHistory);
   const conflictStrategy = useAppStore((s) => s.conflictStrategy);
@@ -149,59 +173,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onClose();
   };
 
-  // 1. 透過系統「另存新檔」檔案對話框選擇路徑匯出設定檔
   const handleExportConfig = async () => {
     try {
       await saveSettingsToFile();
       const jsonStr = exportConfigJson();
       const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, "");
       const defaultFilename = `rfm-settings-${dateTag}.json`;
-      const savedPath = await apiExportConfigWithDialog(jsonStr, defaultFilename);
-      if (!savedPath) {
-        // 使用者在系統檔案選擇視窗中按下「取消」
-        return;
-      }
+      const savedPath = await apiExportConfigWithDialog(
+        jsonStr,
+        defaultFilename
+      );
+      if (!savedPath) return;
       setConfigStatusMsg({
         type: "ok",
-        text: `已成功匯出設定檔至：${savedPath}`,
+        text: format(t.settings.config.exportSuccess, { path: savedPath }),
       });
-      onNotify?.(`設定檔已成功匯出至：${savedPath}`);
+      onNotify?.(format(t.toasts.configExported, { path: savedPath }));
     } catch (err) {
       setConfigStatusMsg({
         type: "err",
-        text: `匯出失敗：${String(err)}`,
+        text: format(t.settings.config.exportFailed, { error: String(err) }),
       });
     }
   };
 
-  // 2. 透過系統「開啟檔案」檔案對話框挑選任意 .json 設定檔匯入
   const handleImportConfig = async () => {
     try {
       if (isTauriRuntime()) {
         const res = await apiImportConfigWithDialog();
-        if (!res) {
-          // 使用者在系統檔案選擇視窗中按下「取消」
-          return;
-        }
+        if (!res) return;
         importConfigJson(res.content);
         await saveSettingsToFile();
         setConfigStatusMsg({
           type: "ok",
-          text: `已成功從「${res.path}」匯入所有偏好設定、書籤、分頁與快捷鍵！`,
+          text: format(t.settings.config.importSuccess, { path: res.path }),
         });
-        onNotify?.(`已匯入設定檔：${res.path}`);
+        onNotify?.(format(t.toasts.configImported, { path: res.path }));
       } else {
         fileInputRef.current?.click();
       }
     } catch (err) {
       setConfigStatusMsg({
         type: "err",
-        text: `匯入失敗：${String(err)}`,
+        text: format(t.settings.config.importFailed, { error: String(err) }),
       });
     }
   };
 
-  // Web 環境回退之 input file 變更處理器
   const handleWebFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -213,13 +231,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         await saveSettingsToFile();
         setConfigStatusMsg({
           type: "ok",
-          text: `已成功從「${file.name}」匯入所有偏好設定、書籤、分頁與快捷鍵！`,
+          text: format(t.settings.config.importSuccess, { path: file.name }),
         });
-        onNotify?.(`已匯入設定檔：${file.name}`);
+        onNotify?.(format(t.toasts.configImported, { path: file.name }));
       } catch (err) {
         setConfigStatusMsg({
           type: "err",
-          text: `解析設定檔失敗：${String(err)}`,
+          text: format(t.settings.config.parseFailed, { error: String(err) }),
         });
       }
     };
@@ -232,10 +250,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const installed = await apiInstallPluginWithDialog();
       if (installed) {
         await loadSingleExternalPlugin(installed);
-        onNotify?.(`外掛「${installed.name}」已成功安裝並即時生效！`);
+        onNotify?.(
+          format(t.toasts.pluginInstalled, { name: installed.name })
+        );
       }
     } catch (err) {
-      onNotify?.(`安裝外掛失敗: ${String(err)}`);
+      onNotify?.(format(t.toasts.pluginInstallFailed, { error: String(err) }));
     }
   };
 
@@ -244,7 +264,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const dir = await apiGetPluginsDirectory();
       await apiRevealInShell(dir);
     } catch (err) {
-      onNotify?.(`開啟外掛目錄失敗: ${String(err)}`);
+      onNotify?.(
+        format(t.toasts.openPluginsDirFailed, { error: String(err) })
+      );
     }
   };
 
@@ -252,10 +274,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       const ok = await uninstallPluginById(id);
       if (ok) {
-        onNotify?.(`已成功解除安裝外掛「${name}」`);
+        onNotify?.(format(t.toasts.pluginUninstalled, { name }));
       }
     } catch (err) {
-      onNotify?.(`解除安裝外掛失敗: ${String(err)}`);
+      onNotify?.(
+        format(t.toasts.pluginUninstallFailed, { error: String(err) })
+      );
     }
   };
 
@@ -266,11 +290,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-950/60">
           <div className="flex items-center gap-3">
             <h2 className="text-sm font-semibold text-white">
-              偏好設定
+              {t.settings.title}
             </h2>
             <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-medium">
               <Check size={12} />
-              自動即時存檔至 settings.json
+              {t.settings.autoSaveBadge}
             </span>
           </div>
           <button
@@ -286,6 +310,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex items-center gap-1 px-5 pt-3 border-b border-slate-800 bg-slate-950/30 text-xs overflow-x-auto">
           <button
             type="button"
+            data-testid="settings-tab-appearance"
             onClick={() => setActiveTab("appearance")}
             className={`flex items-center gap-2 px-3.5 py-2 border-b-2 font-medium transition-colors shrink-0 ${
               activeTab === "appearance"
@@ -298,6 +323,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="settings-tab-shortcuts"
             onClick={() => setActiveTab("shortcuts")}
             className={`flex items-center gap-2 px-3.5 py-2 border-b-2 font-medium transition-colors shrink-0 ${
               activeTab === "shortcuts"
@@ -310,6 +336,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="settings-tab-queue"
             onClick={() => setActiveTab("queue")}
             className={`flex items-center gap-2 px-3.5 py-2 border-b-2 font-medium transition-colors shrink-0 ${
               activeTab === "queue"
@@ -322,6 +349,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="settings-tab-plugins"
             onClick={() => setActiveTab("plugins")}
             className={`flex items-center gap-2 px-3.5 py-2 border-b-2 font-medium transition-colors shrink-0 ${
               activeTab === "plugins"
@@ -334,6 +362,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="settings-tab-config"
             onClick={() => setActiveTab("config")}
             className={`flex items-center gap-2 px-3.5 py-2 border-b-2 font-medium transition-colors shrink-0 ${
               activeTab === "config"
@@ -346,6 +375,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="settings-tab-logs"
             onClick={() => {
               setActiveTab("logs");
               refreshLogs();
@@ -365,29 +395,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 text-xs">
           {activeTab === "appearance" && (
             <div className="space-y-6">
-              {/* 介面語言 (Language) */}
               <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-slate-200 font-medium">{t.settings.language.label}</label>
+                  <label className="text-slate-200 font-medium">
+                    {t.settings.language.label}
+                  </label>
                   <span className="text-[11px] text-slate-400 font-normal">
                     {currentLanguageSetting === "auto"
                       ? `(${t.settings.language.auto}: ${effectiveLanguage})`
                       : ""}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 mb-3">{t.settings.language.hint}</p>
+                <p className="text-[11px] text-slate-400 mb-3">
+                  {t.settings.language.hint}
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {[
-                    { id: "auto", label: t.settings.language.auto },
-                    { id: "zh-TW", label: t.settings.language.zhTW },
-                    { id: "en", label: t.settings.language.en },
-                  ].map((item) => {
+                  {(
+                    [
+                      { id: "auto", label: t.settings.language.auto },
+                      { id: "zh-TW", label: t.settings.language.zhTW },
+                      { id: "en", label: t.settings.language.en },
+                    ] as const
+                  ).map((item) => {
                     const isSelected = currentLanguageSetting === item.id;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => setLanguage(item.id as any)}
+                        onClick={() => setLanguage(item.id)}
                         className={`flex items-center justify-between p-2.5 rounded-lg border text-xs font-medium transition-all ${
                           isSelected
                             ? "bg-blue-600/20 border-blue-500 text-white shadow-sm"
@@ -395,22 +430,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         }`}
                       >
                         <span>{item.label}</span>
-                        {isSelected && <Check size={14} className="text-blue-400 shrink-0" />}
+                        {isSelected && (
+                          <Check size={14} className="text-blue-400 shrink-0" />
+                        )}
                       </button>
                     );
                   })}
                 </div>
               </div>
+
               <div>
                 <label className="block text-slate-200 font-medium mb-2">
-                  選擇預設字形家族 (Font Family)
+                  {t.settings.font.familyLabel}
                 </label>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {AVAILABLE_FONTS.map((f) => {
+                  {AVAILABLE_FONTS.map((f, idx) => {
                     const selected = fontSettings.fontFamily === f.value;
+                    const fontKey = FONT_I18N_KEYS[idx];
+                    const fontLabel = fontKey ? t.fonts[fontKey] : f.label;
                     return (
                       <button
-                        key={f.label}
+                        key={f.value}
                         type="button"
                         onClick={() =>
                           updateFontSettings({ fontFamily: f.value })
@@ -422,7 +462,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
                         }`}
                       >
-                        <span>{f.label}</span>
+                        <span>{fontLabel}</span>
                         {selected && (
                           <Check size={15} className="text-blue-400 shrink-0" />
                         )}
@@ -434,14 +474,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div>
                 <label className="block text-slate-200 font-medium mb-1.5">
-                  或輸入系統已安裝的自訂字體名稱
+                  {t.settings.font.customFontLabel}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={customFontInput}
                     onChange={(e) => setCustomFontInput(e.target.value)}
-                    placeholder="例如: 'Sarasa Mono TC', 'Fira Code', sans-serif"
+                    placeholder={t.settings.font.customFontPlaceholder}
                     className="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
                   />
                   <button
@@ -455,7 +495,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }}
                     className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium"
                   >
-                    套用自訂字體
+                    {t.settings.font.applyCustomFont}
                   </button>
                 </div>
               </div>
@@ -464,7 +504,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800">
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-medium text-slate-200">
-                      檔案列表字體大小
+                      {t.settings.font.size}
                     </span>
                     <span className="text-blue-400 font-mono font-semibold">
                       {fontSettings.fontSizePx} px
@@ -493,7 +533,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800">
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-medium text-slate-200">
-                      全域 UI 介面字體大小
+                      {t.settings.font.uiSize}
                     </span>
                     <span className="text-purple-400 font-mono font-semibold">
                       {fontSettings.uiFontSizePx || 14} px
@@ -513,16 +553,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-full accent-purple-500 cursor-pointer"
                   />
                   <div className="flex justify-between text-[11px] text-slate-500 mt-1">
-                    <span>緊湊 (11px)</span>
-                    <span>標準 (14px)</span>
-                    <span>放大 (22px)</span>
+                    <span>{t.settings.font.compact}</span>
+                    <span>{t.settings.font.standard}</span>
+                    <span>{t.settings.font.large}</span>
                   </div>
                 </div>
 
                 <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800">
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-medium text-slate-200">
-                      虛擬列表列高 (Row Height)
+                      {t.settings.font.rowHeight}
                     </span>
                     <span className="text-emerald-400 font-mono font-semibold">
                       {fontSettings.rowHeightPx} px
@@ -549,7 +589,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* 即時字體預覽區 */}
               <div
                 style={{
                   fontFamily: fontSettings.fontFamily,
@@ -558,13 +597,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="p-4 rounded-lg bg-slate-950 border border-slate-800 space-y-1"
               >
                 <div className="text-xs text-slate-400 mb-1">
-                  即時顯示預覽 (Live Typography Preview)：
+                  {t.settings.font.livePreviewLabel}
                 </div>
                 <div className="text-white font-medium">
-                  D:/devops_workspace/private/rust_file_manager/Cargo.toml — 128.4 KB
+                  D:/projects/rust_file_manager/Cargo.toml — 128.4 KB
                 </div>
                 <div className="text-slate-300">
-                  跨平台高效能檔案總管 ABCDEFGHIJKLM 0123456789 (Il1O0)
+                  {t.settings.font.livePreviewSample}
                 </div>
               </div>
             </div>
@@ -572,26 +611,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {activeTab === "shortcuts" && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between bg-slate-950/60 p-3 rounded-lg border border-slate-800">
-                <p className="text-slate-300">
-                  預設採用 <strong>Microsoft Windows 檔案總管</strong> 標準快速鍵（例如{" "}
-                  <code className="text-amber-300">F2</code> 重新命名、
-                  <code className="text-amber-300">Delete</code> 回收桶、
-                  <code className="text-amber-300">Shift+Delete</code> 永久刪除）。點擊右側按鍵即可錄製自訂組合鍵。
-                </p>
+              <div className="flex items-center justify-between gap-3 bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+                <p className="text-slate-300">{t.settings.shortcuts.intro}</p>
                 <button
                   type="button"
                   onClick={resetKeybindings}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0"
                 >
                   <RotateCcw size={13} />
-                  <span>全部還原預設值</span>
+                  <span>{t.settings.shortcuts.resetAll}</span>
                 </button>
               </div>
 
               <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg overflow-hidden">
                 {keybindings.map((kb) => {
                   const isRecording = recordingId === kb.id;
+                  const localizedKb = t.keybindings[kb.id];
                   return (
                     <div
                       key={kb.id}
@@ -599,10 +634,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     >
                       <div>
                         <div className="font-medium text-slate-200">
-                          {kb.label}
+                          {localizedKb?.label || kb.label}
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          {kb.description}
+                          {localizedKb?.description || kb.description}
                         </div>
                       </div>
 
@@ -635,7 +670,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               : "bg-slate-900 border-slate-700 text-blue-300 hover:border-blue-500"
                           }`}
                         >
-                          {isRecording ? "請按下新快速鍵..." : kb.keyCombo}
+                          {isRecording
+                            ? t.settings.shortcuts.pressNewCombo
+                            : kb.keyCombo}
                         </button>
                       </div>
                     </div>
@@ -649,10 +686,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800 space-y-3">
                 <div className="font-medium text-slate-200">
-                  檔案搬移與複製佇列 (Queue) 預設同名衝突處理策略
+                  {t.settings.queue.conflictTitle}
                 </div>
                 <p className="text-slate-400">
-                  當執行大量檔案複製或跨目錄拖拉搬移時，若目標資料夾已存在同名檔案，背景佇列應採取的預設行為：
+                  {t.settings.queue.conflictDesc}
                 </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
@@ -660,23 +697,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     [
                       {
                         id: "ask",
-                        title: "每次詢問我如何處理 (預設)",
-                        desc: "當偵測到同名檔案時彈出對話視窗，讓您當場選擇改名、覆寫或略過",
+                        title: t.settings.queue.strategyAskTitle,
+                        desc: t.settings.queue.strategyAskDesc,
                       },
                       {
                         id: "rename",
-                        title: "自動重新命名保留兩者",
-                        desc: "自動加上 _1, _2 後綴，確保不覆蓋任何既有資料且不中斷巨量佇列",
+                        title: t.settings.queue.strategyRenameTitle,
+                        desc: t.settings.queue.strategyRenameDesc,
                       },
                       {
                         id: "overwrite",
-                        title: "直接覆寫目標檔案",
-                        desc: "以來源檔案直接取代目標目錄中的同名檔案",
+                        title: t.settings.queue.strategyOverwriteTitle,
+                        desc: t.settings.queue.strategyOverwriteDesc,
                       },
                       {
                         id: "skip",
-                        title: "略過同名檔案",
-                        desc: "若目標已存在同名檔案則直接跳過不處理",
+                        title: t.settings.queue.strategySkipTitle,
+                        desc: t.settings.queue.strategySkipDesc,
                       },
                     ] as { id: ConflictStrategy; title: string; desc: string }[]
                   ).map((item) => (
@@ -699,15 +736,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* 檔案刪除安全防呆確認設定 */}
               <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="font-medium text-slate-200">
-                      檔案刪除安全防呆確認 (Delete Confirmation)
+                      {t.settings.queue.deleteConfirmTitle}
                     </div>
                     <p className="text-slate-400 mt-0.5">
-                      按下鍵盤 Delete 鍵（移至回收桶）、Shift+Delete（永久刪除）或右鍵選單刪除時，先跳出確認對話視窗防範誤刪
+                      {t.settings.queue.deleteConfirmDesc}
                     </p>
                   </div>
 
@@ -719,21 +755,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="rounded border-slate-600 accent-blue-500"
                     />
                     <span className="font-medium">
-                      {confirmDelete ? "啟用刪除確認 (預設)" : "直接刪除不詢問"}
+                      {confirmDelete
+                        ? t.settings.queue.deleteConfirmEnabled
+                        : t.settings.queue.deleteConfirmDisabled}
                     </span>
                   </label>
                 </div>
               </div>
 
-              {/* 佇列任務歷史紀錄 (Events) 保留策略設定 */}
               <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="font-medium text-slate-200">
-                      佇列任務歷史紀錄 (Queue Events) 保留設定
+                      {t.settings.queue.retentionTitle}
                     </div>
                     <p className="text-slate-400 mt-0.5">
-                      設定已完成的檔案傳輸任務事件是否保留在佇列清單中，以及保留的天數與最大筆數上限
+                      {t.settings.queue.retentionDesc}
                     </p>
                   </div>
 
@@ -748,8 +785,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                     <span className="font-medium">
                       {queueRetention.keepHistory
-                        ? "保留歷史事件紀錄"
-                        : "不保留 (完成後自動清除)"}
+                        ? t.settings.queue.keepHistoryEnabled
+                        : t.settings.queue.keepHistoryDisabled}
                     </span>
                   </label>
                 </div>
@@ -759,10 +796,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="p-3.5 rounded-lg bg-slate-900/70 border border-slate-800 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-medium text-slate-200">
-                          保留天數上限 (Days)
+                          {t.settings.queue.retentionDaysTitle}
                         </span>
                         <span className="text-blue-400 font-mono font-semibold">
-                          {queueRetention.retentionDays} 天
+                          {format(t.settings.queue.retentionDaysValue, {
+                            days: queueRetention.retentionDays,
+                          })}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -795,23 +834,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                               }`}
                             >
-                              {d}天
+                              {format(t.settings.queue.retentionDaysBtn, {
+                                days: d,
+                              })}
                             </button>
                           ))}
                         </div>
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        超過 {queueRetention.retentionDays} 天的已完成/已取消事件將自動從佇列清理
+                        {format(t.settings.queue.retentionDaysHint, {
+                          days: queueRetention.retentionDays,
+                        })}
                       </p>
                     </div>
 
                     <div className="p-3.5 rounded-lg bg-slate-900/70 border border-slate-800 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-medium text-slate-200">
-                          保留最大筆數上限 (Max Events)
+                          {t.settings.queue.maxEventsTitle}
                         </span>
                         <span className="text-emerald-400 font-mono font-semibold">
-                          最多 {queueRetention.maxEvents} 筆
+                          {format(t.settings.queue.maxEventsValue, {
+                            count: queueRetention.maxEvents,
+                          })}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -844,13 +889,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                               }`}
                             >
-                              {cnt}筆
+                              {format(t.settings.queue.maxEventsBtn, {
+                                count: cnt,
+                              })}
                             </button>
                           ))}
                         </div>
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        當歷史紀錄超過 {queueRetention.maxEvents} 筆時，自動淘汰最舊的事件
+                        {format(t.settings.queue.maxEventsHint, {
+                          count: queueRetention.maxEvents,
+                        })}
                       </p>
                     </div>
                   </div>
@@ -864,10 +913,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="font-semibold text-slate-200">
-                    微核心外掛管理 (Micro-Kernel Plugin Architecture)
+                    {t.settings.plugins.title}
                   </span>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    所有預覽模組均採動態按需載入。支援從本機安裝獨立外掛套件包 (.rfmp / .zip)。
+                    {t.settings.plugins.desc}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -877,29 +926,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs shadow transition-colors"
                   >
                     <PackagePlus size={13} />
-                    安裝外掛 (.rfmp)
+                    {t.settings.plugins.installBtn}
                   </button>
                   <button
                     type="button"
                     onClick={handleOpenPluginsFolder}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs border border-slate-700 transition-colors"
-                    title="在檔案總管開啟外掛資料夾"
+                    title={t.settings.plugins.openDirTooltip}
                   >
                     <FolderOpen size={13} />
-                    外掛目錄
+                    {t.settings.plugins.openDirBtn}
                   </button>
                 </div>
               </div>
 
-              {/* 預覽檔案大小上限設定 */}
               <div className="p-4 bg-slate-900/60 border border-slate-800 rounded-lg space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <span className="font-semibold text-slate-200">
-                      預覽檔案大小上限 (預設 5 MB)
+                      {t.settings.preview.title}
                     </span>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      多媒體與文字檔案的初始預覽上限。超出此上限的檔案會先提示，並提供「強制載入預覽」按鈕，防範超大檔案拖慢效能。
+                      {t.settings.preview.maxSizeHint}
                     </p>
                   </div>
                   <span className="font-mono text-xs px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-cyan-300 font-semibold shrink-0">
@@ -911,7 +959,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {[
                     { label: "1 MB", bytes: 1 * 1024 * 1024 },
                     { label: "2 MB", bytes: 2 * 1024 * 1024 },
-                    { label: "5 MB (預設)", bytes: 5 * 1024 * 1024 },
+                    {
+                      label: `5 MB (${t.common.defaultTag})`,
+                      bytes: 5 * 1024 * 1024,
+                    },
                     { label: "10 MB", bytes: 10 * 1024 * 1024 },
                     { label: "20 MB", bytes: 20 * 1024 * 1024 },
                     { label: "50 MB", bytes: 50 * 1024 * 1024 },
@@ -940,6 +991,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {pluginRegistry.getAllPlugins().map((plugin) => {
                   const isEnabled =
                     pluginsConfig[plugin.id] ?? plugin.defaultEnabled;
+                  const builtinKey = BUILTIN_PLUGIN_I18N_MAP[plugin.id];
+                  const displayName = builtinKey
+                    ? t.plugins.builtinNames[builtinKey].name
+                    : plugin.name;
+                  const displayDesc = builtinKey
+                    ? t.plugins.builtinNames[builtinKey].description
+                    : plugin.description;
                   return (
                     <div
                       key={plugin.id}
@@ -948,7 +1006,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="space-y-1 pr-4">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-slate-200 text-xs">
-                            {plugin.name}
+                            {displayName}
                           </span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">
                             v{plugin.version}
@@ -956,29 +1014,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-mono">
                             {plugin.id}
                           </span>
-                          {plugin.extensions && plugin.extensions.length > 0 && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-emerald-400 font-mono">
-                              {plugin.extensions.slice(0, 4).join(", ")}
-                              {plugin.extensions.length > 4 ? "..." : ""}
-                            </span>
-                          )}
+                          {plugin.extensions &&
+                            plugin.extensions.length > 0 && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-emerald-400 font-mono">
+                                {plugin.extensions.slice(0, 4).join(", ")}
+                                {plugin.extensions.length > 4 ? "..." : ""}
+                              </span>
+                            )}
                           {plugin.isExternal && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/30 text-purple-300 font-mono">
-                              外部外掛
+                              {t.settings.plugins.externalBadge}
                             </span>
                           )}
                         </div>
                         <p className="text-xs text-slate-400 leading-relaxed">
-                          {plugin.description}
+                          {displayDesc}
                         </p>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         {plugin.isExternal && (
                           <button
                             type="button"
-                            onClick={() => handleUninstallPlugin(plugin.id, plugin.name)}
+                            onClick={() =>
+                              handleUninstallPlugin(plugin.id, displayName)
+                            }
                             className="p-1.5 rounded text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
-                            title="解除安裝此外部外掛"
+                            title={t.settings.plugins.uninstallTooltip}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1023,12 +1084,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
-              {/* 設定檔路徑 */}
               <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="font-semibold text-slate-200 text-xs flex items-center gap-2">
                     <FileJson size={16} className="text-amber-400" />
-                    <span>設定檔完整路徑 (Portable 隨身攜帶)</span>
+                    <span>{t.settings.config.pathTitle}</span>
                   </div>
                 </div>
 
@@ -1042,28 +1102,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (configPathInput) apiRevealInShell(configPathInput).catch(() => {});
+                      if (configPathInput)
+                        apiRevealInShell(configPathInput).catch(() => {});
                     }}
                     className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition-colors shrink-0"
-                    title="在系統檔案總管中開啟此設定檔所在位置"
+                    title={t.settings.config.revealTooltip}
                   >
                     <ExternalLink size={14} className="text-cyan-400" />
-                    <span>在檔案總管開啟</span>
+                    <span>{t.settings.config.revealBtn}</span>
                   </button>
                 </div>
 
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  系統已啟用<strong>即時防抖自動儲存</strong>，在各分頁中進行的任何設定異動皆會自動同步寫入此檔案，啟動時亦會自動載入。
+                  {t.settings.config.autoSaveNote}
                 </p>
               </div>
 
-              {/* 匯出與匯入兩大按鈕 */}
               <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
                 <div className="font-semibold text-slate-200 text-xs">
-                  設定檔備份與遷移
+                  {t.settings.config.backupTitle}
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  您可將目前的所有偏好設定、快速鍵與書籤匯出為獨立 JSON 備份檔，或從備份檔還原。
+                  {t.settings.config.backupDesc}
                 </p>
 
                 <div className="flex items-center gap-3 pt-1">
@@ -1073,7 +1133,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium shadow-md transition-colors"
                   >
                     <Download size={15} />
-                    <span>匯出設定檔</span>
+                    <span>{t.settings.config.exportBtn}</span>
                   </button>
 
                   <button
@@ -1082,7 +1142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shadow-md transition-colors"
                   >
                     <Upload size={15} />
-                    <span>匯入設定檔</span>
+                    <span>{t.settings.config.importBtn}</span>
                   </button>
 
                   <input
@@ -1095,19 +1155,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* 分頁瀏覽歷史與隱私保護 */}
               <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="font-semibold text-slate-200 text-xs flex items-center gap-2">
                     <History size={16} className="text-cyan-400" />
-                    <span>分頁瀏覽歷史與隱私保護 (Navigation History & Privacy)</span>
+                    <span>{t.settings.config.historyTitle}</span>
                   </div>
                   <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">
-                    上限: 50 筆/分頁
+                    {t.settings.config.historyCapBadge}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  各分頁在切換資料夾時會自動記錄路徑供「上一頁/下一頁」使用。系統已內建單一分頁最多保留 50 筆上限保護（FIFO 自動淘汰）。若欲清除歷史或精簡設定檔，可隨時一鍵清空所有分頁之歷史紀錄。
+                  {t.settings.config.historyDesc}
                 </p>
 
                 <div className="flex items-center gap-3 pt-1">
@@ -1116,16 +1175,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={async () => {
                       clearAllTabHistory();
                       await flushAutoSave();
-                      onNotify?.("已成功清除所有分頁的瀏覽歷史紀錄");
+                      onNotify?.(t.settings.config.historyCleared);
                       setConfigStatusMsg({
                         type: "ok",
-                        text: "已清空所有分頁之導航歷程，並同步寫入磁碟 settings.json",
+                        text: t.settings.config.historyClearedStatus,
                       });
                     }}
                     className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-200 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs font-medium transition-colors"
                   >
                     <Trash2 size={14} className="text-rose-400" />
-                    <span>清除所有分頁歷史紀錄</span>
+                    <span>{t.settings.config.clearAllHistoryBtn}</span>
                   </button>
                 </div>
               </div>
@@ -1134,24 +1193,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {activeTab === "logs" && (
             <div className="space-y-4">
-              {/* 日誌輸出格式設定與檔案位置 */}
               <div className="p-4 rounded-lg bg-slate-950/70 border border-slate-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-slate-200">
-                      結構化日誌格式與持久化路徑 (Structured Logging)
+                      {t.settings.logs.title}
                     </div>
                     <p className="text-slate-400 mt-0.5">
-                      預設採用 <strong>JSON Lines (`.jsonl`)</strong> 格式寫入磁碟（單檔上限 5 MB 自動輪替），可直接透過{" "}
-                      <code className="text-amber-300">jq</code>、Loki、ELK 或 Datadog 收集查詢。當設定檔損毀或發生未預期 Panic 時亦會自動記錄行號與備份路徑。
+                      {t.settings.logs.desc}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-700 shrink-0">
                     {(
                       [
-                        { id: "json", label: "JSON Lines (推薦)" },
-                        { id: "text", label: "Plain Text" },
+                        { id: "json", label: t.settings.logs.formatJsonLabel },
+                        { id: "text", label: t.settings.logs.formatTextLabel },
                       ] as { id: LogFormat; label: string }[]
                     ).map((fmt) => (
                       <button
@@ -1161,7 +1218,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           setLogFormat(fmt.id);
                           await apiSetLogFormat(fmt.id);
                           await refreshLogs();
-                          onNotify?.(`日誌格式已切換為 ${fmt.label}`);
+                          onNotify?.(
+                            format(t.settings.logs.formatSwitched, {
+                              label: fmt.label,
+                            })
+                          );
                         }}
                         className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
                           logFormat === fmt.id
@@ -1175,21 +1236,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                {/* 日誌記錄門檻等級 (Log Level Filter) */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
                   <div>
                     <div className="font-semibold text-xs text-slate-300">
-                      日誌記錄等級 (Log Level Filter)
+                      {t.settings.logs.levelTitle}
                     </div>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      預設為 <strong>ERROR</strong>（僅記錄錯誤與 Panic，保持零雜訊）；亦可切換為 DEBUG、INFO 或 WARN。
+                      {t.settings.logs.levelDesc}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700 shrink-0">
                     {(
                       [
-                        { id: "error", label: "ERROR (預設)" },
+                        {
+                          id: "error",
+                          label: t.settings.logs.levelErrorDefault,
+                        },
                         { id: "warn", label: "WARN" },
                         { id: "info", label: "INFO" },
                         { id: "debug", label: "DEBUG" },
@@ -1202,7 +1265,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           setLogLevel(lvl.id);
                           await apiSetLogLevel(lvl.id);
                           await refreshLogs();
-                          onNotify?.(`日誌記錄等級已切換為 ${lvl.label}`);
+                          onNotify?.(
+                            format(t.settings.logs.levelSwitched, {
+                              label: lvl.label,
+                            })
+                          );
                         }}
                         className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
                           logLevel === lvl.id
@@ -1218,18 +1285,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
                   <div className="font-mono text-[11px] text-slate-300 truncate">
-                    日誌檔路徑：<span className="text-amber-300">{logFilePath}</span>
+                    {t.settings.logs.logPathLabel}{" "}
+                    <span className="text-amber-300">{logFilePath}</span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
-                        if (logFilePath) apiRevealInShell(logFilePath).catch(() => {});
+                        if (logFilePath)
+                          apiRevealInShell(logFilePath).catch(() => {});
                       }}
                       className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
                     >
                       <ExternalLink size={12} />
-                      <span>在檔案總管開啟</span>
+                      <span>{t.settings.config.revealBtn}</span>
                     </button>
                     <button
                       type="button"
@@ -1238,27 +1307,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     >
                       <RefreshCw
                         size={12}
-                        className={loadingLogs ? "animate-spin text-blue-400" : ""}
+                        className={
+                          loadingLogs ? "animate-spin text-blue-400" : ""
+                        }
                       />
-                      <span>重新整理</span>
+                      <span>{t.common.refresh}</span>
                     </button>
                     <button
                       type="button"
                       onClick={async () => {
                         await apiClearLogs();
                         await refreshLogs();
-                        onNotify?.("已清空日誌記錄");
+                        onNotify?.(t.settings.logs.cleared);
                       }}
                       className="flex items-center gap-1 px-2.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300"
                     >
                       <Trash2 size={12} />
-                      <span>清空日誌</span>
+                      <span>{t.settings.logs.clearBtn}</span>
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* 等級過濾列 */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   {["ALL", "INFO", "WARN", "ERROR", "PANIC"].map((lv) => (
@@ -1277,11 +1347,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ))}
                 </div>
                 <span className="text-[11px] text-slate-400">
-                  顯示最近 {logRecords.length} 筆事件
+                  {format(t.settings.logs.recentEvents, {
+                    count: logRecords.length,
+                  })}
                 </span>
               </div>
 
-              {/* JSON 日誌清單檢視器 */}
               <div className="max-h-72 overflow-y-auto rounded-lg bg-slate-950 border border-slate-800 p-3 space-y-1.5 font-mono text-[11px] select-text">
                 {logRecords
                   .filter(
@@ -1300,7 +1371,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </span>
                       ) : (
                         <div>
-                          <span className="text-slate-500">{rec.timestamp} </span>
+                          <span className="text-slate-500">
+                            {rec.timestamp}{" "}
+                          </span>
                           <span
                             className={
                               rec.level === "ERROR" || rec.level === "PANIC"
@@ -1339,12 +1412,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 transition-colors"
               >
                 <RotateCcw size={13} />
-                <span>將所有設定恢復預設值</span>
+                <span>{t.settings.footer.resetAllBtn}</span>
               </button>
             ) : (
               <div className="flex items-center gap-2 bg-rose-950/50 border border-rose-500/40 px-3 py-1 rounded-lg">
                 <span className="text-rose-200 font-medium">
-                  確定將字型、快速鍵、佇列與面板設定全部恢復預設值？
+                  {t.settings.footer.resetConfirmPrompt}
                 </span>
                 <button
                   type="button"
@@ -1352,18 +1425,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     resetToFactoryDefaults();
                     await flushAutoSave();
                     setConfirmResetAll(false);
-                    onNotify?.("已將所有偏好設定與分頁歷史徹底恢復為出廠預設值");
+                    onNotify?.(t.settings.footer.resetDoneToast);
                   }}
                   className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold"
                 >
-                  確定重設
+                  {t.settings.footer.confirmResetBtn}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmResetAll(false)}
                   className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
                 >
-                  取消
+                  {t.common.cancel}
                 </button>
               </div>
             )}
@@ -1374,7 +1447,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={handleClose}
             className="px-5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs text-white font-medium"
           >
-            完成並關閉
+            {t.settings.footer.doneBtn}
           </button>
         </div>
       </div>

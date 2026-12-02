@@ -21,7 +21,35 @@ import {
   Columns,
   Info,
 } from "lucide-react";
+import { useTranslation } from "../i18n";
 import type { FileEntry, PaneId } from "../types";
+
+export type ContextMenuActionId =
+  | "open_dir"
+  | "open_in_new_tab"
+  | "open_in_other_pane"
+  | "bookmark_dir"
+  | "bookmark_selected_dirs"
+  | "open_terminal_here"
+  | "open_terminal_current"
+  | "open_system"
+  | "extract_archive"
+  | "compute_checksum"
+  | "new_folder"
+  | "new_file"
+  | "paste_here"
+  | "refresh_force"
+  | "details_current"
+  | "details"
+  | "copy"
+  | "cut"
+  | "inline_rename"
+  | "batch_rename"
+  | "compress_zip"
+  | "copy_path"
+  | "reveal_in_shell"
+  | "trash"
+  | "delete_permanent";
 
 export interface ContextMenuState {
   visible: boolean;
@@ -37,7 +65,7 @@ interface ContextMenuProps {
   menu: ContextMenuState;
   hasClipboard: boolean;
   onClose: () => void;
-  onAction: (action: string, entry: FileEntry | null) => void;
+  onAction: (action: ContextMenuActionId, entry: FileEntry | null) => void;
 }
 
 export const ContextMenu: React.FC<ContextMenuProps> = ({
@@ -46,6 +74,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onClose,
   onAction,
 }) => {
+  const { t, format } = useTranslation();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,7 +110,6 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       (entry?.extension || "").toLowerCase()
     );
 
-  // 防止選單超出視窗邊界
   const maxX = typeof window !== "undefined" ? window.innerWidth - 260 : menu.x;
   const maxY = typeof window !== "undefined" ? window.innerHeight - 420 : menu.y;
   const left = Math.max(8, Math.min(menu.x, maxX));
@@ -90,18 +118,19 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const Item: React.FC<{
     icon: React.ReactNode;
     label: string;
-    actionId?: string;
+    actionId: ContextMenuActionId;
     shortcut?: string;
     danger?: boolean;
     disabled?: boolean;
-    onClick: () => void;
-  }> = ({ icon, label, actionId, shortcut, danger, disabled, onClick }) => (
+    target?: FileEntry | null;
+  }> = ({ icon, label, actionId, shortcut, danger, disabled, target = entry }) => (
     <button
       type="button"
+      data-context-action={actionId}
       disabled={disabled}
       onClick={() => {
         if (!disabled) {
-          onAction(actionId || label, entry);
+          onAction(actionId, target);
           onClose();
         }
       }}
@@ -132,163 +161,179 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       className="fixed z-50 w-64 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-2xl p-1.5 select-none"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* 標題區：顯示目前右鍵針對的對象 */}
+      {/* Header showing current context target */}
       <div className="px-2.5 py-1 mb-1 border-b border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
         <span className="truncate font-medium text-slate-300">
           {!entry
-            ? "目前目錄空白處"
+            ? t.contextMenu.headerEmptySpace
             : isMulti
-            ? `已選取 ${count} 個項目`
+            ? format(t.contextMenu.headerMultiSelected, { count })
             : isDir
-            ? `目錄：${entry.name}`
-            : `檔案：${entry.name}`}
+            ? format(t.contextMenu.headerDir, { name: entry.name })
+            : format(t.contextMenu.headerFile, { name: entry.name })}
         </span>
       </div>
 
-      {/* 多選且包含目錄時：批次新增書籤捷徑 */}
+      {/* Multi-select batch bookmarking */}
       {isMulti && selectedDirs.length > 0 && (
         <>
           <Item
             icon={<BookmarkPlus size={14} className="text-purple-400" />}
-            label={`將選取的 ${selectedDirs.length} 個目錄加入書籤`}
+            label={format(t.contextMenu.batchBookmarkDirsCount, {
+              count: selectedDirs.length,
+            })}
             actionId="bookmark_selected_dirs"
-            onClick={() => onAction("bookmark_selected_dirs", null)}
+            target={null}
           />
           <div className="my-1 border-t border-slate-800" />
         </>
       )}
 
-      {/* 針對目錄專屬功能 */}
+      {/* Single directory actions */}
       {entry && isDir && !isMulti && (
         <>
           <Item
             icon={<FolderOpen size={14} className="text-amber-400" />}
-            label="進入此目錄"
+            label={t.contextMenu.open}
             shortcut="Enter"
-            onClick={() => onAction("open_dir", entry)}
+            actionId="open_dir"
           />
           <Item
             icon={<FolderPlus size={14} className="text-blue-400" />}
-            label="在新分頁中開啟此目錄"
+            label={t.contextMenu.openInNewTab}
             shortcut="Ctrl+Click"
-            onClick={() => onAction("open_in_new_tab", entry)}
+            actionId="open_in_new_tab"
           />
           <Item
             icon={<Columns size={14} className="text-emerald-400" />}
-            label="在另一側面板開啟 (Dual-Pane)"
-            onClick={() => onAction("open_in_other_pane", entry)}
+            label={t.contextMenu.openInOtherPane}
+            actionId="open_in_other_pane"
           />
           <Item
             icon={<BookmarkPlus size={14} className="text-purple-400" />}
-            label="加入側邊欄書籤捷徑"
-            onClick={() => onAction("bookmark_dir", entry)}
+            label={t.contextMenu.bookmarkDir}
+            actionId="bookmark_dir"
           />
           <Item
             icon={<Terminal size={14} className="text-cyan-400" />}
-            label="在此目錄開啟終端機"
+            label={t.contextMenu.openTerminalDir}
             shortcut="Ctrl+`"
-            onClick={() => onAction("open_terminal_here", entry)}
+            actionId="open_terminal_here"
           />
           <div className="my-1 border-t border-slate-800" />
         </>
       )}
 
-      {/* 針對一般檔案與特殊檔案功能 */}
+      {/* Single file actions */}
       {entry && !isDir && !isMulti && (
         <>
           <Item
             icon={<ExternalLink size={14} className="text-blue-400" />}
-            label="使用系統預設程式開啟"
+            label={t.contextMenu.openWithSystem}
             shortcut="Enter"
-            onClick={() => onAction("open_system", entry)}
+            actionId="open_system"
           />
           {isArchive && (
             <Item
               icon={<PackageOpen size={14} className="text-orange-400" />}
-              label="解壓縮至此處 (自動建立同名資料夾)"
-              onClick={() => onAction("extract_archive", entry)}
+              label={t.contextMenu.extractHere}
+              actionId="extract_archive"
             />
           )}
           {isExecutableOrScript && (
             <Item
               icon={<Terminal size={14} className="text-rose-400" />}
-              label="在終端機環境開啟所屬目錄"
-              onClick={() => onAction("open_terminal_here", entry)}
+              label={t.contextMenu.openTerminalParent}
+              actionId="open_terminal_here"
             />
           )}
           <Item
             icon={<Hash size={14} className="text-emerald-400" />}
-            label="計算檔案雜湊值 (MD5 / SHA-256 / CRC32)"
-            onClick={() => onAction("compute_checksum", entry)}
+            label={t.contextMenu.computeChecksum}
+            actionId="compute_checksum"
           />
           <div className="my-1 border-t border-slate-800" />
         </>
       )}
 
-      {/* 針對空白處功能 */}
+      {/* Empty area actions */}
       {!entry && (
         <>
           <Item
             icon={<FolderPlus size={14} className="text-amber-400" />}
-            label="新增資料夾"
+            label={t.contextMenu.newFolder}
             shortcut="Ctrl+Shift+N"
-            onClick={() => onAction("new_folder", null)}
+            actionId="new_folder"
+            target={null}
           />
           <Item
             icon={<FilePlus size={14} className="text-sky-400" />}
-            label="新增空白文字檔"
-            onClick={() => onAction("new_file", null)}
+            label={t.contextMenu.newTextFile}
+            actionId="new_file"
+            target={null}
           />
           <Item
             icon={<ClipboardPaste size={14} className="text-emerald-400" />}
-            label="貼上至目前目錄 (佇列傳輸)"
+            label={t.contextMenu.pasteQueue}
             shortcut="Ctrl+V"
             disabled={!hasClipboard}
-            onClick={() => onAction("paste_here", null)}
+            actionId="paste_here"
+            target={null}
           />
           <Item
             icon={<Terminal size={14} className="text-cyan-400" />}
-            label="在目前目錄開啟終端機"
+            label={t.contextMenu.openTerminalCurrent}
             shortcut="Ctrl+`"
-            onClick={() => onAction("open_terminal_current", null)}
+            actionId="open_terminal_current"
+            target={null}
           />
           <Item
             icon={<RefreshCw size={14} className="text-blue-400" />}
-            label="強制重新整理 (清除此目錄快取)"
+            label={t.contextMenu.forceRefresh}
             shortcut="F5"
-            onClick={() => onAction("refresh_force", null)}
+            actionId="refresh_force"
+            target={null}
           />
           <div className="my-1 border-t border-slate-800" />
           <Item
             icon={<Info size={14} className="text-sky-400" />}
-            label="目前目錄詳細資訊"
+            label={t.contextMenu.currentDirDetails}
             shortcut="Alt+Enter"
-            onClick={() => onAction("details_current", null)}
+            actionId="details_current"
+            target={null}
           />
         </>
       )}
 
-      {/* 針對單選或多選的共用編輯與佇列操作 */}
+      {/* Shared edit & queue actions */}
       {entry && (
         <>
           <Item
             icon={<Copy size={14} />}
-            label={isMulti ? `複製選取的 ${count} 個項目` : "複製"}
+            label={
+              isMulti
+                ? format(t.contextMenu.copySelected, { count })
+                : t.contextMenu.copy
+            }
             shortcut="Ctrl+C"
-            onClick={() => onAction("copy", entry)}
+            actionId="copy"
           />
           <Item
             icon={<Scissors size={14} />}
-            label={isMulti ? `剪下選取的 ${count} 個項目` : "剪下"}
+            label={
+              isMulti
+                ? format(t.contextMenu.cutSelected, { count })
+                : t.contextMenu.cut
+            }
             shortcut="Ctrl+X"
-            onClick={() => onAction("cut", entry)}
+            actionId="cut"
           />
           {hasClipboard && (
             <Item
               icon={<ClipboardPaste size={14} className="text-emerald-400" />}
-              label="貼上至目前目錄"
+              label={t.contextMenu.pasteHere}
               shortcut="Ctrl+V"
-              onClick={() => onAction("paste_here", entry)}
+              actionId="paste_here"
             />
           )}
           <div className="my-1 border-t border-slate-800" />
@@ -296,61 +341,67 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           {!isMulti && (
             <Item
               icon={<Edit3 size={14} className="text-amber-300" />}
-              label="重新命名"
+              label={t.contextMenu.rename}
               shortcut="F2"
-              onClick={() => onAction("inline_rename", entry)}
+              actionId="inline_rename"
             />
           )}
           <Item
             icon={<Wand2 size={14} className="text-purple-400" />}
             label={
               isMulti
-                ? `批次重新命名 (${count} 個項目)...`
-                : "進階批次重新命名工具..."
+                ? format(t.contextMenu.batchRenameSelected, { count })
+                : t.contextMenu.batchRename
             }
             shortcut={isMulti ? "F2" : "Ctrl+Shift+R"}
-            onClick={() => onAction("batch_rename", entry)}
+            actionId="batch_rename"
           />
           <Item
             icon={<Archive size={14} className="text-orange-400" />}
             label={
-              isMulti ? `壓縮選取的 ${count} 個項目為 .zip` : "壓縮為 .zip 檔案"
+              isMulti
+                ? format(t.contextMenu.compressZipSelected, { count })
+                : t.contextMenu.compressZip
             }
-            onClick={() => onAction("compress_zip", entry)}
+            actionId="compress_zip"
           />
           <Item
             icon={<CopyCheck size={14} className="text-slate-400" />}
-            label="複製完整路徑至剪貼簿"
-            onClick={() => onAction("copy_path", entry)}
+            label={t.contextMenu.copyPath}
+            actionId="copy_path"
           />
           <Item
             icon={<ExternalLink size={14} className="text-slate-400" />}
-            label="在系統原生檔案總管中顯示"
-            onClick={() => onAction("reveal_in_shell", entry)}
+            label={t.contextMenu.showInExplorer}
+            actionId="reveal_in_shell"
           />
 
           <div className="my-1 border-t border-slate-800" />
           <Item
             icon={<Trash2 size={14} />}
-            label="移至資源回收桶"
+            label={t.contextMenu.moveToTrash}
             shortcut="Delete"
             danger
-            onClick={() => onAction("trash", entry)}
+            actionId="trash"
           />
           <Item
             icon={<ShieldAlert size={14} />}
-            label="永久刪除 (無法復原)"
+            label={t.contextMenu.deletePermanent}
             shortcut="Shift+Delete"
             danger
-            onClick={() => onAction("delete_permanent", entry)}
+            actionId="delete_permanent"
           />
 
           <div className="my-1 border-t border-slate-800" />
           <Item
             icon={<Info size={14} className="text-sky-400" />}
-            label={isMulti ? `詳細資訊 (${count} 個項目)` : "詳細資訊 (屬性)"}
+            label={
+              isMulti
+                ? format(t.contextMenu.detailsSelected, { count })
+                : t.contextMenu.details
+            }
             shortcut="Alt+Enter"
-            onClick={() => onAction("details", entry)}
+            actionId="details"
           />
         </>
       )}

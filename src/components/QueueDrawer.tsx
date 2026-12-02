@@ -15,10 +15,12 @@ import {
 } from "lucide-react";
 import { apiControlTransferJob } from "../api";
 import { useAppStore } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
 import { formatBytes } from "../utils/formatters";
 import type { TransferJobSnapshot } from "../types";
 
 export const QueueDrawer: React.FC = () => {
+  const { t, format } = useTranslation();
   const showQueueDrawer = useAppStore((s) => s.showQueueDrawer);
   const setShowQueueDrawer = useAppStore((s) => s.setShowQueueDrawer);
   const transferJobs = useAppStore((s) => s.transferJobs);
@@ -50,7 +52,6 @@ export const QueueDrawer: React.FC = () => {
   const failedJobs = transferJobs.filter((j) => j.status === "failed");
   const isWorking = activeJobs.length > 0;
 
-  // 當有新任務開始執行時，標記 hadActiveJobsRef 並取消自動隱藏倒數
   useEffect(() => {
     if (isWorking) {
       hadActiveJobsRef.current = true;
@@ -59,7 +60,6 @@ export const QueueDrawer: React.FC = () => {
     }
   }, [isWorking]);
 
-  // 當所有任務從執行中變為全部完成（且無失敗任務）時，啟動 3 秒自動隱藏倒數
   useEffect(() => {
     if (
       showQueueDrawer &&
@@ -92,7 +92,6 @@ export const QueueDrawer: React.FC = () => {
     setShowQueueDrawer,
   ]);
 
-  // 滑鼠拖曳懸浮視窗位置
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!dragStartRef.current) return;
@@ -144,19 +143,19 @@ export const QueueDrawer: React.FC = () => {
       case "skip":
         return (
           <span className="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px] shrink-0">
-            策略:略過同名
+            {t.queue.strategySkip}
           </span>
         );
       case "overwrite":
         return (
           <span className="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 text-[10px] shrink-0">
-            策略:直接覆寫
+            {t.queue.strategyOverwrite}
           </span>
         );
       case "rename":
         return (
           <span className="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 text-[10px] shrink-0">
-            策略:自動改名
+            {t.queue.strategyRename}
           </span>
         );
     }
@@ -167,25 +166,25 @@ export const QueueDrawer: React.FC = () => {
       case "copy":
         return (
           <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-medium text-[10px]">
-            複製
+            {t.queue.typeCopy}
           </span>
         );
       case "move":
         return (
           <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-medium text-[10px]">
-            搬移
+            {t.queue.typeMove}
           </span>
         );
       case "trash":
         return (
           <span className="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 font-medium text-[10px]">
-            回收桶
+            {t.queue.typeTrash}
           </span>
         );
       case "delete":
         return (
           <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-medium text-[10px]">
-            永久刪除
+            {t.queue.typeDelete}
           </span>
         );
     }
@@ -208,7 +207,6 @@ export const QueueDrawer: React.FC = () => {
     ? { left: `${pos.x}px`, top: `${pos.y}px` }
     : { right: "16px", bottom: "16px" };
 
-  // 最小化膠囊模式 (Compact Pill)
   if (minimized) {
     return (
       <div
@@ -226,14 +224,14 @@ export const QueueDrawer: React.FC = () => {
         )}
         <span className="text-slate-200 font-medium">
           {isWorking
-            ? `傳輸中 (${activeJobs.length} 筆進行中)`
-            : `佇列完成 (${transferJobs.length} 筆)`}
+            ? format(t.queue.pillWorking, { count: activeJobs.length })
+            : format(t.queue.pillDone, { count: transferJobs.length })}
         </span>
         <button
           type="button"
           onClick={() => setMinimized(false)}
           className="p-1 rounded-full hover:bg-slate-800 text-slate-300 hover:text-white"
-          title="展開懸浮佇列視窗"
+          title={t.queue.expandTooltip}
         >
           <Maximize2 size={12} />
         </button>
@@ -245,7 +243,7 @@ export const QueueDrawer: React.FC = () => {
             setShowQueueDrawer(false);
           }}
           className="p-1 rounded-full hover:bg-slate-800 text-slate-400 hover:text-rose-400"
-          title="隱藏佇列視窗"
+          title={t.queue.hideTooltip}
         >
           <X size={13} />
         </button>
@@ -258,7 +256,6 @@ export const QueueDrawer: React.FC = () => {
       ref={widgetRef}
       style={floatingStyle}
       onMouseEnter={() => {
-        // 滑鼠移入檢視時暫停自動隱藏倒數
         if (autoHideCountdown !== null) {
           setAutoHideCountdown(null);
           hadActiveJobsRef.current = false;
@@ -266,7 +263,6 @@ export const QueueDrawer: React.FC = () => {
       }}
       className="fixed z-40 w-[390px] max-w-[92vw] max-h-[340px] rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-700/90 shadow-2xl flex flex-col overflow-hidden select-none"
     >
-      {/* 可拖曳標題列 */}
       <div
         onMouseDown={startDrag}
         className="flex items-center justify-between px-3.5 py-2 border-b border-slate-800 bg-slate-950/80 text-xs cursor-move"
@@ -275,11 +271,11 @@ export const QueueDrawer: React.FC = () => {
           <GripHorizontal size={14} className="text-slate-500 shrink-0" />
           <Activity size={14} className="text-blue-400 shrink-0" />
           <span className="font-semibold text-white truncate">
-            檔案傳輸佇列 ({transferJobs.length})
+            {format(t.queue.title, { count: transferJobs.length })}
           </span>
           {autoHideCountdown !== null && (
             <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]">
-              {autoHideCountdown}s 後自動收合
+              {format(t.queue.autoHideCountdown, { sec: autoHideCountdown })}
             </span>
           )}
         </div>
@@ -290,17 +286,17 @@ export const QueueDrawer: React.FC = () => {
               type="button"
               onClick={() => handleControl("", "clear_completed")}
               className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 text-[11px]"
-              title="清除已完成任務"
+              title={t.queue.clearCompletedTooltip}
             >
               <Trash2 size={12} />
-              <span>清除</span>
+              <span>{t.queue.clearBtn}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setMinimized(true)}
             className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white"
-            title="縮小為迷你膠囊"
+            title={t.queue.minimizeTooltip}
           >
             <Minimize2 size={13} />
           </button>
@@ -312,18 +308,17 @@ export const QueueDrawer: React.FC = () => {
               setShowQueueDrawer(false);
             }}
             className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-rose-400"
-            title="關閉懸浮視窗 (可隨時從頂部佇列按鈕開啟)"
+            title={t.queue.closeTooltip}
           >
             <X size={14} />
           </button>
         </div>
       </div>
 
-      {/* 任務清單 */}
       <div className="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs">
         {transferJobs.length === 0 ? (
           <div className="py-8 text-center text-slate-500">
-            目前佇列中沒有任何檔案傳輸任務
+            {t.queue.emptyQueue}
           </div>
         ) : (
           transferJobs.map((job) => {
@@ -350,7 +345,9 @@ export const QueueDrawer: React.FC = () => {
                     {renderJobTypeBadge(job)}
                     {renderStrategyBadge(job)}
                     <span className="text-slate-200 font-medium truncate text-[11px]">
-                      {job.sources.length} 項{" "}
+                      {format(t.queue.itemsBrief, {
+                        count: job.sources.length,
+                      })}{" "}
                       {job.destination ? `→ ${job.destination}` : ""}
                     </span>
                   </div>
@@ -366,7 +363,7 @@ export const QueueDrawer: React.FC = () => {
                         type="button"
                         onClick={() => handleControl(job.id, "pause")}
                         className="p-1 rounded bg-slate-800 hover:bg-amber-500/20 text-amber-300"
-                        title="暫停任務"
+                        title={t.queue.pauseTooltip}
                       >
                         <Pause size={11} />
                       </button>
@@ -376,7 +373,7 @@ export const QueueDrawer: React.FC = () => {
                         type="button"
                         onClick={() => handleControl(job.id, "resume")}
                         className="p-1 rounded bg-slate-800 hover:bg-emerald-500/20 text-emerald-300"
-                        title="繼續任務"
+                        title={t.queue.resumeTooltip}
                       >
                         <Play size={11} />
                       </button>
@@ -389,7 +386,7 @@ export const QueueDrawer: React.FC = () => {
                         type="button"
                         onClick={() => handleControl(job.id, "cancel")}
                         className="p-1 rounded bg-slate-800 hover:bg-rose-500/20 text-rose-400"
-                        title="取消任務"
+                        title={t.queue.cancelTooltip}
                       >
                         <XCircle size={11} />
                       </button>
@@ -397,7 +394,6 @@ export const QueueDrawer: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Progress Bar */}
                 <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
                   <div
                     style={{ width: `${pct}%` }}
@@ -413,24 +409,29 @@ export const QueueDrawer: React.FC = () => {
                   />
                 </div>
 
-                {/* 衝突處理結果統計標籤 (略過 / 覆寫 / 自動改名) */}
                 {((job.skippedFiles ?? 0) > 0 ||
                   (job.overwrittenFiles ?? 0) > 0 ||
                   (job.renamedFiles ?? 0) > 0) && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                     {(job.skippedFiles ?? 0) > 0 && (
                       <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-medium">
-                        已略過同名: {job.skippedFiles}
+                        {format(t.queue.skippedCount, {
+                          count: job.skippedFiles ?? 0,
+                        })}
                       </span>
                     )}
                     {(job.overwrittenFiles ?? 0) > 0 && (
                       <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-medium">
-                        已覆寫同名: {job.overwrittenFiles}
+                        {format(t.queue.overwrittenCount, {
+                          count: job.overwrittenFiles ?? 0,
+                        })}
                       </span>
                     )}
                     {(job.renamedFiles ?? 0) > 0 && (
                       <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[10px] font-medium">
-                        已自動改名: {job.renamedFiles}
+                        {format(t.queue.renamedCount, {
+                          count: job.renamedFiles ?? 0,
+                        })}
                       </span>
                     )}
                   </div>
@@ -438,7 +439,18 @@ export const QueueDrawer: React.FC = () => {
 
                 <div className="flex items-center justify-between text-[10px] text-slate-400 gap-2">
                   <span className="truncate font-mono text-slate-300">
-                    {job.currentFile}
+                    {job.status === "completed"
+                      ? format(
+                          job.jobType === "copy"
+                            ? t.toasts.jobCompletedCopy
+                            : job.jobType === "move"
+                            ? t.toasts.jobCompletedMove
+                            : job.jobType === "trash"
+                            ? t.toasts.jobCompletedTrash
+                            : t.toasts.jobCompletedDelete,
+                          { count: job.processedFiles }
+                        )
+                      : job.currentFile}
                   </span>
                   <span className="flex items-center gap-1 shrink-0 font-mono">
                     <span>
