@@ -369,7 +369,7 @@ async function main() {
 
     // === SCENE 5: Grid View ===
     await setCaption(page, opts.captions, "5. Visual Grid View Mode", "Grid View");
-    const gridToggle = page.locator('button[title="切換詳細列表 / 網格檢視"]').first();
+    const gridToggle = page.locator('[data-testid="toggle-view-mode"]').first();
     await gridToggle.click();
     await sleep(1200);
     await captureShot("05-grid-view-locked-tabs.png");
@@ -382,14 +382,14 @@ async function main() {
     await page.keyboard.press("Control+a");
     await sleep(400);
     await page.keyboard.press("Control+Shift+R");
-    const searchInput = page.locator('input[placeholder*="尋找"], input[placeholder*="IMG_"]').first();
+    const searchInput = page.locator('[data-testid="batch-rename-find"]').first();
     await searchInput.waitFor({ state: "visible", timeout: 8000 });
     await searchInput.fill("photo_");
-    const replaceInput = page.locator('input[placeholder*="Photo_"]').first();
+    const replaceInput = page.locator('[data-testid="batch-rename-replace"]').first();
     await replaceInput.fill("showcase_");
     await sleep(1300);
     await captureShot("06-batch-rename-preview.png");
-    const applyRenameBtn = page.locator("button", { hasText: "套用批次重新命名" }).first();
+    const applyRenameBtn = page.locator('[data-testid="batch-rename-apply"]').first();
     await applyRenameBtn.click();
     await sleep(1200);
 
@@ -406,7 +406,7 @@ async function main() {
     await sleep(400);
     await clickRowByName(page, "left", "04_Documents", { rightClick: true });
     await sleep(900);
-    const batchBookmarkItem = page.locator("button", { hasText: /Bookmark|加入書籤/i }).first();
+    const batchBookmarkItem = page.locator('[data-context-action="bookmark_selected_dirs"]').first();
     if (await batchBookmarkItem.isVisible()) {
       await batchBookmarkItem.click();
       await sleep(1100);
@@ -422,7 +422,7 @@ async function main() {
     await clickRowByName(page, "left", "archive-bundle.bin");
     await sleep(300);
     await page.keyboard.press("Alt+Enter");
-    const checksumTab = page.locator("button", { hasText: "雜湊校驗碼" }).first();
+    const checksumTab = page.locator('[data-testid="details-tab-checksum"]').first();
     await checksumTab.waitFor({ state: "visible", timeout: 8000 });
     await checksumTab.click();
     await sleep(1400);
@@ -446,10 +446,10 @@ async function main() {
 
     // === SCENE 10: Settings & Micro-Kernel Plugin Manager ===
     await setCaption(page, opts.captions, "10. Appearance, i18n & Micro-Kernel Plugin Architecture", "Settings");
-    const settingsBtn = page.locator('button[title="開啟偏好設定"]').first();
+    const settingsBtn = page.locator('[data-testid="toolbar-settings"]').first();
     await settingsBtn.click();
     await sleep(900);
-    const pluginsTab = page.locator("button", { hasText: /外掛|Plugins/i }).first();
+    const pluginsTab = page.locator('[data-testid="settings-tab-plugins"]').first();
     if (await pluginsTab.isVisible()) {
       await pluginsTab.click();
       await sleep(1100);
