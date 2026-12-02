@@ -12,17 +12,17 @@ use std::time::Instant;
 pub fn validate_safe_entry_name(name: &str) -> Result<String, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
-        return Err("名稱不可為空".to_string());
+        return Err("Name cannot be empty".to_string());
     }
     if trimmed == "." || trimmed == ".." {
-        return Err("名稱不可為 '.' 或 '..'".to_string());
+        return Err("Name cannot be '.' or '..'".to_string());
     }
     if trimmed.contains('/')
         || trimmed.contains('\\')
         || trimmed.contains(':')
         || trimmed.contains('\0')
     {
-        return Err("名稱包含非法路徑或控制字元".to_string());
+        return Err("Name contains invalid path or control characters".to_string());
     }
 
     // 檢查 Windows 保留設備名稱 (CON, PRN, AUX, NUL, COM1..9, LPT1..9)
@@ -36,7 +36,7 @@ pub fn validate_safe_entry_name(name: &str) -> Result<String, String> {
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
     if RESERVED_NAMES.contains(&stem_upper.as_str()) {
-        return Err(format!("「{}」為作業系統保留設備名稱，無法使用", trimmed));
+        return Err(format!("\"{}\" is a reserved OS device name", trimmed));
     }
 
     Ok(trimmed.to_string())
@@ -52,7 +52,7 @@ pub fn validate_archive_entries_list(entries_output: &str) -> Result<(), String>
         // 檢查是否以斜線、反斜線開頭，或包含磁碟機代號 ':'
         if line.starts_with('/') || line.starts_with('\\') || line.contains(':') {
             return Err(format!(
-                "安全攔截 (Zip Slip 防護)：壓縮檔內含絕對路徑項目「{}」",
+                "Security block (Zip Slip protection): archive contains absolute path entry \"{}\"",
                 line
             ));
         }
@@ -63,13 +63,13 @@ pub fn validate_archive_entries_list(entries_output: &str) -> Result<(), String>
             match comp {
                 Component::ParentDir => {
                     return Err(format!(
-                        "安全攔截 (Zip Slip 防護)：壓縮檔內含上層路徑穿越項目「{}」",
+                        "Security block (Zip Slip protection): archive contains parent traversal entry \"{}\"",
                         line
                     ));
                 }
                 Component::RootDir | Component::Prefix(_) => {
                     return Err(format!(
-                        "安全攔截 (Zip Slip 防護)：壓縮檔內含根目錄項目「{}」",
+                        "Security block (Zip Slip protection): archive contains root path entry \"{}\"",
                         line
                     ));
                 }
@@ -85,7 +85,7 @@ pub fn compute_file_checksums(raw_path: &str) -> Result<FileChecksumResult, Stri
     let start = Instant::now();
     let path = PathBuf::from(raw_path);
     if !path.is_file() {
-        return Err("只能對檔案計算雜湊校驗值".to_string());
+        return Err("Checksums can only be computed for files".to_string());
     }
 
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
@@ -122,7 +122,7 @@ pub fn compute_file_checksums(raw_path: &str) -> Result<FileChecksumResult, Stri
 
 /// 跨平台使用系統預設程式開啟檔案或目錄
 pub fn open_with_system_default(raw_path: &str) -> Result<(), String> {
-    open::that(raw_path).map_err(|e| format!("無法使用預設程式開啟 ({}): {}", raw_path, e))
+    open::that(raw_path).map_err(|e| format!("Failed to open with default app ({}): {}", raw_path, e))
 }
 
 /// 跨平台在指定目錄開啟終端機 (Windows PowerShell 7 / wt, macOS Terminal, Linux x-terminal-emulator)
@@ -156,7 +156,7 @@ pub fn open_terminal_in_dir(raw_path: &str) -> Result<(), String> {
         Command::new("powershell.exe")
             .current_dir(&target_dir)
             .spawn()
-            .map_err(|e| format!("無法啟動終端機: {}", e))?;
+            .map_err(|e| format!("Failed to launch terminal: {}", e))?;
         return Ok(());
     }
 
@@ -165,7 +165,7 @@ pub fn open_terminal_in_dir(raw_path: &str) -> Result<(), String> {
         Command::new("open")
             .args(["-a", "Terminal", &target_dir.to_string_lossy()])
             .spawn()
-            .map_err(|e| format!("無法啟動 macOS Terminal: {}", e))?;
+            .map_err(|e| format!("Failed to launch macOS Terminal: {}", e))?;
         return Ok(());
     }
 
@@ -185,7 +185,7 @@ pub fn open_terminal_in_dir(raw_path: &str) -> Result<(), String> {
                 return Ok(());
             }
         }
-        Err("找不到可用的 Linux 終端機模擬器".to_string())
+        Err("No supported Linux terminal emulator found".to_string())
     }
 }
 
@@ -193,7 +193,7 @@ pub fn open_terminal_in_dir(raw_path: &str) -> Result<(), String> {
 pub fn reveal_in_os_shell(raw_path: &str) -> Result<(), String> {
     let path = PathBuf::from(raw_path);
     if !path.exists() {
-        return Err("目標路徑不存在".to_string());
+        return Err("Target path does not exist".to_string());
     }
 
     #[cfg(target_os = "windows")]
@@ -232,17 +232,17 @@ pub fn reveal_in_os_shell(raw_path: &str) -> Result<(), String> {
 pub fn extract_archive_to_dir(archive_path: &str, dest_dir: Option<String>) -> Result<String, String> {
     let archive = PathBuf::from(archive_path);
     if !archive.is_file() {
-        return Err("壓縮檔不存在".to_string());
+        return Err("Archive file does not exist".to_string());
     }
 
     // 1. 解壓縮前先執行 `tar -tf` 檢視內部項目清單，防範 Zip Slip (如 `../../evil`)
     let list_output = Command::new("tar")
         .args(["-tf", &archive.to_string_lossy()])
         .output()
-        .map_err(|e| format!("無法檢查壓縮檔內容結構: {}", e))?;
+        .map_err(|e| format!("Failed to inspect archive structure: {}", e))?;
 
     if !list_output.status.success() {
-        return Err("無法讀取壓縮檔目錄清單，檔案可能損壞或格式不受支援".to_string());
+        return Err("Failed to read archive entries; file may be corrupted or unsupported".to_string());
     }
 
     let entries_str = String::from_utf8_lossy(&list_output.stdout);
@@ -250,7 +250,7 @@ pub fn extract_archive_to_dir(archive_path: &str, dest_dir: Option<String>) -> R
 
     let parent = archive
         .parent()
-        .ok_or_else(|| "無法取得壓縮檔父目錄".to_string())?;
+        .ok_or_else(|| "Failed to resolve archive parent directory".to_string())?;
     let stem = archive
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
@@ -261,7 +261,7 @@ pub fn extract_archive_to_dir(archive_path: &str, dest_dir: Option<String>) -> R
         _ => parent.join(stem),
     };
 
-    fs::create_dir_all(&out_dir).map_err(|e| format!("建立解壓縮目標目錄失敗: {}", e))?;
+    fs::create_dir_all(&out_dir).map_err(|e| format!("Failed to create extraction directory: {}", e))?;
 
     // 2. 驗證通過後才實際執行解壓縮
     let status = Command::new("tar")
@@ -272,10 +272,10 @@ pub fn extract_archive_to_dir(archive_path: &str, dest_dir: Option<String>) -> R
             &out_dir.to_string_lossy(),
         ])
         .status()
-        .map_err(|e| format!("執行解壓縮程式失敗: {}", e))?;
+        .map_err(|e| format!("Failed to execute archive extractor: {}", e))?;
 
     if !status.success() {
-        return Err("解壓縮過程返回非零狀態碼，請確認壓縮檔格式是否受支援".to_string());
+        return Err("Archive extraction exited with non-zero status; check archive format".to_string());
     }
 
     Ok(normalize_path_str(&out_dir))
@@ -284,7 +284,7 @@ pub fn extract_archive_to_dir(archive_path: &str, dest_dir: Option<String>) -> R
 /// 將選取的多個檔案或目錄壓縮為 `.zip` 壓縮檔
 pub fn compress_items_to_zip(sources: &[String], output_zip_path: &str) -> Result<String, String> {
     if sources.is_empty() {
-        return Err("未選取任何要壓縮的項目".to_string());
+        return Err("No items selected for compression".to_string());
     }
     let out_pb = PathBuf::from(output_zip_path);
     let first_parent = PathBuf::from(&sources[0])
@@ -307,10 +307,10 @@ pub fn compress_items_to_zip(sources: &[String], output_zip_path: &str) -> Resul
 
     let status = cmd
         .status()
-        .map_err(|e| format!("呼叫系統壓縮工具失敗: {}", e))?;
+        .map_err(|e| format!("Failed to invoke system archive tool: {}", e))?;
 
     if !status.success() {
-        return Err("建立壓縮檔失敗".to_string());
+        return Err("Failed to create archive".to_string());
     }
 
     Ok(normalize_path_str(&out_pb))

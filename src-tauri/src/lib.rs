@@ -116,9 +116,9 @@ fn cmd_create_directory(
     let parent = PathBuf::from(&parent_path);
     let target = parent.join(&safe_name);
     if target.exists() {
-        return Err("已存在同名目錄或檔案".to_string());
+        return Err("A file or directory with the same name already exists".to_string());
     }
-    fs::create_dir_all(&target).map_err(|e| format!("建立目錄失敗: {}", e))?;
+    fs::create_dir_all(&target).map_err(|e| format!("Failed to create directory: {}", e))?;
     state.cache.invalidate_path(&parent);
     Ok(normalize_path_str(&target))
 }
@@ -133,9 +133,9 @@ fn cmd_create_file(
     let parent = PathBuf::from(&parent_path);
     let target = parent.join(&safe_name);
     if target.exists() {
-        return Err("已存在同名檔案或目錄".to_string());
+        return Err("A file or directory with the same name already exists".to_string());
     }
-    fs::File::create(&target).map_err(|e| format!("建立檔案失敗: {}", e))?;
+    fs::File::create(&target).map_err(|e| format!("Failed to create file: {}", e))?;
     state.cache.invalidate_path(&parent);
     Ok(normalize_path_str(&target))
 }
@@ -149,16 +149,16 @@ fn cmd_rename_item(
     let safe_name = validate_safe_entry_name(&new_name)?;
     let src = PathBuf::from(&path);
     if !src.exists() {
-        return Err("原始項目不存在".to_string());
+        return Err("Original item does not exist".to_string());
     }
     let parent = src
         .parent()
-        .ok_or_else(|| "無法取得父目錄".to_string())?;
+        .ok_or_else(|| "Failed to resolve parent directory".to_string())?;
     let dst = parent.join(&safe_name);
     if dst != src && dst.exists() && dst.to_string_lossy().to_lowercase() != src.to_string_lossy().to_lowercase() {
-        return Err("目標名稱已存在".to_string());
+        return Err("Target name already exists".to_string());
     }
-    fs::rename(&src, &dst).map_err(|e| format!("重新命名失敗: {}", e))?;
+    fs::rename(&src, &dst).map_err(|e| format!("Failed to rename item: {}", e))?;
     state.cache.invalidate_path(parent);
     Ok(normalize_path_str(&dst))
 }
@@ -214,7 +214,7 @@ fn cmd_enqueue_transfer(
     conflict_strategy: Option<ConflictStrategy>,
 ) -> Result<TransferJobSnapshot, String> {
     if sources.is_empty() {
-        return Err("來源清單為空".to_string());
+        return Err("Source list is empty".to_string());
     }
     let strategy = conflict_strategy.unwrap_or(ConflictStrategy::Rename);
     Ok(state
@@ -418,10 +418,10 @@ fn cmd_save_config_file(
             "ERROR",
             "backend::config",
             "config_save_oversize",
-            "設定檔內容超過 5 MB 安全上限",
+            "Settings file exceeds the 5 MB safety limit",
             Some(json!({ "sizeBytes": content.len() })),
         );
-        return Err("設定檔內容超過 5 MB 安全上限".to_string());
+        return Err("Settings file exceeds the 5 MB safety limit".to_string());
     }
     let path = match target_path {
         Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
@@ -432,10 +432,10 @@ fn cmd_save_config_file(
             "WARN",
             "backend::config",
             "config_save_invalid_ext",
-            "拒絕寫入非 .json 副檔名之設定檔",
+            "Refused to write settings file without .json extension",
             Some(json!({ "path": normalize_path_str(&path) })),
         );
-        return Err("基於安全限制，設定檔副檔名必須為 .json".to_string());
+        return Err("For security reasons, settings files must use the .json extension".to_string());
     }
     // 驗證是否為合法 JSON
     let parsed: serde_json::Value = serde_json::from_str(&content).map_err(|e| {
@@ -443,26 +443,26 @@ fn cmd_save_config_file(
             "ERROR",
             "backend::config",
             "config_save_invalid_json",
-            &format!("設定檔 JSON 格式無效: {}", e),
+            &format!("Invalid settings JSON format: {}", e),
             Some(json!({ "line": e.line(), "column": e.column() })),
         );
-        format!("設定檔 JSON 格式無效 (第 {} 行第 {} 列): {}", e.line(), e.column(), e)
+        format!("Invalid settings JSON format (line {}, col {}): {}", e.line(), e.column(), e)
     })?;
     let pretty =
-        serde_json::to_string_pretty(&parsed).map_err(|e| format!("格式化 JSON 失敗: {}", e))?;
+        serde_json::to_string_pretty(&parsed).map_err(|e| format!("Failed to format JSON: {}", e))?;
 
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("無法建立設定檔目錄: {}", e))?;
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create settings directory: {}", e))?;
     }
     fs::write(&path, pretty).map_err(|e| {
         state.logger.log(
             "ERROR",
             "backend::config",
             "config_save_io_error",
-            &format!("寫入設定檔失敗: {}", e),
+            &format!("Failed to write settings file: {}", e),
             Some(json!({ "path": normalize_path_str(&path) })),
         );
-        format!("寫入設定檔失敗 ({}): {}", path.display(), e)
+        format!("Failed to write settings file ({}): {}", path.display(), e)
     })?;
 
     let saved = normalize_path_str(&path);
@@ -470,7 +470,7 @@ fn cmd_save_config_file(
         "INFO",
         "backend::config",
         "config_saved",
-        "已成功儲存設定檔",
+        "Settings file saved successfully",
         Some(json!({ "path": saved })),
     );
     Ok(saved)
@@ -486,17 +486,17 @@ fn cmd_load_config_file(
         _ => resolve_default_config_file(),
     };
     if !path.exists() {
-        return Err(format!("設定檔不存在: {}", normalize_path_str(&path)));
+        return Err(format!("Settings file does not exist: {}", normalize_path_str(&path)));
     }
     if path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() != Some("json") {
-        return Err("基於安全限制，僅允許載入 .json 副檔名之設定檔".to_string());
+        return Err("For security reasons, only .json settings files can be loaded".to_string());
     }
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
     if meta.len() > 5 * 1024 * 1024 {
-        return Err("設定檔大小超過 5 MB 安全上限，拒絕載入".to_string());
+        return Err("Settings file exceeds the 5 MB safety limit".to_string());
     }
     let raw = fs::read_to_string(&path)
-        .map_err(|e| format!("讀取設定檔失敗 ({}): {}", path.display(), e))?;
+        .map_err(|e| format!("Failed to read settings file ({}): {}", path.display(), e))?;
 
     // 驗證 JSON 語法，若損毀則記錄詳細行號並自動建立 .corrupted.bak 備份
     let parsed: serde_json::Value = match serde_json::from_str(&raw) {
@@ -505,7 +505,7 @@ fn cmd_load_config_file(
             let bak_path = path.with_extension("json.corrupted.bak");
             let _ = fs::copy(&path, &bak_path);
             let err_msg = format!(
-                "設定檔 JSON 語法損毀 (第 {} 行, 第 {} 列): {} (已自動備份至 {})",
+                "Corrupted settings JSON (line {}, col {}): {} (backed up to {})",
                 e.line(),
                 e.column(),
                 e,
@@ -534,7 +534,7 @@ fn cmd_load_config_file(
             "WARN",
             "backend::config",
             "config_schema_warnings",
-            "載入的設定檔包含非標準或異常欄位值，部分設定將回退預設值",
+            "Loaded settings contain non-standard values; affected fields will use defaults",
             Some(json!({
                 "path": normalize_path_str(&path),
                 "warnings": warnings
@@ -545,7 +545,7 @@ fn cmd_load_config_file(
             "INFO",
             "backend::config",
             "config_loaded",
-            "已成功驗證並載入設定檔",
+            "Settings file validated and loaded successfully",
             Some(json!({ "path": normalize_path_str(&path) })),
         );
     }
@@ -571,8 +571,8 @@ fn cmd_export_config_with_dialog(
     });
 
     let mut dialog = rfd::FileDialog::new()
-        .set_title("匯出設定檔備份")
-        .add_filter("JSON 設定檔 (*.json)", &["json"])
+        .set_title("Export Settings Backup")
+        .add_filter("JSON Settings (*.json)", &["json"])
         .set_file_name(&filename);
 
     if let Some(desktop) = dirs::desktop_dir() {
@@ -593,8 +593,8 @@ fn cmd_import_config_with_dialog(
     state: State<'_, AppState>,
 ) -> Result<Option<ImportConfigResult>, String> {
     let mut dialog = rfd::FileDialog::new()
-        .set_title("選擇要匯入的設定檔 (.json)")
-        .add_filter("JSON 設定檔 (*.json)", &["json"]);
+        .set_title("Select Settings File to Import (.json)")
+        .add_filter("JSON Settings (*.json)", &["json"]);
 
     if let Some(desktop) = dirs::desktop_dir() {
         dialog = dialog.set_directory(&desktop);
@@ -631,7 +631,7 @@ fn cmd_clear_logs(state: State<'_, AppState>) -> Result<(), String> {
         "INFO",
         "backend::logger",
         "logs_cleared",
-        "使用者已手動清空歷史日誌檔",
+        "User cleared historical log file",
         None,
     );
     Ok(())
@@ -655,7 +655,7 @@ fn cmd_set_log_level(state: State<'_, AppState>, level: String) {
         "INFO",
         "backend::logger",
         "log_level_changed",
-        &format!("日誌記錄等級已切換為 {:?}", lvl),
+        &format!("Log level switched to {:?}", lvl),
         None,
     );
 }
@@ -714,8 +714,8 @@ async fn cmd_install_plugin_package(archive_path: String) -> Result<InstalledPlu
 #[tauri::command]
 fn cmd_install_plugin_with_dialog() -> Result<Option<InstalledPluginInfo>, String> {
     let mut dialog = rfd::FileDialog::new()
-        .set_title("選擇要安裝的外掛套件包 (.rfmp, .zip)")
-        .add_filter("RFM 外掛包 (*.rfmp, *.zip)", &["rfmp", "zip"]);
+        .set_title("Select Plugin Package to Install (.rfmp, .zip)")
+        .add_filter("RFM Plugin Package (*.rfmp, *.zip)", &["rfmp", "zip"]);
 
     if let Some(desktop) = dirs::desktop_dir() {
         dialog = dialog.set_directory(&desktop);

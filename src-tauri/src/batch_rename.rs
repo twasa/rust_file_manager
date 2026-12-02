@@ -45,7 +45,7 @@ pub fn preview_batch_rename(
             RegexBuilder::new(&pattern)
                 .case_insensitive(!rule.case_sensitive)
                 .build()
-                .map_err(|e| format!("正規表示式語法錯誤: {}", e))?,
+                .map_err(|e| format!("Invalid regular expression syntax: {}", e))?,
         )
     } else {
         None
@@ -165,13 +165,13 @@ pub fn preview_batch_rename(
         } else {
             let key_lower = new_path_str.to_lowercase();
             if !target_paths_seen.insert(key_lower.clone()) {
-                error = Some("批次清單中出現重複的目標檔名".to_string());
+                error = Some("Duplicate target filename in batch list".to_string());
                 has_conflict = true;
             } else if changed
                 && new_path_buf.exists()
                 && !original_paths_set.contains(&key_lower)
             {
-                error = Some("磁碟上已存在同名檔案".to_string());
+                error = Some("A file with the same name already exists on disk".to_string());
                 has_conflict = true;
             }
         }
@@ -200,7 +200,7 @@ pub fn execute_batch_rename(
     for item in &previews {
         if item.has_conflict {
             return Err(format!(
-                "取消執行：檔案「{}」->「{}」發生衝突 ({})",
+                "Aborted: conflict renaming \"{}\" -> \"{}\" ({})",
                 item.original_name,
                 item.new_name,
                 item.error.clone().unwrap_or_default()
@@ -229,7 +229,7 @@ pub fn execute_batch_rename(
         match fs::rename(&orig_pb, &temp_pb) {
             Ok(()) => stage1_done.push((orig_pb, temp_pb, final_pb)),
             Err(e) => {
-                errors.push(format!("無法重新命名 {}: {}", item.original_name, e));
+                errors.push(format!("Failed to rename {}: {}", item.original_name, e));
                 // 發生錯誤時將第一階段已變更的檔案還原
                 for (o, t, _) in stage1_done.iter().rev() {
                     let _ = fs::rename(t, o);
@@ -258,7 +258,7 @@ pub fn execute_batch_rename(
                 ));
             }
             Err(e) => {
-                errors.push(format!("第二階段重新命名失敗 ({}): {}", final_pb.display(), e));
+                errors.push(format!("Stage-2 rename failed ({}): {}", final_pb.display(), e));
                 let _ = fs::rename(temp_pb, orig_pb);
             }
         }
@@ -286,13 +286,13 @@ pub fn undo_batch_rename(undo_pairs: &[(String, String)]) -> Result<usize, Strin
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
         let temp = parent.join(format!(".rfm_undo_{}", Uuid::new_v4()));
-        fs::rename(&cur, &temp).map_err(|e| format!("復原第一階段失敗: {}", e))?;
+        fs::rename(&cur, &temp).map_err(|e| format!("Undo stage 1 failed: {}", e))?;
         stage1.push((temp, old));
     }
 
     let mut restored = 0usize;
     for (temp, old) in stage1 {
-        fs::rename(&temp, &old).map_err(|e| format!("復原第二階段失敗: {}", e))?;
+        fs::rename(&temp, &old).map_err(|e| format!("Undo stage 2 failed: {}", e))?;
         restored += 1;
     }
     Ok(restored)

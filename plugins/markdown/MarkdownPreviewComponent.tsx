@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Eye, Code, CopyCheck, ArrowDownCircle } from "lucide-react";
+import { useTranslation } from "../../src/i18n";
 import type { PreviewPluginProps } from "../../src/plugins/types";
 
 function renderMarkdownContent(content: string) {
@@ -169,6 +170,10 @@ export const MarkdownPreviewComponent: React.FC<PreviewPluginProps> = ({
   isLoadingMore,
   hasMore,
 }) => {
+  const { t, format } = (typeof window !== "undefined" &&
+  window.RFM?.useTranslation
+    ? window.RFM.useTranslation
+    : useTranslation)();
   const [viewMode, setViewMode] = useState<"rendered" | "raw">("rendered");
   const text = previewData?.textPreview || "";
 
@@ -187,7 +192,7 @@ export const MarkdownPreviewComponent: React.FC<PreviewPluginProps> = ({
             }`}
           >
             <Eye size={12} />
-            排版視圖
+            {t.plugins.markdown.renderedView}
           </button>
           <button
             type="button"
@@ -199,22 +204,24 @@ export const MarkdownPreviewComponent: React.FC<PreviewPluginProps> = ({
             }`}
           >
             <Code size={12} />
-            原始碼
+            {t.plugins.markdown.rawView}
           </button>
         </div>
 
         <div className="flex items-center gap-1">
           <span className="text-[10px] text-slate-400 font-mono mr-1">
-            {previewData?.totalLines || text.split("\n").length} 行
+            {format(t.plugins.markdown.linesCount, {
+              count: previewData?.totalLines || text.split("\n").length,
+            })}
           </span>
           <button
             type="button"
             onClick={() => {
               navigator.clipboard.writeText(text);
-              onNotify("已複製 Markdown 全文");
+              onNotify(t.plugins.markdown.copiedSource);
             }}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title="複製全文"
+            title={t.plugins.markdown.copySource}
           >
             <CopyCheck size={13} />
           </button>
@@ -240,7 +247,9 @@ export const MarkdownPreviewComponent: React.FC<PreviewPluginProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-all shadow-sm"
             >
               <ArrowDownCircle size={13} />
-              {isLoadingMore ? "載入中..." : "載入後續內容"}
+              {isLoadingMore
+                ? t.plugins.markdown.loadingMore
+                : t.plugins.markdown.loadMore}
             </button>
           </div>
         )}
