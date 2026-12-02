@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-02
+
 ### Added
 - **側邊欄磁碟清單與剩餘空間即時更新 (Real-Time Drives & Free Space Refresh)** (`src/utils/systemLocations.ts`, `src/utils/systemLocations.test.ts`, `src/App.tsx`, `src/components/Sidebar.tsx`, `src/i18n/`):
   - 補齊磁碟與掛載點即時刷新機制：於按 `F5` 重新整理、背景檔案複製/搬移/刪除完成、視窗切回焦點（`focus` / `visibilitychange`）以及視窗可見時每 5 秒輕量背景輪詢自動更新磁碟列表（含外接硬碟與 RAM Disk）與可用空間，並透過結構比對僅在資料實際異動時重繪。

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-02
+
 ### Added
 - **Real-Time Drives & Free Space Refresh** (`src/utils/systemLocations.ts`, `src/utils/systemLocations.test.ts`, `src/App.tsx`, `src/components/Sidebar.tsx`, `src/i18n/`):
   - Automatically refreshes sidebar drives, removable media / RAM disks, and available disk space on `F5` refresh, completed background transfer/delete jobs, window `focus` / `visibilitychange`, and lightweight 5-second background polling while visible (with structural equality guards to avoid redundant re-renders).
