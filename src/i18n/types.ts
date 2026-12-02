@@ -518,12 +518,25 @@ export interface Translations {
       zoomIn: string;
       rotate: string;
       openExternal: string;
+      openedExternal: string;
+      openFailed: string;
+      copyPath: string;
+      copiedPath: string;
       loadFailed: string;
+      loadFailedHint: string;
     };
     media: {
       openExternal: string;
+      openedExternal: string;
+      openFailed: string;
+      copyPath: string;
+      copiedPath: string;
       loadError: string;
+      cannotPlayVideo: string;
+      cannotPlayAudio: string;
       unsupportedHint: string;
+      videoUnsupportedFallback: string;
+      audioUnsupportedFallback: string;
       audioLabel: string;
       videoLabel: string;
     };
@@ -548,11 +561,16 @@ export interface Translations {
     pdf: {
       loadingPdf: string;
       loadFailed: string;
+      loadFailedHint: string;
       openExternal: string;
+      openExternalTooltip: string;
+      openedExternal: string;
+      openFailed: string;
       fit: string;
       zoomOut: string;
       zoomIn: string;
       rotate: string;
+      resetView: string;
       copyPath: string;
       copiedPath: string;
       passwordHint: string;

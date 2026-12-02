@@ -125,7 +125,7 @@ impl QueueManager {
             skipped_files: 0,
             overwritten_files: 0,
             renamed_files: 0,
-            current_file: "等待佇列排程...".to_string(),
+            current_file: "Queued...".to_string(),
             speed_bytes_per_sec: 0,
             created_at_ms: now_ms,
             error_message: None,
@@ -229,7 +229,7 @@ impl QueueManager {
                 self.update_job(job_id, |j| {
                     if j.status != JobStatus::Completed && j.status != JobStatus::Failed {
                         j.status = JobStatus::Cancelled;
-                        j.current_file = "已取消".to_string();
+                        j.current_file = "Cancelled".to_string();
                     }
                 });
             }
@@ -245,7 +245,7 @@ impl QueueManager {
                     )
                 });
             }
-            _ => return Err(format!("不支援的佇列控制指令: {}", action)),
+            _ => return Err(format!("Unsupported queue control action: {}", action)),
         }
         self.emit_update();
         Ok(self.list_jobs())
@@ -305,7 +305,7 @@ impl QueueManager {
         // 1. 掃描階段：統計總檔案數與總位元組
         self.update_job(job_id, |j| {
             j.status = JobStatus::Scanning;
-            j.current_file = "正在掃描來源檔案結構與大小...".to_string();
+            j.current_file = "Scanning source structure and sizes...".to_string();
         });
         self.emit_update();
 
@@ -351,7 +351,7 @@ impl QueueManager {
                 let dest_dir = match &snapshot.destination {
                     Some(d) => PathBuf::from(d),
                     None => {
-                        self.fail_job(job_id, "缺少目標目錄路徑".to_string());
+                        self.fail_job(job_id, "Missing destination directory path".to_string());
                         return;
                     }
                 };
@@ -423,7 +423,7 @@ impl QueueManager {
         self.update_job(job_id, |j| {
             j.status = JobStatus::Failed;
             j.error_message = Some(err.clone());
-            j.current_file = format!("錯誤: {}", err);
+            j.current_file = format!("Error: {}", err);
         });
         self.emit_update();
     }
@@ -446,15 +446,15 @@ impl QueueManager {
                 .unwrap_or_else(|| src.clone());
 
             self.update_job(job_id, |j| {
-                j.current_file = format!("移至資源回收桶: {}", name);
+                j.current_file = format!("Moving to Trash: {}", name);
             });
             self.emit_update();
 
             if let Err(e) = trash::delete(&p) {
-                return Err(format!("無法移至資源回收桶 ({}): {}", name, e));
+                return Err(format!("Failed to move to Trash ({}): {}", name, e));
             }
             counters.processed_files += 1;
-            self.sync_counters(job_id, counters, format!("已移至回收桶: {}", name), 0);
+            self.sync_counters(job_id, counters, format!("Moved to Trash: {}", name), 0);
         }
         Ok(())
     }
@@ -477,11 +477,11 @@ impl QueueManager {
             }
             if p.is_file() || p.is_symlink() {
                 let len = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
-                fs::remove_file(&p).map_err(|e| format!("刪除檔案失敗 ({}): {}", src, e))?;
+                fs::remove_file(&p).map_err(|e| format!("Failed to delete file ({}): {}", src, e))?;
                 counters.processed_files += 1;
                 counters.processed_bytes += len;
             } else if p.is_dir() {
-                fs::remove_dir_all(&p).map_err(|e| format!("刪除目錄失敗 ({}): {}", src, e))?;
+                fs::remove_dir_all(&p).map_err(|e| format!("Failed to delete directory ({}): {}", src, e))?;
                 counters.processed_files += 1;
             }
             let elapsed = start_time.elapsed().as_secs_f64().max(0.001);
@@ -505,7 +505,7 @@ impl QueueManager {
     ) -> Result<(), String> {
         if !dest_dir.exists() {
             fs::create_dir_all(dest_dir)
-                .map_err(|e| format!("無法建立目標目錄 ({}): {}", dest_dir.display(), e))?;
+                .map_err(|e| format!("Failed to create destination directory ({}): {}", dest_dir.display(), e))?;
         }
 
         for src_str in sources {
@@ -514,12 +514,12 @@ impl QueueManager {
             }
             let src_path = PathBuf::from(src_str);
             if !src_path.exists() {
-                return Err(format!("來源不存在: {}", src_str));
+                return Err(format!("Source does not exist: {}", src_str));
             }
 
             let file_name = src_path
                 .file_name()
-                .ok_or_else(|| format!("無效的來源名稱: {}", src_str))?;
+                .ok_or_else(|| format!("Invalid source name: {}", src_str))?;
             let resolution = resolve_target_path(dest_dir.join(file_name), strategy, &src_path)?;
 
             let target_path = match resolution {
@@ -543,7 +543,7 @@ impl QueueManager {
                     self.sync_counters(
                         job_id,
                         counters,
-                        format!("已略過同名項目: {}", file_name.to_string_lossy()),
+                        format!("Skipped existing item: {}", file_name.to_string_lossy()),
                         0,
                     );
                     continue;
@@ -563,7 +563,7 @@ impl QueueManager {
 
             // 防止將目錄複製或搬移到自己的子目錄中
             if src_path.is_dir() && target_path.starts_with(&src_path) && target_path != src_path {
-                return Err("無法將目錄複製或搬移至其自身的子目錄內".to_string());
+                return Err("Cannot copy or move a directory into its own subdirectory".to_string());
             }
 
             // 如果是同磁碟區的 Move 且目標未衝突，可嘗試 O(1) 原地 rename
@@ -585,7 +585,7 @@ impl QueueManager {
                     self.sync_counters(
                         job_id,
                         counters,
-                        format!("同路徑原地保留: {}", file_name.to_string_lossy()),
+                        format!("Kept in place: {}", file_name.to_string_lossy()),
                         0,
                     );
                     continue;
@@ -659,7 +659,7 @@ impl QueueManager {
                             .file_name()
                             .map(|n| n.to_string_lossy().to_string())
                             .unwrap_or_default();
-                        self.sync_counters(job_id, counters, format!("已略過: {}", fname), 0);
+                        self.sync_counters(job_id, counters, format!("Skipped: {}", fname), 0);
                     }
                     TargetResolution::Overwritten(resolved_target) => {
                         counters.overwritten_files += 1;
@@ -718,9 +718,9 @@ impl QueueManager {
         }
 
         let mut reader = fs::File::open(src_file)
-            .map_err(|e| format!("無法開啟來源檔案 ({}): {}", src_file.display(), e))?;
+            .map_err(|e| format!("Failed to open source file ({}): {}", src_file.display(), e))?;
         let mut writer = fs::File::create(dst_file)
-            .map_err(|e| format!("無法建立目標檔案 ({}): {}", dst_file.display(), e))?;
+            .map_err(|e| format!("Failed to create target file ({}): {}", dst_file.display(), e))?;
 
         let mut buffer = vec![0u8; CHUNK_BUFFER_SIZE];
         let mut last_emit = Instant::now();
@@ -790,21 +790,21 @@ fn build_completion_summary(c: &TransferCounters) -> String {
         .saturating_sub(c.skipped_files);
     let mut parts = Vec::new();
     if actual_copied > 0 {
-        parts.push(format!("實際處理 {} 項", actual_copied));
+        parts.push(format!("processed {}", actual_copied));
     }
     if c.skipped_files > 0 {
-        parts.push(format!("略過同名 {} 項", c.skipped_files));
+        parts.push(format!("skipped {}", c.skipped_files));
     }
     if c.overwritten_files > 0 {
-        parts.push(format!("覆寫 {} 項", c.overwritten_files));
+        parts.push(format!("overwritten {}", c.overwritten_files));
     }
     if c.renamed_files > 0 {
-        parts.push(format!("自動改名 {} 項", c.renamed_files));
+        parts.push(format!("renamed {}", c.renamed_files));
     }
     if parts.is_empty() {
-        "任務完成".to_string()
+        "Completed".to_string()
     } else {
-        format!("完成 ({})", parts.join(" / "))
+        format!("Completed ({})", parts.join(" / "))
     }
 }
 
@@ -828,7 +828,7 @@ fn resolve_target_path(
         ConflictStrategy::Rename | ConflictStrategy::Ask => {
             let parent = candidate
                 .parent()
-                .ok_or_else(|| "無效的目標父目錄".to_string())?;
+                .ok_or_else(|| "Invalid target parent directory".to_string())?;
             let stem = candidate
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string())
@@ -849,7 +849,7 @@ fn resolve_target_path(
                     return Ok(TargetResolution::Renamed(next_path));
                 }
             }
-            Err("自動重新命名超過上限 (9999)".to_string())
+            Err("Auto-rename limit exceeded (9999)".to_string())
         }
     }
 }

@@ -3,8 +3,8 @@ import { PdfPreviewComponent } from "./PdfPreviewComponent";
 
 export const pdfPlugin: PreviewPlugin = {
   id: "rfm.preview.pdf",
-  name: "PDF 文件預覽器",
-  description: "提供 PDF 文件預覽、縮放、旋轉角度調整與系統預設閱讀器一鍵開啟",
+  name: "PDF Document Previewer",
+  description: "Vector PDF viewer with zoom, rotation, password unlock support, and open-in-default-viewer action",
   version: "1.0.0",
   category: "viewer",
   defaultEnabled: true,

@@ -141,10 +141,10 @@ pub fn read_directory_cached(
     };
 
     if !target_path.exists() {
-        return Err(format!("路徑不存在: {}", raw_path));
+        return Err(format!("Path does not exist: {}", raw_path));
     }
     if !target_path.is_dir() {
-        return Err(format!("目標路徑不是目錄: {}", raw_path));
+        return Err(format!("Target path is not a directory: {}", raw_path));
     }
 
     let canonical = target_path
@@ -165,7 +165,7 @@ pub fn read_directory_cached(
     }
 
     let read_dir = fs::read_dir(&effective_path)
-        .map_err(|e| format!("無法讀取目錄 ({}): {}", norm_key, e))?;
+        .map_err(|e| format!("Failed to read directory ({}): {}", norm_key, e))?;
     let raw_entries: Vec<fs::DirEntry> = read_dir.filter_map(|e| e.ok()).collect();
 
     // 使用 Rayon 平行轉換百萬/萬級目錄項目
@@ -365,7 +365,7 @@ fn enumerate_windows_logical_volumes(existing: &[VolumeInfo]) -> Vec<VolumeInfo>
         }
 
         let display_name = if vol_label.trim().is_empty() {
-            format!("{}: (本機磁碟)", letter)
+            format!("{}: (Local Disk)", letter)
         } else {
             format!("{}: ({})", letter, vol_label.trim())
         };
@@ -400,7 +400,7 @@ pub fn get_system_locations() -> SystemLocations {
         let display_name = if name.trim().is_empty() {
             #[cfg(target_os = "windows")]
             {
-                format!("{} (本機磁碟)", trimmed_mount.to_ascii_uppercase())
+                format!("{} (Local Disk)", trimmed_mount.to_ascii_uppercase())
             }
             #[cfg(not(target_os = "windows"))]
             {
@@ -436,13 +436,13 @@ pub fn get_system_locations() -> SystemLocations {
 
     let mut special_locations = Vec::new();
     let candidates = [
-        ("home", "家目錄 (Home)", Some(home.clone()), "home"),
-        ("desktop", "桌面 (Desktop)", dirs::desktop_dir(), "monitor"),
-        ("documents", "文件 (Documents)", dirs::document_dir(), "file-text"),
-        ("downloads", "下載 (Downloads)", dirs::download_dir(), "download"),
-        ("pictures", "圖片 (Pictures)", dirs::picture_dir(), "image"),
-        ("music", "音樂 (Music)", dirs::audio_dir(), "music"),
-        ("videos", "影片 (Videos)", dirs::video_dir(), "film"),
+        ("home", "Home", Some(home.clone()), "home"),
+        ("desktop", "Desktop", dirs::desktop_dir(), "monitor"),
+        ("documents", "Documents", dirs::document_dir(), "file-text"),
+        ("downloads", "Downloads", dirs::download_dir(), "download"),
+        ("pictures", "Pictures", dirs::picture_dir(), "image"),
+        ("music", "Music", dirs::audio_dir(), "music"),
+        ("videos", "Videos", dirs::video_dir(), "film"),
     ];
 
     for (id, label, dir_opt, icon) in candidates {
@@ -470,7 +470,7 @@ pub fn get_system_locations() -> SystemLocations {
 pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Result<FilePreviewData, String> {
     let path = PathBuf::from(raw_path);
     if !path.exists() {
-        return Err("檔案或目錄不存在".to_string());
+        return Err("File or directory does not exist".to_string());
     }
 
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
@@ -549,11 +549,11 @@ pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Res
 pub fn read_file_chunk(raw_path: &str, offset: u64, length: usize) -> Result<FileChunkData, String> {
     let path = PathBuf::from(raw_path);
     if !path.exists() {
-        return Err("檔案不存在".to_string());
+        return Err("File does not exist".to_string());
     }
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
     if meta.is_dir() {
-        return Err("無法讀取目錄內容為分段".to_string());
+        return Err("Cannot read directory content as file chunk".to_string());
     }
     let total_size = meta.len();
     if offset >= total_size {
@@ -601,61 +601,61 @@ pub fn read_file_chunk(raw_path: &str, offset: u64, length: usize) -> Result<Fil
 /// 產生易讀的檔案類型說明
 pub fn get_file_type_description(ext: &str, is_dir: bool, is_symlink: bool, kind: EntryKind) -> String {
     if is_symlink {
-        return "符號連結 / 捷徑 (Symlink)".to_string();
+        return "Symbolic Link".to_string();
     }
     if is_dir {
-        return "資料夾 (Folder)".to_string();
+        return "Folder".to_string();
     }
     let lower_ext = ext.to_ascii_lowercase();
     match lower_ext.as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "ico" | "tiff" | "avif" => {
-            format!("{} 影像檔 (.{})", ext.to_ascii_uppercase(), ext)
+            format!("{} Image (.{})", ext.to_ascii_uppercase(), ext)
         }
         "mp4" | "mkv" | "webm" | "avi" | "mov" | "wmv" | "flv" | "m4v" => {
-            format!("{} 視訊影片 (.{})", ext.to_ascii_uppercase(), ext)
+            format!("{} Video (.{})", ext.to_ascii_uppercase(), ext)
         }
         "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "opus" | "wma" => {
-            format!("{} 音訊檔案 (.{})", ext.to_ascii_uppercase(), ext)
+            format!("{} Audio (.{})", ext.to_ascii_uppercase(), ext)
         }
         "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "bz2" | "xz" | "zst" | "iso" => {
-            format!("{} 壓縮封存檔 (.{})", ext.to_ascii_uppercase(), ext)
+            format!("{} Archive (.{})", ext.to_ascii_uppercase(), ext)
         }
-        "rs" => "Rust 原始程式碼 (.rs)".to_string(),
-        "ts" => "TypeScript 原始程式碼 (.ts)".to_string(),
-        "tsx" => "TypeScript React 元件 (.tsx)".to_string(),
-        "js" => "JavaScript 原始碼 (.js)".to_string(),
-        "jsx" => "JavaScript React 元件 (.jsx)".to_string(),
-        "py" => "Python 腳本檔案 (.py)".to_string(),
-        "go" => "Go 語言原始碼 (.go)".to_string(),
-        "c" | "h" => "C 語言原始碼 / 標頭檔".to_string(),
-        "cpp" | "hpp" | "cc" => "C++ 語言原始碼 / 標頭檔".to_string(),
-        "java" => "Java 原始碼檔案 (.java)".to_string(),
-        "cs" => "C# 原始碼檔案 (.cs)".to_string(),
-        "json" => "JSON 資料格式檔 (.json)".to_string(),
-        "yaml" | "yml" => "YAML 設定檔 (.yaml)".to_string(),
-        "toml" => "TOML 設定檔 (.toml)".to_string(),
-        "xml" => "XML 文件 (.xml)".to_string(),
-        "html" | "htm" => "HTML 網頁文件 (.html)".to_string(),
-        "css" | "scss" | "sass" | "less" => "CSS 樣式表檔案".to_string(),
-        "sql" => "SQL 資料庫腳本 (.sql)".to_string(),
-        "sh" | "bash" | "zsh" => "Shell 腳本檔案 (.sh)".to_string(),
-        "ps1" => "PowerShell 腳本檔案 (.ps1)".to_string(),
-        "bat" | "cmd" => "Windows 批次檔 (.bat/.cmd)".to_string(),
-        "exe" => "Windows 可執行檔 (.exe)".to_string(),
-        "msi" => "Windows 安裝封裝檔 (.msi)".to_string(),
-        "md" => "Markdown 說明文件 (.md)".to_string(),
-        "txt" => "純文字文件 (.txt)".to_string(),
-        "pdf" => "PDF 文件 (.pdf)".to_string(),
-        "doc" | "docx" => "Microsoft Word 文件 (.docx)".to_string(),
-        "xls" | "xlsx" => "Microsoft Excel 試算表 (.xlsx)".to_string(),
-        "ppt" | "pptx" => "Microsoft PowerPoint 簡報 (.pptx)".to_string(),
-        "csv" => "CSV 逗點分隔資料檔 (.csv)".to_string(),
-        "log" => "系統或應用程式日誌檔 (.log)".to_string(),
+        "rs" => "Rust Source File (.rs)".to_string(),
+        "ts" => "TypeScript Source File (.ts)".to_string(),
+        "tsx" => "TypeScript React Component (.tsx)".to_string(),
+        "js" => "JavaScript Source File (.js)".to_string(),
+        "jsx" => "JavaScript React Component (.jsx)".to_string(),
+        "py" => "Python Script (.py)".to_string(),
+        "go" => "Go Source File (.go)".to_string(),
+        "c" | "h" => "C Source / Header File".to_string(),
+        "cpp" | "hpp" | "cc" => "C++ Source / Header File".to_string(),
+        "java" => "Java Source File (.java)".to_string(),
+        "cs" => "C# Source File (.cs)".to_string(),
+        "json" => "JSON Data File (.json)".to_string(),
+        "yaml" | "yml" => "YAML Configuration (.yaml)".to_string(),
+        "toml" => "TOML Configuration (.toml)".to_string(),
+        "xml" => "XML Document (.xml)".to_string(),
+        "html" | "htm" => "HTML Document (.html)".to_string(),
+        "css" | "scss" | "sass" | "less" => "CSS Stylesheet".to_string(),
+        "sql" => "SQL Script (.sql)".to_string(),
+        "sh" | "bash" | "zsh" => "Shell Script (.sh)".to_string(),
+        "ps1" => "PowerShell Script (.ps1)".to_string(),
+        "bat" | "cmd" => "Windows Batch File (.bat/.cmd)".to_string(),
+        "exe" => "Windows Executable (.exe)".to_string(),
+        "msi" => "Windows Installer Package (.msi)".to_string(),
+        "md" => "Markdown Document (.md)".to_string(),
+        "txt" => "Plain Text Document (.txt)".to_string(),
+        "pdf" => "PDF Document (.pdf)".to_string(),
+        "doc" | "docx" => "Microsoft Word Document (.docx)".to_string(),
+        "xls" | "xlsx" => "Microsoft Excel Spreadsheet (.xlsx)".to_string(),
+        "ppt" | "pptx" => "Microsoft PowerPoint Presentation (.pptx)".to_string(),
+        "csv" => "CSV Data File (.csv)".to_string(),
+        "log" => "Log File (.log)".to_string(),
         _ => {
             if ext.trim().is_empty() {
-                format!("{:?} 檔案", kind)
+                format!("{:?} File", kind)
             } else {
-                format!("{} 檔案 (.{})", ext.to_ascii_uppercase(), ext)
+                format!("{} File (.{})", ext.to_ascii_uppercase(), ext)
             }
         }
     }
@@ -669,10 +669,11 @@ pub fn get_item_detailed_info(raw_path: &str) -> Result<ItemDetailedInfo, String
         PathBuf::from(raw_path)
     };
     if !path.exists() {
-        return Err("指定之路徑不存在".to_string());
+        return Err("Specified path does not exist".to_string());
     }
 
-    let symlink_meta = fs::symlink_metadata(&path).map_err(|e| format!("讀取屬性失敗: {}", e))?;
+    let symlink_meta =
+        fs::symlink_metadata(&path).map_err(|e| format!("Failed to read metadata: {}", e))?;
     let is_symlink = symlink_meta.file_type().is_symlink();
     let meta = if is_symlink {
         fs::metadata(&path).unwrap_or_else(|_| symlink_meta.clone())
@@ -742,10 +743,10 @@ pub fn get_item_detailed_info(raw_path: &str) -> Result<ItemDetailedInfo, String
 pub fn calculate_dir_stats(raw_path: &str) -> Result<DirStats, String> {
     let root = PathBuf::from(raw_path);
     if !root.exists() {
-        return Err("目標目錄不存在".to_string());
+        return Err("Target directory does not exist".to_string());
     }
     if !root.is_dir() {
-        return Err("目標路徑不是目錄".to_string());
+        return Err("Target path is not a directory".to_string());
     }
 
     let mut total_files = 0usize;
@@ -842,7 +843,7 @@ mod tests {
         // 測試目錄詳細資訊
         let dir_info = get_item_detailed_info(&temp_dir.to_string_lossy()).unwrap();
         assert_eq!(dir_info.is_dir, true);
-        assert_eq!(dir_info.type_description, "資料夾 (Folder)");
+        assert_eq!(dir_info.type_description, "Folder");
 
         // 測試目錄遞迴統計
         let sub_dir = temp_dir.join("sub");

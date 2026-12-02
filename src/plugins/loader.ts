@@ -21,7 +21,7 @@ export async function initExternalPlugins(): Promise<InstalledPluginInfo[]> {
     }
     return installed;
   } catch (err) {
-    console.warn("載入外部外掛清單失敗:", err);
+    console.warn("Failed to list external plugins:", err);
     return [];
   }
 }
@@ -41,7 +41,7 @@ export async function loadSingleExternalPlugin(
           injectPluginStyle(info.id, cssContent);
         }
       } catch (styleErr) {
-        console.warn(`載入外掛 ${info.id} 樣式檔失敗:`, styleErr);
+        console.warn(`Failed to load stylesheet for plugin ${info.id}:`, styleErr);
       }
     }
 
@@ -58,7 +58,7 @@ export async function loadSingleExternalPlugin(
 
     return true;
   } catch (err) {
-    console.error(`執行外掛 ${info.id} 失敗:`, err);
+    console.error(`Failed to execute plugin ${info.id}:`, err);
     return false;
   }
 }

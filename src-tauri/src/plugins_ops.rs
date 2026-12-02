@@ -59,7 +59,8 @@ pub fn resolve_plugins_directory() -> PathBuf {
 pub fn ensure_plugins_directory() -> Result<PathBuf, String> {
     let p = resolve_plugins_directory();
     if !p.exists() {
-        fs::create_dir_all(&p).map_err(|e| format!("無法建立外掛目錄「{}」: {}", p.display(), e))?;
+        fs::create_dir_all(&p)
+            .map_err(|e| format!("Failed to create plugins directory \"{}\": {}", p.display(), e))?;
     }
     Ok(p)
 }
@@ -68,14 +69,17 @@ pub fn ensure_plugins_directory() -> Result<PathBuf, String> {
 pub fn validate_plugin_id(id: &str) -> Result<String, String> {
     let validated = validate_safe_entry_name(id)?;
     if validated.is_empty() {
-        return Err("外掛 ID 不可為空".to_string());
+        return Err("Plugin ID cannot be empty".to_string());
     }
     // 檢查字元合法性
     if !validated
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
     {
-        return Err("外掛 ID 僅允許英數字、底線、減號與點號 (如 rfm.preview.pdf)".to_string());
+        return Err(
+            "Plugin ID may only contain ASCII letters, digits, underscores, hyphens, and dots (e.g. rfm.preview.pdf)"
+                .to_string(),
+        );
     }
     Ok(validated)
 }
@@ -87,7 +91,8 @@ pub fn list_installed_plugins_in_dir(plugins_dir: &Path) -> Result<Vec<Installed
     }
 
     let mut result = Vec::new();
-    let entries = fs::read_dir(plugins_dir).map_err(|e| format!("讀取外掛目錄失敗: {}", e))?;
+    let entries =
+        fs::read_dir(plugins_dir).map_err(|e| format!("Failed to read plugins directory: {}", e))?;
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -170,14 +175,14 @@ pub fn install_plugin_package_into_dir(
 ) -> Result<InstalledPluginInfo, String> {
     let archive = PathBuf::from(archive_path);
     if !archive.is_file() {
-        return Err("外掛安裝包檔案不存在".to_string());
+        return Err("Plugin package file does not exist".to_string());
     }
 
     // 建立臨時解壓縮目錄
     let temp_extract_id = format!("rfm_plugin_tmp_{}", uuid::Uuid::new_v4());
     let temp_extract_dir = target_plugins_dir.join(&temp_extract_id);
     fs::create_dir_all(&temp_extract_dir)
-        .map_err(|e| format!("建立臨時安裝目錄失敗: {}", e))?;
+        .map_err(|e| format!("Failed to create temporary install directory: {}", e))?;
 
     // 執行帶 Zip Slip 安全防禦的解壓縮
     let extract_res = extract_archive_to_dir(
@@ -187,7 +192,7 @@ pub fn install_plugin_package_into_dir(
 
     if let Err(err) = extract_res {
         let _ = fs::remove_dir_all(&temp_extract_dir);
-        return Err(format!("解壓縮外掛安裝包失敗: {}", err));
+        return Err(format!("Failed to extract plugin package: {}", err));
     }
 
     // 搜尋解壓後的目錄中是否存在 plugin.json（支援根目錄或單層子目錄封裝）
@@ -213,19 +218,19 @@ pub fn install_plugin_package_into_dir(
 
     if !manifest_path.is_file() {
         let _ = fs::remove_dir_all(&temp_extract_dir);
-        return Err("外掛包內未找到有效的 plugin.json 宣告清單".to_string());
+        return Err("Valid plugin.json manifest not found inside plugin package".to_string());
     }
 
     let manifest_content = fs::read_to_string(&manifest_path)
         .map_err(|e| {
             let _ = fs::remove_dir_all(&temp_extract_dir);
-            format!("無法讀取 plugin.json: {}", e)
+            format!("Failed to read plugin.json: {}", e)
         })?;
 
     let manifest: PluginManifest = serde_json::from_str(&manifest_content)
         .map_err(|e| {
             let _ = fs::remove_dir_all(&temp_extract_dir);
-            format!("plugin.json 格式解析錯誤: {}", e)
+            format!("Failed to parse plugin.json: {}", e)
         })?;
 
     let safe_id = validate_plugin_id(&manifest.id).map_err(|e| {
@@ -247,7 +252,7 @@ pub fn install_plugin_package_into_dir(
             // 若跨磁區搬移失敗則使用複製
             copy_dir_recursive(&temp_extract_dir, &final_dest).map_err(|ce| {
                 let _ = fs::remove_dir_all(&temp_extract_dir);
-                format!("安裝外掛目錄失敗: {} (複製備援: {})", e, ce)
+                format!("Failed to install plugin directory: {} (copy fallback: {})", e, ce)
             })?;
             let _ = fs::remove_dir_all(&temp_extract_dir);
         }
@@ -256,7 +261,7 @@ pub fn install_plugin_package_into_dir(
         if let Err(e) = fs::rename(&plugin_src_dir, &final_dest) {
             copy_dir_recursive(&plugin_src_dir, &final_dest).map_err(|ce| {
                 let _ = fs::remove_dir_all(&temp_extract_dir);
-                format!("安裝外掛目錄失敗: {} (複製備援: {})", e, ce)
+                format!("Failed to install plugin directory: {} (copy fallback: {})", e, ce)
             })?;
         }
         let _ = fs::remove_dir_all(&temp_extract_dir);
@@ -300,9 +305,9 @@ pub fn uninstall_plugin_from_dir(plugin_id: &str, plugins_dir: &Path) -> Result<
     let safe_id = validate_plugin_id(plugin_id)?;
     let target = plugins_dir.join(&safe_id);
     if !target.exists() {
-        return Err(format!("找不到外掛「{}」之安裝目錄", plugin_id));
+        return Err(format!("Installation directory for plugin \"{}\" not found", plugin_id));
     }
-    fs::remove_dir_all(&target).map_err(|e| format!("刪除外掛目錄失敗: {}", e))?;
+    fs::remove_dir_all(&target).map_err(|e| format!("Failed to remove plugin directory: {}", e))?;
     Ok(true)
 }
 
@@ -318,7 +323,7 @@ pub fn read_plugin_file_content(plugin_id: &str, rel_path: &str) -> Result<Strin
     let safe_id = validate_plugin_id(plugin_id)?;
     let plugin_dir = dir.join(&safe_id);
     if !plugin_dir.exists() || !plugin_dir.is_dir() {
-        return Err(format!("外掛「{}」目錄不存在", plugin_id));
+        return Err(format!("Plugin directory for \"{}\" does not exist", plugin_id));
     }
 
     // 檢查 rel_path 不得有穿越
@@ -327,7 +332,7 @@ pub fn read_plugin_file_content(plugin_id: &str, rel_path: &str) -> Result<Strin
     for comp in path.components() {
         match comp {
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err("非法檔案路徑（路徑穿越防護）".to_string());
+                return Err("Invalid file path (path traversal blocked)".to_string());
             }
             _ => {}
         }
@@ -335,10 +340,10 @@ pub fn read_plugin_file_content(plugin_id: &str, rel_path: &str) -> Result<Strin
 
     let target_file = plugin_dir.join(path);
     if !target_file.is_file() {
-        return Err(format!("外掛檔案「{}」不存在", rel_path));
+        return Err(format!("Plugin file \"{}\" does not exist", rel_path));
     }
 
-    fs::read_to_string(&target_file).map_err(|e| format!("讀取外掛檔案內容失敗: {}", e))
+    fs::read_to_string(&target_file).map_err(|e| format!("Failed to read plugin file: {}", e))
 }
 
 /// 遞迴複製目錄內容

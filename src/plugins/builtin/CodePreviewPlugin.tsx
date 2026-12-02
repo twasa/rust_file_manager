@@ -1,5 +1,6 @@
 import React from "react";
 import { CopyCheck, ArrowDownCircle } from "lucide-react";
+import { useTranslation } from "../../i18n";
 import type { PreviewPlugin, PreviewPluginProps } from "../types";
 
 /**
@@ -57,6 +58,7 @@ export const CodePreviewComponent: React.FC<PreviewPluginProps> = ({
   isLoadingMore,
   hasMore,
 }) => {
+  const { t, format } = useTranslation();
   const content = previewData?.textPreview || "";
   const lines = content.split("\n");
   const ext = (entry.extension || "").toLowerCase();
@@ -69,19 +71,19 @@ export const CodePreviewComponent: React.FC<PreviewPluginProps> = ({
           <span className="font-mono text-cyan-400 font-semibold uppercase">
             {ext || "CODE"}
           </span>
-          <span>• {lines.length} 行</span>
+          <span>• {format(t.plugins.code.linesCount, { count: lines.length })}</span>
         </div>
         <button
           type="button"
           onClick={() => {
             navigator.clipboard.writeText(content);
-            onNotify("已複製程式碼全文");
+            onNotify(t.plugins.code.copiedCode);
           }}
           className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white text-[11px]"
-          title="複製全部程式碼"
+          title={t.plugins.code.copyCode}
         >
           <CopyCheck size={12} />
-          <span>複製</span>
+          <span>{t.common.copy}</span>
         </button>
       </div>
 
@@ -112,7 +114,11 @@ export const CodePreviewComponent: React.FC<PreviewPluginProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-medium transition-colors"
             >
               <ArrowDownCircle size={14} className={isLoadingMore ? "animate-spin" : ""} />
-              <span>{isLoadingMore ? "正在載入分段..." : "載入後續程式碼 (Load More)"}</span>
+              <span>
+                {isLoadingMore
+                  ? t.plugins.code.loadingMore
+                  : t.plugins.code.loadMore}
+              </span>
             </button>
           </div>
         )}
@@ -123,8 +129,8 @@ export const CodePreviewComponent: React.FC<PreviewPluginProps> = ({
 
 export const codePreviewPlugin: PreviewPlugin = {
   id: "builtin.code",
-  name: "原始碼與文字高亮預覽器",
-  description: "提供程式原始碼行號、關鍵字高亮、一鍵複製與大檔案分段載入支援",
+  name: "Code & Text Viewer",
+  description: "Line-numbered viewer for source code, configs, and logs with one-click copy and chunk loading",
   version: "1.0.0",
   category: "viewer",
   defaultEnabled: true,

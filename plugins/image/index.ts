@@ -3,8 +3,8 @@ import { ImagePreviewComponent } from "./ImagePreviewComponent";
 
 export const imagePlugin: PreviewPlugin = {
   id: "rfm.preview.image",
-  name: "圖片與向量圖預覽器",
-  description: "提供 PNG, JPG, WebP, GIF, SVG, BMP 縮圖預覽、縮放與原始解析度資訊檢視",
+  name: "Image & Vector Previewer",
+  description: "Supports PNG, JPG, WebP, GIF, SVG, and BMP with zoom, rotate, and resolution info",
   version: "1.0.0",
   category: "viewer",
   defaultEnabled: true,
