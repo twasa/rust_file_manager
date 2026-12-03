@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-04
+
 ### Added
 - **React UI Component Integration Tests** (`src/components/FilePane.integration.test.tsx`, `src/components/Sidebar.integration.test.tsx`, `src/components/ContextMenu.integration.test.tsx`):
   - Added `happy-dom` + `@testing-library/react` component integration tests covering real DOM lifecycle regressions: async parent cursor restoration race, out-of-order directory request cancellation, locked tab double-click navigation, live sidebar drive & free-space refresh, real-time `en` ↔ `zh-TW` language switching, and strongly-typed `ContextMenuActionId` dispatch.
