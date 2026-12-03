@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-04
+
 ### Added
 - **React UI 元件互動整合測試** (`src/components/FilePane.integration.test.tsx`, `src/components/Sidebar.integration.test.tsx`, `src/components/ContextMenu.integration.test.tsx`):
   - 導入 `happy-dom` 與 `@testing-library/react`，針對真實 DOM 生命週期與過往回歸缺陷建立整合測試：非同步返回父目錄游標恢復競態、亂序目錄載入防護、鎖定分頁雙擊自動開新分頁、側邊欄磁碟與剩餘空間即時刷新、免重啟 `en` ↔ `zh-TW` 即時語系切換，以及強型別 `ContextMenuActionId` 派發。
