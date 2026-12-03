@@ -306,8 +306,27 @@ Tauri 2.x 會將前端所有靜態資源（HTML / CSS / JS）直接嵌入編譯�
 #### 支援產出的格式一覽
 | 目標作業系統 | 免安裝單一執行檔 (Portable) | 系統原生安裝包 (Installer) |
 | :--- | :--- | :--- |
-| **Microsoft Windows** | `rust-file-manager-portable-windows-x64.exe` (單一 `.exe` 直接雙擊執行) | Windows Installer `*.msi` (支援自訂安裝路徑問答與完成資訊摘要) |
-| **Linux** | `rust-file-manager-portable-linux-x86_64` / `*.AppImage` (單一檔案免安裝) | Debian/Ubuntu `*.deb`、Fedora/RHEL `*.rpm`、`*.AppImage` |
+| **Microsoft Windows** | `Rust.File.Manager_<ver>_x64_portable.zip`（內含 `rust-file-manager.exe` + `LICENSE`，支援 Scoop） | Windows Installer `*.msi`（支援靜默安裝與 WinGet） |
+| **Linux** | `*.AppImage`（單一檔案免安裝，基於 Ubuntu 22.04 建置確保 glibc 相容性） | Debian/Ubuntu `*.deb` |
+| **macOS** | — | Apple Silicon (`aarch64.dmg`) 與 Intel (`x64.dmg`) |
+
+#### 套件管理器一鍵安裝
+
+```powershell
+# Windows — WinGet（原生 MSI 安裝包）
+winget install twasa.RustFileManager
+
+# Windows — Scoop（免安裝版，自動保留 settings.json / logs / plugins / data 與 rfm 指令）
+scoop bucket add twasa https://github.com/twasa/scoop-bucket
+scoop install twasa/rust-file-manager
+```
+
+```bash
+# macOS — Homebrew Cask（支援 Apple Silicon 與 Intel）
+brew install --cask twasa/tap/rust-file-manager
+```
+
+> **macOS 安全性提示**：目前發佈版尚未經過 Apple Developer ID 公證；若 macOS Gatekeeper 阻擋開啟，可改用 `--no-quarantine` 安裝或執行 `xattr -cr "/Applications/Rust File Manager.app"`。
 | **macOS** | `Rust File Manager.app` | Apple Disk Image `*.dmg` (支援 Intel `x64` 與 Apple Silicon `arm64`) |
 
 #### 本地一鍵打包與部署至工具目錄 (`$env:RFM_HOME\rfm.exe`)

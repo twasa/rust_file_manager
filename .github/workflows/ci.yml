@@ -11,35 +11,90 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  check-and-test:
-    runs-on: windows-latest
+  frontend:
+    name: Frontend (TypeCheck, Unit/UI Tests & Build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout repository with submodules
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
       - name: Setup Node.js LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Frontend unit & React UI integration tests (Vitest)
+        run: npm test
+
+      - name: Production Vite build check
+        run: npm run build
+
+  rust-windows:
+    name: Rust Backend (Windows Clippy & Test)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
       - name: Setup Rust & Cache
         uses: ./common/actions/setup-rust
         with:
           workspaces: "./src-tauri -> target"
 
-      - name: Install frontend dependencies
-        run: npm ci
+      - name: Clippy lint check
+        working-directory: ./src-tauri
+        run: cargo clippy --all-targets -- -D warnings
 
-      - name: Frontend TypeScript & Vite production build check
-        run: npm run build
+      - name: Rust unit tests (cargo test)
+        working-directory: ./src-tauri
+        run: cargo test
 
-      - name: Frontend Unit Tests (Vitest)
-        run: npm test
+  rust-linux:
+    name: Rust Backend (Linux Clippy & Test)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
-      - name: Backend Rust unit tests (cargo test)
+      - name: Install Linux system dependencies (WebKit2GTK 4.1)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Setup Rust & Cache
+        uses: ./common/actions/setup-rust
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Clippy lint check
+        working-directory: ./src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Rust unit tests (cargo test)
         working-directory: ./src-tauri
         run: cargo test

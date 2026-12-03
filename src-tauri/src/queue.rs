@@ -48,6 +48,12 @@ impl JobControl {
     }
 }
 
+impl Default for JobControl {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub struct QueueManager {
     jobs: Arc<Mutex<Vec<TransferJobSnapshot>>>,
     controls: Arc<Mutex<HashMap<String, Arc<JobControl>>>>,

@@ -233,9 +233,8 @@ pub fn install_plugin_package_into_dir(
             format!("Failed to parse plugin.json: {}", e)
         })?;
 
-    let safe_id = validate_plugin_id(&manifest.id).map_err(|e| {
+    let safe_id = validate_plugin_id(&manifest.id).inspect_err(|_| {
         let _ = fs::remove_dir_all(&temp_extract_dir);
-        e
     })?;
 
     let final_dest = target_plugins_dir.join(&safe_id);

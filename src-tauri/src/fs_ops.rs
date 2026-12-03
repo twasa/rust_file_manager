@@ -833,7 +833,7 @@ mod tests {
         // 測試檔案詳細資訊
         let file_info = get_item_detailed_info(&test_file.to_string_lossy()).unwrap();
         assert_eq!(file_info.name, "hello.rs");
-        assert_eq!(file_info.is_dir, false);
+        assert!(!file_info.is_dir);
         assert_eq!(file_info.extension, "rs");
         assert_eq!(file_info.kind, EntryKind::Code);
         assert!(file_info.type_description.contains("Rust"));
@@ -842,7 +842,7 @@ mod tests {
 
         // 測試目錄詳細資訊
         let dir_info = get_item_detailed_info(&temp_dir.to_string_lossy()).unwrap();
-        assert_eq!(dir_info.is_dir, true);
+        assert!(dir_info.is_dir);
         assert_eq!(dir_info.type_description, "Folder");
 
         // 測試目錄遞迴統計
@@ -878,7 +878,7 @@ mod tests {
         // 測試預設 preview (5MB)
         let preview = read_file_preview(&test_file.to_string_lossy(), None).unwrap();
         assert_eq!(preview.name, "sample.txt");
-        assert_eq!(preview.is_binary, false);
+        assert!(!preview.is_binary);
         assert_eq!(preview.total_lines, Some(3));
         assert!(preview.text_preview.as_ref().unwrap().contains("Hello World"));
         assert_eq!(preview.has_more, Some(false));
@@ -893,12 +893,12 @@ mod tests {
         assert_eq!(chunk1.offset, 0);
         assert_eq!(chunk1.bytes_read, 10);
         assert_eq!(chunk1.content, &content[..10]);
-        assert_eq!(chunk1.has_more, true);
+        assert!(chunk1.has_more);
 
         let chunk2 = read_file_chunk(&test_file.to_string_lossy(), 10, 200).unwrap();
         assert_eq!(chunk2.offset, 10);
         assert_eq!(chunk2.content, &content[10..]);
-        assert_eq!(chunk2.has_more, false);
+        assert!(!chunk2.has_more);
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
