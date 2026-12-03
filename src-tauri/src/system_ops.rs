@@ -157,7 +157,7 @@ pub fn open_terminal_in_dir(raw_path: &str) -> Result<(), String> {
             .current_dir(&target_dir)
             .spawn()
             .map_err(|e| format!("Failed to launch terminal: {}", e))?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
@@ -166,7 +166,7 @@ pub fn open_terminal_in_dir(raw_path: &str) -> Result<(), String> {
             .args(["-a", "Terminal", &target_dir.to_string_lossy()])
             .spawn()
             .map_err(|e| format!("Failed to launch macOS Terminal: {}", e))?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
@@ -203,7 +203,7 @@ pub fn reveal_in_os_shell(raw_path: &str) -> Result<(), String> {
             .arg(format!("/select,{}", win_path))
             .spawn()
             .map_err(|e| e.to_string())?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
@@ -212,7 +212,7 @@ pub fn reveal_in_os_shell(raw_path: &str) -> Result<(), String> {
             .args(["-R", &path.to_string_lossy()])
             .spawn()
             .map_err(|e| e.to_string())?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]

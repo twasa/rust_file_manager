@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **React UI Component Integration Tests** (`src/components/FilePane.integration.test.tsx`, `src/components/Sidebar.integration.test.tsx`, `src/components/ContextMenu.integration.test.tsx`):
+  - Added `happy-dom` + `@testing-library/react` component integration tests covering real DOM lifecycle regressions: async parent cursor restoration race, out-of-order directory request cancellation, locked tab double-click navigation, live sidebar drive & free-space refresh, real-time `en` ↔ `zh-TW` language switching, and strongly-typed `ContextMenuActionId` dispatch.
+- **Windows Portable ZIP Release Artifact & Package Manager Automation** (`scripts/generate-package-manifests.mjs`, `scripts/generate-package-manifests.test.mjs`, `.github/workflows/release.yml`, `README.md`, `README.zh-TW.md`):
+  - Automatically packages and uploads `Rust.File.Manager_<version>_x64_portable.zip` (with `rust-file-manager.exe` and `LICENSE`) alongside native installers and includes it in `SHA256SUMS.txt`.
+  - Added cross-platform manifest generator and downstream release jobs for **Scoop** (`twasa/scoop-bucket`), **Homebrew Cask** (`twasa/homebrew-tap`), and **WinGet** (`twasa.RustFileManager`), with least-privilege token separation and safe auto-skip when secrets are unset.
+- **Pre-Publish Windows MSI & Portable Smoke Tests** (`.github/workflows/release.yml`):
+  - Verifies Portable ZIP integrity (PE MZ header & size) and executes live `msiexec /i ... /qn` silent install, installed binary check, and `msiexec /x ... /qn` silent uninstall before publishing each Windows release.
+
+### Changed
+- **Parallel CI Workflow & Clippy Gate** (`.github/workflows/ci.yml`, `src-tauri/src/`):
+  - Split CI into 3 parallel jobs (`frontend` on `ubuntu-latest`, `rust-windows` on `windows-latest`, `rust-linux` on `ubuntu-22.04`) with branch `concurrency` cancellation, explicit `timeout-minutes`, `cargo clippy --all-targets -- -D warnings`, and Node 24-ready `actions/checkout@v7` / `actions/setup-node@v7`.
+  - Resolved all pre-existing Clippy warnings across `logger.rs`, `plugins_ops.rs`, `queue.rs`, `system_ops.rs`, and `fs_ops.rs`.
+- **Atomic Draft-First Release Pipeline** (`.github/workflows/release.yml`):
+  - Replaced racing per-platform release creation with `prepare-release` (version parity validation + single Draft Release) ➔ 4-platform parallel builds (local filename normalization, zero redundant download/re-upload) ➔ `finalize-release` (completeness assertion across all 6 artifacts + `SHA256SUMS.txt` + atomic publish).
+
 ## [0.8.0] - 2026-12-03
 
 ### Added

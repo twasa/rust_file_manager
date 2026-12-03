@@ -9,8 +9,83 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  prepare-release:
+    name: Prepare Draft Release & Validate Versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Validate tag matches package.json, Cargo.toml, and tauri.conf.json
+        id: meta
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_name }}"
+          if [[ "$TAG" != v* ]]; then
+            PKG_VER="$(node -p "require('./package.json').version")"
+            TAG="v${PKG_VER}"
+          fi
+          VER="${TAG#v}"
+
+          PKG_VER="$(node -p "require('./package.json').version")"
+          TAURI_VER="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          CARGO_VER="$(sed -n 's/^version = "\([^"]*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)"
+
+          echo "Tag version   : $VER"
+          echo "package.json  : $PKG_VER"
+          echo "tauri.conf    : $TAURI_VER"
+          echo "Cargo.toml    : $CARGO_VER"
+
+          if [[ "$VER" != "$PKG_VER" || "$VER" != "$TAURI_VER" || "$VER" != "$CARGO_VER" ]]; then
+            echo "::error::Version mismatch! Tag=$VER, package.json=$PKG_VER, tauri.conf.json=$TAURI_VER, Cargo.toml=$CARGO_VER"
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          node scripts/extract-changelog.mjs "${{ steps.meta.outputs.tag }}" > release_notes.md
+          cat release_notes.md
+
+      - name: Create or update Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VER: ${{ steps.meta.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$REPO" \
+              --title "Rust File Manager v${VER}" \
+              --notes-file release_notes.md
+          else
+            gh release create "$TAG" --repo "$REPO" \
+              --draft \
+              --title "Rust File Manager v${VER}" \
+              --notes-file release_notes.md
+          fi
+
   build-tauri:
+    name: Build (${{ matrix.os_name }})
+    needs: prepare-release
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -32,10 +107,12 @@ jobs:
     env:
       WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
       WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
 
     steps:
       - name: Checkout repository with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -55,7 +132,7 @@ jobs:
             librsvg2-dev
 
       - name: Setup Node.js LTS
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
@@ -76,67 +153,177 @@ jobs:
           certificate-base64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
           certificate-password: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
-      - name: Extract release notes from CHANGELOG.md
-        id: release_notes
-        run: node scripts/extract-changelog.mjs "${{ github.ref_name }}" --github-output
+      - name: Build Tauri application (${{ matrix.rust_target }})
+        run: npm run tauri -- build --target ${{ matrix.rust_target }}
 
-      - name: Build Tauri application (Portable + Native Installers)
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: v__VERSION__
-          releaseName: "Rust File Manager v__VERSION__"
-          releaseBody: ${{ steps.release_notes.outputs.body }}
-          releaseDraft: false
-          prerelease: false
-          args: --target ${{ matrix.rust_target }}
-
-      - name: Normalize Windows MSI release asset filename
+      - name: Package Windows MSI + Portable ZIP & run install/uninstall smoke tests
         if: matrix.platform == 'windows-latest'
         shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          Write-Host "Checking for MSI assets with language suffix in release $tag..."
-          $assetsJson = gh release view $tag --repo ${{ github.repository }} --json assets | ConvertFrom-Json
-          $msiAsset = $assetsJson.assets | Where-Object { $_.name -match '(_[a-zA-Z]{2}-[a-zA-Z]{2}|\.en-US|\.zh-TW)(?=\.msi$)' } | Select-Object -First 1
-          if ($msiAsset) {
-            $oldName = $msiAsset.name
-            $cleanName = $oldName -replace '(_[a-zA-Z]{2}-[a-zA-Z]{2}|\.en-US|\.zh-TW)(?=\.msi$)', ''
-            Write-Host "Found MSI asset with language suffix: $oldName"
-            $tempDir = Join-Path $env:RUNNER_TEMP "msi_normalize"
-            New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
-            $downloadedFile = Join-Path $tempDir $oldName
-            $renamedFile = Join-Path $tempDir $cleanName
-            Write-Host "Downloading $oldName..."
-            gh release download $tag --repo ${{ github.repository }} --pattern $oldName --dir $tempDir
-            Rename-Item -Path $downloadedFile -NewName $renamedFile
-            Write-Host "Uploading normalized asset: $cleanName..."
-            gh release upload $tag $renamedFile --repo ${{ github.repository }} --clobber
-            Write-Host "Deleting old asset: $oldName..."
-            gh release delete-asset $tag $oldName --repo ${{ github.repository }} -y
-            Write-Host "Successfully normalized Windows MSI asset name to $cleanName!"
-          } else {
-            Write-Host "No MSI asset with language suffix found or already clean."
+          $ErrorActionPreference = "Stop"
+          $ver = $env:RELEASE_VERSION
+          $tag = $env:RELEASE_TAG
+          $targetDir = "src-tauri/target/${{ matrix.rust_target }}/release"
+          $outDir = Join-Path $env:RUNNER_TEMP "rfm-windows-assets"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+          # 1. Locate & normalize Windows MSI filename directly before upload
+          $msiSource = Get-ChildItem -Path "$targetDir/bundle/msi" -Filter "*.msi" -File | Select-Object -First 1
+          if (-not $msiSource) { throw "Built MSI installer not found under $targetDir/bundle/msi" }
+          $normalizedMsi = Join-Path $outDir "Rust.File.Manager_${ver}_x64.msi"
+          Copy-Item -LiteralPath $msiSource.FullName -Destination $normalizedMsi -Force
+
+          # 2. Package Windows Portable ZIP (rust-file-manager.exe + LICENSE)
+          $exeSource = Join-Path $targetDir "rust-file-manager.exe"
+          if (-not (Test-Path -LiteralPath $exeSource)) { throw "Built exe not found: $exeSource" }
+          $portableStage = Join-Path $env:RUNNER_TEMP "rfm-portable-stage"
+          New-Item -ItemType Directory -Path $portableStage -Force | Out-Null
+          Copy-Item -LiteralPath $exeSource -Destination (Join-Path $portableStage "rust-file-manager.exe") -Force
+          if (Test-Path -LiteralPath "LICENSE") {
+            Copy-Item -LiteralPath "LICENSE" -Destination (Join-Path $portableStage "LICENSE") -Force
+          }
+          $portableZip = Join-Path $outDir "Rust.File.Manager_${ver}_x64_portable.zip"
+          Compress-Archive -Path "$portableStage/*" -DestinationPath $portableZip -Force
+
+          # 3. Smoke Test A: Verify Portable ZIP structure & valid PE MZ header
+          $zipCheckDir = Join-Path $env:RUNNER_TEMP "rfm-portable-verify"
+          Expand-Archive -LiteralPath $portableZip -DestinationPath $zipCheckDir -Force
+          $extractedExe = Join-Path $zipCheckDir "rust-file-manager.exe"
+          if (-not (Test-Path -LiteralPath $extractedExe)) { throw "Portable ZIP missing rust-file-manager.exe" }
+          $exeInfo = Get-Item -LiteralPath $extractedExe
+          if ($exeInfo.Length -lt 1MB) { throw "Portable exe unexpectedly small: $($exeInfo.Length) bytes" }
+          $header = [System.IO.File]::ReadAllBytes($extractedExe)[0..1]
+          if ($header[0] -ne 0x4D -or $header[1] -ne 0x5A) { throw "Invalid PE header in rust-file-manager.exe" }
+          Write-Host "[OK] Portable ZIP smoke test passed ($($exeInfo.Length) bytes)"
+
+          # 4. Smoke Test B: Extract MSI ProductCode & run silent install + uninstall (same flow as WinGet)
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installer.OpenDatabase($normalizedMsi, 0)
+          $view = $db.OpenView("SELECT Value FROM Property WHERE Property = 'ProductCode'")
+          $view.Execute()
+          $record = $view.Fetch()
+          $productCode = $record.StringData(1)
+          $view.Close()
+          [System.Runtime.InteropServices.Marshal]::ReleaseComObject($db) | Out-Null
+          [System.Runtime.InteropServices.Marshal]::ReleaseComObject($installer) | Out-Null
+          if ($productCode -notmatch '^\{[0-9A-Fa-f-]{36}\}$') {
+            throw "Invalid MSI ProductCode: $productCode"
+          }
+          Write-Host "[OK] MSI ProductCode: $productCode"
+
+          $installLog = Join-Path $env:RUNNER_TEMP "msi-install.log"
+          $uninstallLog = Join-Path $env:RUNNER_TEMP "msi-uninstall.log"
+
+          $instProc = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/i", "`"$normalizedMsi`"", "/qn", "/norestart", "/l*v", "`"$installLog`"") -Wait -PassThru
+          if ($instProc.ExitCode -ne 0 -and $instProc.ExitCode -ne 3010) {
+            Get-Content -LiteralPath $installLog -Tail 40
+            throw "MSI silent install failed with exit code $($instProc.ExitCode)"
           }
 
-  publish-checksums:
-    needs: build-tauri
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Generate and upload SHA256SUMS.txt
+          $installedExe = Join-Path $env:ProgramFiles "Rust File Manager\rust-file-manager.exe"
+          if (-not (Test-Path -LiteralPath $installedExe)) {
+            throw "MSI install succeeded, but expected executable was not found at $installedExe"
+          }
+          Write-Host "[OK] MSI silent install verified at $installedExe"
+
+          $uninstProc = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/x", "`"$normalizedMsi`"", "/qn", "/norestart", "/l*v", "`"$uninstallLog`"") -Wait -PassThru
+          if ($uninstProc.ExitCode -ne 0 -and $uninstProc.ExitCode -ne 3010) {
+            Get-Content -LiteralPath $uninstallLog -Tail 40
+            throw "MSI silent uninstall failed with exit code $($uninstProc.ExitCode)"
+          }
+          if (Test-Path -LiteralPath $installedExe) {
+            throw "MSI uninstall left executable behind at $installedExe"
+          }
+          Write-Host "[OK] MSI silent uninstall verified cleanly"
+
+          # 5. Upload normalized Windows assets to Draft Release
+          gh release upload "$tag" "$normalizedMsi" "$portableZip" --repo "${{ github.repository }}" --clobber
+
+      - name: Upload Linux packages (.AppImage & .deb)
+        if: matrix.platform == 'ubuntu-22.04'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VER="${RELEASE_VERSION}"
+          TAG="${RELEASE_TAG}"
+          BUNDLE_DIR="src-tauri/target/${{ matrix.rust_target }}/release/bundle"
+          OUT_DIR="${RUNNER_TEMP}/rfm-linux-assets"
+          mkdir -p "$OUT_DIR"
+
+          APPIMAGE="$(find "$BUNDLE_DIR/appimage" -maxdepth 1 -name '*.AppImage' | head -n 1)"
+          DEB="$(find "$BUNDLE_DIR/deb" -maxdepth 1 -name '*.deb' | head -n 1)"
+          [[ -n "$APPIMAGE" && -f "$APPIMAGE" ]] || { echo "Missing .AppImage bundle"; exit 1; }
+          [[ -n "$DEB" && -f "$DEB" ]] || { echo "Missing .deb bundle"; exit 1; }
+
+          cp "$APPIMAGE" "$OUT_DIR/Rust.File.Manager_${VER}_amd64.AppImage"
+          cp "$DEB" "$OUT_DIR/Rust.File.Manager_${VER}_amd64.deb"
+
+          gh release upload "$TAG" \
+            "$OUT_DIR/Rust.File.Manager_${VER}_amd64.AppImage" \
+            "$OUT_DIR/Rust.File.Manager_${VER}_amd64.deb" \
+            --repo "${{ github.repository }}" --clobber
+
+      - name: Upload macOS disk image (.dmg)
+        if: matrix.platform == 'macos-latest'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VER="${RELEASE_VERSION}"
+          TAG="${RELEASE_TAG}"
+          BUNDLE_DIR="src-tauri/target/${{ matrix.rust_target }}/release/bundle/dmg"
+          OUT_DIR="${RUNNER_TEMP}/rfm-macos-assets"
+          mkdir -p "$OUT_DIR"
+
+          ARCH_SUFFIX="x64"
+          if [[ "${{ matrix.os_name }}" == "macos-arm64" ]]; then
+            ARCH_SUFFIX="aarch64"
+          fi
+
+          DMG="$(find "$BUNDLE_DIR" -maxdepth 1 -name '*.dmg' | head -n 1)"
+          [[ -n "$DMG" && -f "$DMG" ]] || { echo "Missing .dmg bundle under $BUNDLE_DIR"; exit 1; }
+
+          TARGET_DMG="$OUT_DIR/Rust.File.Manager_${VER}_${ARCH_SUFFIX}.dmg"
+          cp "$DMG" "$TARGET_DMG"
+          gh release upload "$TAG" "$TARGET_DMG" --repo "${{ github.repository }}" --clobber
+
+  finalize-release:
+    name: Verify Assets, Upload SHA256SUMS & Publish Release
+    needs: [prepare-release, build-tauri]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download Draft assets, verify completeness, upload SHA256SUMS.txt, and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           work_dir="$(mktemp -d)"
           gh release download "$RELEASE_TAG" --repo "$REPO" --dir "$work_dir" --clobber
           rm -f "$work_dir/SHA256SUMS.txt"
+
+          expected=(
+            "Rust.File.Manager_${RELEASE_VERSION}_x64.msi"
+            "Rust.File.Manager_${RELEASE_VERSION}_x64_portable.zip"
+            "Rust.File.Manager_${RELEASE_VERSION}_amd64.AppImage"
+            "Rust.File.Manager_${RELEASE_VERSION}_amd64.deb"
+            "Rust.File.Manager_${RELEASE_VERSION}_aarch64.dmg"
+            "Rust.File.Manager_${RELEASE_VERSION}_x64.dmg"
+          )
+
+          for file in "${expected[@]}"; do
+            if [[ ! -s "$work_dir/$file" ]]; then
+              echo "::error::Expected release artifact missing or empty: $file"
+              exit 1
+            fi
+          done
+
           (
             cd "$work_dir"
             LC_ALL=C find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\n' \
@@ -144,9 +331,146 @@ jobs:
               | tr '\n' '\0' \
               | xargs -0 -r sha256sum > SHA256SUMS.txt
           )
-          if [ ! -s "$work_dir/SHA256SUMS.txt" ]; then
-            echo "No release assets found to hash for $RELEASE_TAG" >&2
-            exit 1
-          fi
           cat "$work_dir/SHA256SUMS.txt"
+
           gh release upload "$RELEASE_TAG" "$work_dir/SHA256SUMS.txt" --repo "$REPO" --clobber
+          gh release edit "$RELEASE_TAG" --repo "$REPO" --draft=false --latest
+
+  publish-scoop:
+    name: Update Scoop Bucket (twasa/scoop-bucket)
+    needs: [prepare-release, finalize-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    env:
+      TAP_PUSH_TOKEN: ${{ secrets.TAP_PUSH_TOKEN }}
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+    steps:
+      - name: Check TAP_PUSH_TOKEN secret
+        id: check
+        run: |
+          if [[ -z "${TAP_PUSH_TOKEN}" ]]; then
+            echo "::notice::TAP_PUSH_TOKEN secret is not configured; skipping Scoop bucket update."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout main repo for manifest generator
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js LTS
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Download SHA256SUMS.txt and update twasa/scoop-bucket
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern "SHA256SUMS.txt" --dir "$RUNNER_TEMP" --clobber
+          git clone "https://x-access-token:${TAP_PUSH_TOKEN}@github.com/twasa/scoop-bucket.git" "$RUNNER_TEMP/scoop-bucket"
+          node scripts/generate-package-manifests.mjs \
+            --target scoop \
+            --version "$RELEASE_VERSION" \
+            --checksums "$RUNNER_TEMP/SHA256SUMS.txt" \
+            --out "$RUNNER_TEMP/scoop-bucket/bucket/rust-file-manager.json"
+          cd "$RUNNER_TEMP/scoop-bucket"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/rust-file-manager.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(scoop): update rust-file-manager to ${RELEASE_VERSION}"
+            git push origin HEAD:main
+          else
+            echo "Scoop manifest already up to date."
+          fi
+
+  publish-homebrew:
+    name: Update Homebrew Tap (twasa/homebrew-tap)
+    needs: [prepare-release, finalize-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    env:
+      TAP_PUSH_TOKEN: ${{ secrets.TAP_PUSH_TOKEN }}
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+    steps:
+      - name: Check TAP_PUSH_TOKEN secret
+        id: check
+        run: |
+          if [[ -z "${TAP_PUSH_TOKEN}" ]]; then
+            echo "::notice::TAP_PUSH_TOKEN secret is not configured; skipping Homebrew tap update."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout main repo for manifest generator
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js LTS
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Download SHA256SUMS.txt and update twasa/homebrew-tap
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern "SHA256SUMS.txt" --dir "$RUNNER_TEMP" --clobber
+          git clone "https://x-access-token:${TAP_PUSH_TOKEN}@github.com/twasa/homebrew-tap.git" "$RUNNER_TEMP/homebrew-tap"
+          node scripts/generate-package-manifests.mjs \
+            --target homebrew \
+            --version "$RELEASE_VERSION" \
+            --checksums "$RUNNER_TEMP/SHA256SUMS.txt" \
+            --out "$RUNNER_TEMP/homebrew-tap/Casks/rust-file-manager.rb"
+          cd "$RUNNER_TEMP/homebrew-tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/rust-file-manager.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(cask): update rust-file-manager to ${RELEASE_VERSION}"
+            git push origin HEAD:main
+          else
+            echo "Homebrew Cask already up to date."
+          fi
+
+  publish-winget:
+    name: Submit WinGet Update PR (microsoft/winget-pkgs)
+    needs: [prepare-release, finalize-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+    steps:
+      - name: Check WINGET_TOKEN secret
+        id: check
+        run: |
+          if [[ -z "${WINGET_TOKEN}" ]]; then
+            echo "::notice::WINGET_TOKEN secret is not configured; skipping WinGet PR submission."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish update PR via winget-releaser
+        if: steps.check.outputs.enabled == 'true'
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: twasa.RustFileManager
+          release-tag: ${{ needs.prepare-release.outputs.tag }}
+          installers-regex: '\.msi$'
+          token: ${{ secrets.WINGET_TOKEN }}

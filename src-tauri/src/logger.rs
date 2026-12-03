@@ -11,34 +11,24 @@ use std::sync::Arc;
 const MAX_LOG_FILE_BYTES: u64 = 5 * 1024 * 1024; // 單一檔案上限 5 MB，超過自動輪替 (Rotation)
 
 /// 日誌輸出格式（預設為 JSON Lines `.jsonl`，便於 Loki / ELK / Datadog / jq 收集與查詢）
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LogFormat {
+    #[default]
     Json,
     Text,
 }
 
-impl Default for LogFormat {
-    fn default() -> Self {
-        LogFormat::Json
-    }
-}
-
 /// 日誌等級（預設為 ERROR，僅記錄 ERROR 與 PANIC 嚴重等級，避免產生大量雜訊）
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LogLevel {
     Debug = 0,
     Info = 1,
     Warn = 2,
+    #[default]
     Error = 3,
     Panic = 4,
-}
-
-impl Default for LogLevel {
-    fn default() -> Self {
-        LogLevel::Error
-    }
 }
 
 impl LogLevel {

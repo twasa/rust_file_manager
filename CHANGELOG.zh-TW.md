@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **React UI 元件互動整合測試** (`src/components/FilePane.integration.test.tsx`, `src/components/Sidebar.integration.test.tsx`, `src/components/ContextMenu.integration.test.tsx`):
+  - 導入 `happy-dom` 與 `@testing-library/react`，針對真實 DOM 生命週期與過往回歸缺陷建立整合測試：非同步返回父目錄游標恢復競態、亂序目錄載入防護、鎖定分頁雙擊自動開新分頁、側邊欄磁碟與剩餘空間即時刷新、免重啟 `en` ↔ `zh-TW` 即時語系切換，以及強型別 `ContextMenuActionId` 派發。
+- **Windows 免安裝 `.zip` 產物與三大套件管理器自動化發佈** (`scripts/generate-package-manifests.mjs`, `scripts/generate-package-manifests.test.mjs`, `.github/workflows/release.yml`, `README.md`, `README.zh-TW.md`):
+  - Release CI 自動打包並上傳 `Rust.File.Manager_<version>_x64_portable.zip`（內含 `rust-file-manager.exe` 與 `LICENSE`），同步納入 `SHA256SUMS.txt`。
+  - 新增跨平台 manifest 生成器、單元測試與下游自動推送工作流，支援 **Scoop**（`twasa/scoop-bucket`）、**Homebrew Cask**（`twasa/homebrew-tap`）與 **WinGet**（`twasa.RustFileManager`），並採最小權限 Secret 隔離與未設定自動安全略過機制。
+- **發佈前 Windows MSI 與 Portable 實機煙霧測試** (`.github/workflows/release.yml`):
+  - 於上傳前實測 Portable `.zip` 結構與 PE 標頭完整性，並透過 `msiexec /i ... /qn` 實測靜默安裝、安裝檔驗證與 `msiexec /x ... /qn` 靜默反安裝。
+
+### Changed
+- **平行化 CI 工作流與嚴格 Clippy 閘門** (`.github/workflows/ci.yml`, `src-tauri/src/`):
+  - 將 CI 拆分為三軌平行 Job（`frontend` 跑於 `ubuntu-latest`、`rust-windows` 跑於 `windows-latest`、`rust-linux` 跑於 `ubuntu-22.04`），加入 `concurrency` 自動取消舊 run、明確 `timeout-minutes`、`cargo clippy --all-targets -- -D warnings`，並升級至支援 Node 24 的 `actions/checkout@v7` 與 `actions/setup-node@v7`。
+  - 清除 `logger.rs`、`plugins_ops.rs`、`queue.rs`、`system_ops.rs` 與 `fs_ops.rs` 內所有既有 Clippy 警告。
+- **原子化 Draft-First 發佈流水線** (`.github/workflows/release.yml`):
+  - 改採 `prepare-release`（版號一致性防呆 + 建立單一 Draft Release）➔ 4 平台平行建置（本地正規化檔名免重複下載上傳）➔ `finalize-release`（驗證全部 6 件跨平台產物齊全 + 產生 `SHA256SUMS.txt` + 一次性公開），徹底杜絕單一平台失敗導致半成品曝光。
+
 ## [0.8.0] - 2026-12-03
 
 ### Added

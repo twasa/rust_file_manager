@@ -8,6 +8,36 @@ Designed for fast navigation of massive directories, Rust File Manager combines 
 
 ---
 
+## Installation
+
+### Windows
+
+```powershell
+# WinGet (system installer, x64 MSI)
+winget install twasa.RustFileManager
+
+# Scoop (portable install with persistent settings, Start Menu shortcut & `rfm` CLI shim)
+scoop bucket add twasa https://github.com/twasa/scoop-bucket
+scoop install twasa/rust-file-manager
+```
+
+You can also download the standalone `.msi` installer or portable `.zip` (`Rust.File.Manager_<version>_x64_portable.zip`) directly from [GitHub Releases](https://github.com/twasa/rust_file_manager/releases/latest) and verify its checksum against `SHA256SUMS.txt`.
+
+### macOS
+
+```bash
+# Homebrew Cask (Apple Silicon & Intel)
+brew install --cask twasa/tap/rust-file-manager
+```
+
+> **macOS Gatekeeper Note:** Releases are not yet notarized with an Apple Developer ID. If macOS blocks launching the app, install with `--no-quarantine` or clear the quarantine attribute via `xattr -cr "/Applications/Rust File Manager.app"`.
+
+### Linux
+
+Download the `.AppImage` (portable) or `.deb` package (Debian/Ubuntu) from [GitHub Releases](https://github.com/twasa/rust_file_manager/releases/latest).
+
+---
+
 ## Key Features
 
 ### Performance & Core Architecture
