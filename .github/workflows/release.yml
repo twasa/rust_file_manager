@@ -377,7 +377,8 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern "SHA256SUMS.txt" --dir "$RUNNER_TEMP" --clobber
-          git clone "https://x-access-token:${TAP_PUSH_TOKEN}@github.com/twasa/scoop-bucket.git" "$RUNNER_TEMP/scoop-bucket"
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${TAP_PUSH_TOKEN}" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" clone --depth 1 "https://github.com/twasa/scoop-bucket.git" "$RUNNER_TEMP/scoop-bucket"
           node scripts/generate-package-manifests.mjs \
             --target scoop \
             --version "$RELEASE_VERSION" \
@@ -389,7 +390,7 @@ jobs:
           git add bucket/rust-file-manager.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(scoop): update rust-file-manager to ${RELEASE_VERSION}"
-            git push origin HEAD:main
+            git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" push origin HEAD:main
           else
             echo "Scoop manifest already up to date."
           fi
@@ -432,7 +433,8 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern "SHA256SUMS.txt" --dir "$RUNNER_TEMP" --clobber
-          git clone "https://x-access-token:${TAP_PUSH_TOKEN}@github.com/twasa/homebrew-tap.git" "$RUNNER_TEMP/homebrew-tap"
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${TAP_PUSH_TOKEN}" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" clone --depth 1 "https://github.com/twasa/homebrew-tap.git" "$RUNNER_TEMP/homebrew-tap"
           node scripts/generate-package-manifests.mjs \
             --target homebrew \
             --version "$RELEASE_VERSION" \
@@ -444,7 +446,7 @@ jobs:
           git add Casks/rust-file-manager.rb
           if ! git diff --cached --quiet; then
             git commit -m "chore(cask): update rust-file-manager to ${RELEASE_VERSION}"
-            git push origin HEAD:main
+            git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" push origin HEAD:main
           else
             echo "Homebrew Cask already up to date."
           fi
@@ -471,7 +473,7 @@ jobs:
 
       - name: Publish update PR via winget-releaser
         if: steps.check.outputs.enabled == 'true'
-        uses: vedantmgoyal9/winget-releaser@v2
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: twasa.RustFileManager
           release-tag: ${{ needs.prepare-release.outputs.tag }}
