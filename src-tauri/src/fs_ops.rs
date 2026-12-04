@@ -264,28 +264,9 @@ pub fn read_directory_cached(
 fn enumerate_windows_logical_volumes(existing: &[VolumeInfo]) -> Vec<VolumeInfo> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
-
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetLogicalDrives() -> u32;
-        fn GetDriveTypeW(lpRootPathName: *const u16) -> u32;
-        fn GetVolumeInformationW(
-            lpRootPathName: *const u16,
-            lpVolumeNameBuffer: *mut u16,
-            nVolumeNameSize: u32,
-            lpVolumeSerialNumber: *mut u32,
-            lpMaximumComponentLength: *mut u32,
-            lpFileSystemFlags: *mut u32,
-            lpFileSystemNameBuffer: *mut u16,
-            nFileSystemNameSize: u32,
-        ) -> i32;
-        fn GetDiskFreeSpaceExW(
-            lpDirectoryName: *const u16,
-            lpFreeBytesAvailableToCaller: *mut u64,
-            lpTotalNumberOfBytes: *mut u64,
-            lpTotalNumberOfFreeBytes: *mut u64,
-        ) -> i32;
-    }
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
+    };
 
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_RAMDISK: u32 = 6;
@@ -466,7 +447,15 @@ pub fn get_system_locations() -> SystemLocations {
     }
 }
 
-/// 讀取檔案安全預覽（文字前預設 5MB 或目錄統計）
+pub const MAX_PREVIEW_HARD_LIMIT_BYTES: usize = 100 * 1024 * 1024; // 100 MiB OOM hard ceiling
+
+pub fn clamp_preview_max_bytes(custom_max_bytes: Option<usize>) -> usize {
+    custom_max_bytes
+        .unwrap_or(5 * 1024 * 1024)
+        .clamp(1024, MAX_PREVIEW_HARD_LIMIT_BYTES)
+}
+
+/// 讀取檔案安全預覽（文字前預設 5MB，硬性上限 100MB 防止 OOM）
 pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Result<FilePreviewData, String> {
     let path = PathBuf::from(raw_path);
     if !path.exists() {
@@ -509,8 +498,8 @@ pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Res
     }
 
     let size = meta.len();
-    // 預設讀取上限 5 MB (5 * 1024 * 1024)
-    let max_bytes = custom_max_bytes.unwrap_or(5 * 1024 * 1024).max(1024);
+    // 預設讀取上限 5 MB，並強制限制在 [1 KiB, 100 MiB] 範圍內以防範 OOM
+    let max_bytes = clamp_preview_max_bytes(custom_max_bytes);
     let mut file = fs::File::open(&path).map_err(|e| e.to_string())?;
     let mut buffer = vec![0u8; (size as usize).min(max_bytes)];
     let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
@@ -923,6 +912,16 @@ mod tests {
                 println!("R:/ entries count = {}, path = {}", listing.entries.len(), listing.path);
             }
         }
+    }
+
+    #[test]
+    fn test_clamp_preview_max_bytes_prevents_oom() {
+        assert_eq!(clamp_preview_max_bytes(None), 5 * 1024 * 1024);
+        assert_eq!(clamp_preview_max_bytes(Some(100)), 1024);
+        assert_eq!(
+            clamp_preview_max_bytes(Some(usize::MAX)),
+            MAX_PREVIEW_HARD_LIMIT_BYTES
+        );
     }
 }
 

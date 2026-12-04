@@ -402,14 +402,43 @@ fn cmd_get_default_config_path() -> String {
     normalize_path_str(&resolve_default_config_file())
 }
 
-#[tauri::command]
-fn cmd_save_config_file(
-    state: State<'_, AppState>,
-    target_path: Option<String>,
-    content: String,
-) -> Result<String, String> {
+fn is_same_config_path(a: &Path, b: &Path) -> bool {
+    let na = normalize_path_str(a);
+    let nb = normalize_path_str(b);
+    #[cfg(target_os = "windows")]
+    {
+        na.eq_ignore_ascii_case(&nb)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        na == nb
+    }
+}
+
+fn resolve_restricted_default_config_path(
+    requested: Option<String>,
+    action_label: &str,
+) -> Result<PathBuf, String> {
+    let default_path = resolve_default_config_file();
+    match requested {
+        Some(p) if !p.trim().is_empty() => {
+            let candidate = PathBuf::from(p.trim());
+            if is_same_config_path(&candidate, &default_path) {
+                Ok(default_path)
+            } else {
+                Err(format!(
+                    "Security block: direct config {} is restricted to the default settings file; use the native file dialog for custom paths",
+                    action_label
+                ))
+            }
+        }
+        _ => Ok(default_path),
+    }
+}
+
+fn save_config_to_path(logger: &AppLogger, path: &Path, content: String) -> Result<String, String> {
     if content.len() > 5 * 1024 * 1024 {
-        state.logger.log(
+        logger.log(
             "ERROR",
             "backend::config",
             "config_save_oversize",
@@ -418,23 +447,19 @@ fn cmd_save_config_file(
         );
         return Err("Settings file exceeds the 5 MB safety limit".to_string());
     }
-    let path = match target_path {
-        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
-        _ => resolve_default_config_file(),
-    };
     if path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() != Some("json") {
-        state.logger.log(
+        logger.log(
             "WARN",
             "backend::config",
             "config_save_invalid_ext",
             "Refused to write settings file without .json extension",
-            Some(json!({ "path": normalize_path_str(&path) })),
+            Some(json!({ "path": normalize_path_str(path) })),
         );
         return Err("For security reasons, settings files must use the .json extension".to_string());
     }
     // 驗證是否為合法 JSON
     let parsed: serde_json::Value = serde_json::from_str(&content).map_err(|e| {
-        state.logger.log(
+        logger.log(
             "ERROR",
             "backend::config",
             "config_save_invalid_json",
@@ -449,19 +474,19 @@ fn cmd_save_config_file(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Failed to create settings directory: {}", e))?;
     }
-    fs::write(&path, pretty).map_err(|e| {
-        state.logger.log(
+    fs::write(path, pretty).map_err(|e| {
+        logger.log(
             "ERROR",
             "backend::config",
             "config_save_io_error",
             &format!("Failed to write settings file: {}", e),
-            Some(json!({ "path": normalize_path_str(&path) })),
+            Some(json!({ "path": normalize_path_str(path) })),
         );
         format!("Failed to write settings file ({}): {}", path.display(), e)
     })?;
 
-    let saved = normalize_path_str(&path);
-    state.logger.log(
+    let saved = normalize_path_str(path);
+    logger.log(
         "INFO",
         "backend::config",
         "config_saved",
@@ -471,26 +496,18 @@ fn cmd_save_config_file(
     Ok(saved)
 }
 
-#[tauri::command]
-fn cmd_load_config_file(
-    state: State<'_, AppState>,
-    source_path: Option<String>,
-) -> Result<String, String> {
-    let path = match source_path {
-        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
-        _ => resolve_default_config_file(),
-    };
+fn load_config_from_path(logger: &AppLogger, path: &Path) -> Result<String, String> {
     if !path.exists() {
-        return Err(format!("Settings file does not exist: {}", normalize_path_str(&path)));
+        return Err(format!("Settings file does not exist: {}", normalize_path_str(path)));
     }
     if path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() != Some("json") {
         return Err("For security reasons, only .json settings files can be loaded".to_string());
     }
-    let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
+    let meta = fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 5 * 1024 * 1024 {
         return Err("Settings file exceeds the 5 MB safety limit".to_string());
     }
-    let raw = fs::read_to_string(&path)
+    let raw = fs::read_to_string(path)
         .map_err(|e| format!("Failed to read settings file ({}): {}", path.display(), e))?;
 
     // 驗證 JSON 語法，若損毀則記錄詳細行號並自動建立 .corrupted.bak 備份
@@ -498,7 +515,7 @@ fn cmd_load_config_file(
         Ok(v) => v,
         Err(e) => {
             let bak_path = path.with_extension("json.corrupted.bak");
-            let _ = fs::copy(&path, &bak_path);
+            let _ = fs::copy(path, &bak_path);
             let err_msg = format!(
                 "Corrupted settings JSON (line {}, col {}): {} (backed up to {})",
                 e.line(),
@@ -506,13 +523,13 @@ fn cmd_load_config_file(
                 e,
                 normalize_path_str(&bak_path)
             );
-            state.logger.log(
+            logger.log(
                 "ERROR",
                 "backend::config",
                 "config_load_corrupted_json",
                 &err_msg,
                 Some(json!({
-                    "path": normalize_path_str(&path),
+                    "path": normalize_path_str(path),
                     "backupPath": normalize_path_str(&bak_path),
                     "line": e.line(),
                     "column": e.column()
@@ -525,27 +542,46 @@ fn cmd_load_config_file(
     // 深度診斷欄位結構並記錄警告
     let warnings = diagnose_config_value(&parsed);
     if !warnings.is_empty() {
-        state.logger.log(
+        logger.log(
             "WARN",
             "backend::config",
             "config_schema_warnings",
             "Loaded settings contain non-standard values; affected fields will use defaults",
             Some(json!({
-                "path": normalize_path_str(&path),
+                "path": normalize_path_str(path),
                 "warnings": warnings
             })),
         );
     } else {
-        state.logger.log(
+        logger.log(
             "INFO",
             "backend::config",
             "config_loaded",
             "Settings file validated and loaded successfully",
-            Some(json!({ "path": normalize_path_str(&path) })),
+            Some(json!({ "path": normalize_path_str(path) })),
         );
     }
 
     Ok(raw)
+}
+
+#[tauri::command]
+fn cmd_save_config_file(
+    state: State<'_, AppState>,
+    target_path: Option<String>,
+    content: String,
+) -> Result<String, String> {
+    let path = resolve_restricted_default_config_path(target_path, "save")?;
+    save_config_to_path(&state.logger, &path, content)
+}
+
+#[tauri::command]
+fn cmd_load_config_file(
+    state: State<'_, AppState>,
+    source_path: Option<String>,
+) -> Result<String, String> {
+    let path = resolve_restricted_default_config_path(source_path, "load")?;
+    load_config_from_path(&state.logger, &path)
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -579,8 +615,7 @@ fn cmd_export_config_with_dialog(
         None => return Ok(None),
     };
 
-    let target_path_str = normalize_path_str(&file_path);
-    cmd_save_config_file(state, Some(target_path_str), content).map(Some)
+    save_config_to_path(&state.logger, &file_path, content).map(Some)
 }
 
 #[tauri::command]
@@ -601,7 +636,7 @@ fn cmd_import_config_with_dialog(
     };
 
     let path_str = normalize_path_str(&file_path);
-    let content = cmd_load_config_file(state, Some(path_str.clone()))?;
+    let content = load_config_from_path(&state.logger, &file_path)?;
 
     Ok(Some(ImportConfigResult {
         path: path_str,
@@ -830,6 +865,25 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_restricted_config_path_blocks_arbitrary_json_writes() {
+        let default_path = resolve_default_config_file();
+        assert!(resolve_restricted_default_config_path(None, "save").is_ok());
+        assert!(resolve_restricted_default_config_path(
+            Some(normalize_path_str(&default_path)),
+            "save"
+        )
+        .is_ok());
+
+        let arbitrary = std::env::temp_dir().join("arbitrary_target.json");
+        let err = resolve_restricted_default_config_path(
+            Some(normalize_path_str(&arbitrary)),
+            "save",
+        )
+        .unwrap_err();
+        assert!(err.contains("Security block"), "unexpected err: {}", err);
     }
 
     #[cfg(target_os = "windows")]

@@ -284,22 +284,40 @@ pub fn is_directory_writable(dir: &Path) -> bool {
     }
 }
 
-/// 取得應用程式主要基底目錄
-/// 1. 若執行檔同層具備寫入權限（如可攜式免安裝版），優先使用 exe 目錄，實現零依賴 Portable。
-/// 2. 若執行檔目錄為唯讀（如標準 MSI 安裝至 Program Files），自動導向至使用者標準設定目錄 (AppData / config_dir)。
-pub fn resolve_app_directory() -> PathBuf {
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(exe_dir) = exe_path.parent() {
-            if is_directory_writable(exe_dir) {
-                return exe_dir.to_path_buf();
-            }
+pub const PORTABLE_FLAG_FILENAME: &str = "portable.flag";
+
+/// 根據顯式可攜標記 (`portable.flag` 或環境變數 `RFM_PORTABLE=1`) 判定應用程式基底目錄
+/// 避免從 Downloads 等可寫入目錄執行時遭到同目錄檔案劫持或污染下載資料夾。
+pub fn resolve_app_directory_for_exe(
+    exe_dir: Option<&Path>,
+    portable_env: bool,
+    fallback_base: PathBuf,
+) -> PathBuf {
+    if let Some(dir) = exe_dir {
+        let has_marker = portable_env || dir.join(PORTABLE_FLAG_FILENAME).is_file();
+        if has_marker && is_directory_writable(dir) {
+            return dir.to_path_buf();
         }
     }
-    let base = dirs::data_local_dir()
+    fallback_base.join("rust-file-manager")
+}
+
+/// 取得應用程式主要基底目錄
+/// 1. 僅當執行檔同層存在 `portable.flag` 或設定 `RFM_PORTABLE=1`（且目錄可寫）時啟用可攜模式。
+/// 2. 其餘情況一律使用標準 OS 使用者目錄 (AppData / config_dir)，防範 Downloads 目錄劫持。
+pub fn resolve_app_directory() -> PathBuf {
+    let portable_env = std::env::var("RFM_PORTABLE")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let fallback_base = dirs::data_local_dir()
         .or_else(dirs::config_dir)
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("rust-file-manager")
+
+    resolve_app_directory_for_exe(exe_dir.as_deref(), portable_env, fallback_base)
 }
 
 pub fn resolve_log_directory() -> PathBuf {
@@ -385,5 +403,27 @@ mod tests {
 
         let log_dir = resolve_log_directory();
         assert!(log_dir.ends_with("logs"));
+    }
+
+    #[test]
+    fn test_explicit_portable_flag_prevents_downloads_hijacking() {
+        let exe_dir = std::env::temp_dir().join(format!("rfm_portable_test_{}", uuid::Uuid::new_v4()));
+        let fallback_base = std::env::temp_dir().join(format!("rfm_appdata_test_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&exe_dir).unwrap();
+
+        // 無 portable.flag 時，即使 exe_dir 可寫也應回退至標準 AppData 目錄
+        let resolved_default = resolve_app_directory_for_exe(Some(&exe_dir), false, fallback_base.clone());
+        assert_eq!(resolved_default, fallback_base.join("rust-file-manager"));
+
+        // 設定 RFM_PORTABLE=1 時啟用可攜模式
+        let resolved_env = resolve_app_directory_for_exe(Some(&exe_dir), true, fallback_base.clone());
+        assert_eq!(resolved_env, exe_dir);
+
+        // 建立 portable.flag 後啟用可攜模式
+        fs::write(exe_dir.join(PORTABLE_FLAG_FILENAME), b"").unwrap();
+        let resolved_flag = resolve_app_directory_for_exe(Some(&exe_dir), false, fallback_base.clone());
+        assert_eq!(resolved_flag, exe_dir);
+
+        let _ = fs::remove_dir_all(&exe_dir);
     }
 }

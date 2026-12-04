@@ -43,7 +43,8 @@ describe("generate-package-manifests", () => {
     expect(parsed.architecture["64bit"].hash).toBe("a".repeat(64));
     expect(parsed.bin).toEqual([["rust-file-manager.exe", "rfm"]]);
     expect(parsed.shortcuts).toEqual([["rust-file-manager.exe", "Rust File Manager"]]);
-    expect(parsed.persist).toEqual(["settings.json", "logs", "plugins", "data"]);
+    expect(parsed.persist).toEqual(["settings.json", "logs", "data"]);
+    expect(parsed.pre_install.join("\n")).toContain("portable.flag");
     expect(parsed.pre_install.join("\n")).toContain("settings.json");
   });
 

@@ -175,23 +175,26 @@ jobs:
           $normalizedMsi = Join-Path $outDir "Rust.File.Manager_${ver}_x64.msi"
           Copy-Item -LiteralPath $msiSource.FullName -Destination $normalizedMsi -Force
 
-          # 2. Package Windows Portable ZIP (rust-file-manager.exe + LICENSE)
+          # 2. Package Windows Portable ZIP (rust-file-manager.exe + portable.flag + LICENSE)
           $exeSource = Join-Path $targetDir "rust-file-manager.exe"
           if (-not (Test-Path -LiteralPath $exeSource)) { throw "Built exe not found: $exeSource" }
           $portableStage = Join-Path $env:RUNNER_TEMP "rfm-portable-stage"
           New-Item -ItemType Directory -Path $portableStage -Force | Out-Null
           Copy-Item -LiteralPath $exeSource -Destination (Join-Path $portableStage "rust-file-manager.exe") -Force
+          Set-Content -LiteralPath (Join-Path $portableStage "portable.flag") -Value "" -Encoding Ascii
           if (Test-Path -LiteralPath "LICENSE") {
             Copy-Item -LiteralPath "LICENSE" -Destination (Join-Path $portableStage "LICENSE") -Force
           }
           $portableZip = Join-Path $outDir "Rust.File.Manager_${ver}_x64_portable.zip"
           Compress-Archive -Path "$portableStage/*" -DestinationPath $portableZip -Force
 
-          # 3. Smoke Test A: Verify Portable ZIP structure & valid PE MZ header
+          # 3. Smoke Test A: Verify Portable ZIP structure (including portable.flag) & valid PE MZ header
           $zipCheckDir = Join-Path $env:RUNNER_TEMP "rfm-portable-verify"
           Expand-Archive -LiteralPath $portableZip -DestinationPath $zipCheckDir -Force
           $extractedExe = Join-Path $zipCheckDir "rust-file-manager.exe"
+          $extractedFlag = Join-Path $zipCheckDir "portable.flag"
           if (-not (Test-Path -LiteralPath $extractedExe)) { throw "Portable ZIP missing rust-file-manager.exe" }
+          if (-not (Test-Path -LiteralPath $extractedFlag)) { throw "Portable ZIP missing portable.flag" }
           $exeInfo = Get-Item -LiteralPath $extractedExe
           if ($exeInfo.Length -lt 1MB) { throw "Portable exe unexpectedly small: $($exeInfo.Length) bytes" }
           $header = [System.IO.File]::ReadAllBytes($extractedExe)[0..1]

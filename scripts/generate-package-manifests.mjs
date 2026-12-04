@@ -60,11 +60,14 @@ export function generateScoopManifest({ version, checksums, repo = DEFAULT_REPO 
     bin: [["rust-file-manager.exe", "rfm"]],
     shortcuts: [["rust-file-manager.exe", "Rust File Manager"]],
     pre_install: [
+      "if (!(Test-Path \"$dir\\portable.flag\")) {",
+      "    Set-Content -Path \"$dir\\portable.flag\" -Value '' -Encoding Ascii",
+      "}",
       "if (!(Test-Path \"$persist_dir\\settings.json\")) {",
       "    Set-Content -Path \"$dir\\settings.json\" -Value '{}' -Encoding Ascii",
       "}",
     ],
-    persist: ["settings.json", "logs", "plugins", "data"],
+    persist: ["settings.json", "logs", "data"],
     checkver: {
       github: `https://github.com/${repo}`,
     },

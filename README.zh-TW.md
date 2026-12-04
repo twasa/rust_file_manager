@@ -155,11 +155,11 @@
 - **純 Rust 安全壓縮與解壓縮引擎 (`src-tauri/src/system_ops.rs`)**：全面以 `zip` + `tar` + `flate2` 取代外部 `tar` CLI，於記憶體內逐筆驗證路徑並杜絕 Zip Slip、Symlink/Hardlink Slip、CLI 參數注入、TOCTOU 與 Zip Bomb（檔案數與總容量上限防護）。
 - **檔名安全驗證與保留設備名攔截 (`validate_safe_entry_name`)**：於建立檔案/目錄、原地改名與批次重新命名中，統一攔截路徑跳脫字元（`..`、`/`、`\`、`:`、`\0`）與系統保留設備名（`CON`、`PRN`、`AUX`、`NUL`、`COM1~9`、`LPT1~9`）。
 - **防止目錄遞迴自我複製/搬移炸彈 (`src-tauri/src/queue.rs`)**：佇列執行前強制檢查目標路徑是否為來源目錄之子孫目錄，並於取消任務時自動清除未寫完的殘留檔案。
-- **子行程陣列傳參防範命令注入 (Command Injection Prevention)**：所有外部行程呼叫（`wt`、`pwsh`、`explorer`）一律透過 `Command::new().args([...])` 陣列傳遞，不經過 Shell 字串拼接。
-- **設定檔讀寫副檔名與容量保護 (`src-tauri/src/lib.rs`)**：強制限制設定檔讀寫路徑必須為 `.json` 副檔名且不超過 `5 MB`，並於預覽面板預設限制讀取前 `5 MB`（可自訂調高），防止任意系統檔案覆寫或大檔記憶體耗盡 (OOM)。
+- **子行程陣列傳參防範命令注入 (Command Injection Prevention)**：所有外部行程呼叫（`wt`、`pwsh`、`explorer`、`osascript`）一律透過 `Command::new().args([...])` 陣列或 `stdin` 傳遞，不經過 Shell 或腳本字串拼接。
+- **設定檔與預覽安全防護 (`src-tauri/src/lib.rs`, `src-tauri/src/fs_ops.rs`)**：限制直接 IPC 僅能讀寫預設 `settings.json`（自訂匯入/匯出需經由 OS 原生檔案對話框授權），設定檔上限 `5 MB`，檔案預覽硬性上限 `100 MB` 防止 OOM；並改用顯式 `portable.flag`（或 `RFM_PORTABLE=1`）啟用可攜模式，防範從下載夾直接執行遭同目錄劫持。
 
 ### 14. 結構化 JSON 日誌與設定檔損毀診斷 (`src-tauri/src/logger.rs`)
-- **同層日誌目錄與 JSON Lines (`.jsonl`) 現代化格式**：日誌目錄 `logs/` 預設直接建立於執行檔同層，以單行 JSON (`timestamp`, `level`, `target`, `event`, `message`, `context`, `pid`, `os`) 寫入 `logs/rfm.jsonl`（單檔上限 5 MB 自動輪替 Rotation），方便直接對接 `jq`、Grafana Loki、ELK 或 Datadog 進行收集與查詢，亦支援切換為 Plain Text 格式。
+- **標準使用者目錄與顯式可攜模式 (`portable.flag`)**：日誌目錄 `logs/` 與 `settings.json` 預設儲存於 OS 標準使用者目錄（Windows 為 `%LOCALAPPDATA%\rust-file-manager`），在執行檔同層放置 `portable.flag`（Portable ZIP 與 Scoop 已內附）或設定 `RFM_PORTABLE=1` 即切換為同層可攜模式；日誌採單行 JSON Lines (`logs/rfm.jsonl`，單檔上限 5 MB 自動輪替)，方便對接 `jq`、Grafana Loki、ELK 或 Datadog。
 - **預設 ERROR 日誌門檻等級 (Zero Noise)**：記錄門檻預設為 **`ERROR`**（僅記錄錯誤與 Panic，初次啟動與一般運作不產生多餘雜訊），使用者可隨時於設定中自由切換為 `DEBUG`、`INFO`、`WARN` 或 `ERROR`。
 - **全域 Panic Hook 與前端未捕獲錯誤攔截**：自動註冊 Rust `std::panic::set_hook` 以及前端 `window.onerror` / `unhandledrejection` 監聽器，任何異常皆會連同行號寫入日誌檔。
 - **設定檔語法損毀自動備份與欄位診斷**：當載入的設定檔 JSON 語法錯誤時，日誌會精準記錄錯誤之 `line` 與 `column` 並自動將損毀檔案備份為 `.json.corrupted.bak`；若設定欄位值超出範圍則自動記錄 `WARN` 診斷訊息。
