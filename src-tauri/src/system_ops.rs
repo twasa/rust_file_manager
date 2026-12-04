@@ -362,7 +362,10 @@ fn extract_zip_with_limits(
             .by_index(i)
             .map_err(|e| format!("Failed to read zip entry #{}: {}", i, e))?;
 
-        let raw_name = entry.name().to_string();
+        let raw_name = entry
+            .name()
+            .map_err(|e| format!("Failed to decode zip entry #{} name: {}", i, e))?
+            .into_owned();
 
         // 拒絕符號連結與非一般檔案（防範 Symlink Slip / 特殊裝置檔）
         if entry.is_symlink() {
