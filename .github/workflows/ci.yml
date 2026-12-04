@@ -98,3 +98,26 @@ jobs:
       - name: Rust unit tests (cargo test)
         working-directory: ./src-tauri
         run: cargo test
+
+  security-audit:
+    name: Supply-Chain Security Audit (npm & cargo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Audit production npm dependencies (high+)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit Rust dependencies (RustSec cargo-audit)
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: ./src-tauri
