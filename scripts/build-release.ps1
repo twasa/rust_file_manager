@@ -190,7 +190,8 @@ if ($PortableOnly -or $IncludePortable) {
         if (Test-Path $exePath) {
             $portableDest = Join-Path $OutDir "rust-file-manager-portable-windows-x64.exe"
             Copy-Item -Path $exePath -Destination $portableDest -Force
-            Write-Host "[OK]    已匯出 Windows 免安裝單一執行檔: $portableDest" -ForegroundColor Green
+            Set-Content -LiteralPath (Join-Path $OutDir "portable.flag") -Value "" -Encoding Ascii
+            Write-Host "[OK]    已匯出 Windows 免安裝單一執行檔與 portable.flag: $portableDest" -ForegroundColor Green
         }
     } else {
         $binPath = Join-Path $ReleaseDir "rust-file-manager"

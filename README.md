@@ -63,7 +63,7 @@ Download the `.AppImage` (portable) or `.deb` package (Debian/Ubuntu) from [GitH
   - Individually toggleable in Settings with configurable preview size limits (default 5 MB) — zero runtime `eval` or untrusted third-party JS plugin execution.
 - **Properties / Details Dialog (`Alt+Enter`)**: Recursive folder size statistics, symlink targets, file attributes, and one-click **MD5 / SHA-256 / CRC32** checksum calculation.
 - **Batch Rename Tool (`Ctrl+Shift+R`)**: Search & replace (plain text & Regex capture groups), dynamic variables (`{date}`, `{name}`, `{ext}`), case transforms, zero-padded numbering, conflict preview, two-phase atomic execution, and one-click Undo.
-- **Portable & Installed Modes**: Automatically stores `settings.json`, `logs/`, and `plugins/` alongside the executable when writable, or in standard OS user config directories (`%LOCALAPPDATA%\rust-file-manager` on Windows) when installed in read-only locations.
+- **Explicit Portable & Installed Modes**: Stores `settings.json` and `logs/` in standard OS user config directories (`%LOCALAPPDATA%\rust-file-manager` on Windows) by default to prevent `Downloads/` hijacking; place an empty `portable.flag` file beside the executable (bundled automatically in Portable ZIP & Scoop installs) or set `RFM_PORTABLE=1` to enable portable mode.
 
 ### Security & Diagnostics
 - **Strict Content Security Policy (CSP) & Local-Only Asset Scope**: Enforces `script-src 'self'` (no `'unsafe-eval'`), `object-src 'none'`, `frame-src 'self' blob:`, and excludes SMB/UNC network wildcards from `assetProtocol.scope` (`src-tauri/tauri.conf.json`).

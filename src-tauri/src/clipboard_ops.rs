@@ -11,12 +11,14 @@ mod platform {
     use super::ClipboardFilesResult;
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Foundation::{HANDLE, HGLOBAL, POINT};
+    use windows_sys::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, POINT};
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
         SetClipboardData,
     };
-    use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GHND};
+    use windows_sys::Win32::System::Memory::{
+        GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GHND,
+    };
     use windows_sys::Win32::UI::Shell::{DragQueryFileW, DROPFILES, HDROP};
 
     const CF_HDROP: u32 = 15;
@@ -58,7 +60,9 @@ mod platform {
             let drop_effect_format = RegisterClipboardFormatW(format_name.as_ptr());
             if drop_effect_format != 0 {
                 let effect_handle = GetClipboardData(drop_effect_format);
-                if !effect_handle.is_null() {
+                if !effect_handle.is_null()
+                    && GlobalSize(effect_handle as HGLOBAL) >= std::mem::size_of::<u32>()
+                {
                     let ptr = GlobalLock(effect_handle as HGLOBAL) as *const u32;
                     if !ptr.is_null() {
                         let effect = *ptr;
@@ -110,6 +114,7 @@ mod platform {
 
             let p_mem = GlobalLock(h_dropfiles);
             if p_mem.is_null() {
+                GlobalFree(h_dropfiles);
                 return Err("Failed to lock global memory for DROPFILES".to_string());
             }
 
@@ -124,7 +129,7 @@ mod platform {
             GlobalUnlock(h_dropfiles);
 
             // 配置 Preferred DropEffect 記憶體 (4 bytes)
-            let h_effect = GlobalAlloc(GHND, std::mem::size_of::<u32>());
+            let mut h_effect = GlobalAlloc(GHND, std::mem::size_of::<u32>());
             if !h_effect.is_null() {
                 let p_effect_mem = GlobalLock(h_effect) as *mut u32;
                 if !p_effect_mem.is_null() {
@@ -134,21 +139,32 @@ mod platform {
                         DROPEFFECT_COPY
                     };
                     GlobalUnlock(h_effect);
+                } else {
+                    GlobalFree(h_effect);
+                    h_effect = std::ptr::null_mut();
                 }
             }
 
             if OpenClipboard(std::ptr::null_mut()) == 0 {
+                GlobalFree(h_dropfiles);
+                if !h_effect.is_null() {
+                    GlobalFree(h_effect);
+                }
                 return Err("Failed to open system clipboard to write file list".to_string());
             }
 
             EmptyClipboard();
-            SetClipboardData(CF_HDROP, h_dropfiles as HANDLE);
+            if SetClipboardData(CF_HDROP, h_dropfiles as HANDLE).is_null() {
+                GlobalFree(h_dropfiles);
+            }
 
             if !h_effect.is_null() {
                 let format_name: Vec<u16> = "Preferred DropEffect\0".encode_utf16().collect();
                 let drop_effect_format = RegisterClipboardFormatW(format_name.as_ptr());
-                if drop_effect_format != 0 {
-                    SetClipboardData(drop_effect_format, h_effect as HANDLE);
+                if drop_effect_format == 0
+                    || SetClipboardData(drop_effect_format, h_effect as HANDLE).is_null()
+                {
+                    GlobalFree(h_effect);
                 }
             }
 
@@ -212,17 +228,19 @@ mod platform {
         if paths.is_empty() {
             return Ok(());
         }
-        let posix_items: Vec<String> = paths
-            .iter()
-            .map(|p| format!("(POSIX file \"{}\")", p.replace('"', "\\\"")))
-            .collect();
-        let script = format!(
-            "set the clipboard to {{{}}}",
-            posix_items.join(", ")
-        );
+        // 透過 osascript argv 陣列安全傳遞檔案路徑，杜絕檔名含引號/反斜線/換行造成之 AppleScript 命令注入
+        const APPLESCRIPT: &str = "on run argv
+set fileList to {}
+repeat with p in argv
+    set end of fileList to (POSIX file p)
+end repeat
+set the clipboard to fileList
+end run";
         let _ = Command::new("osascript")
             .arg("-e")
-            .arg(&script)
+            .arg(APPLESCRIPT)
+            .arg("--")
+            .args(&paths)
             .output()
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -270,6 +288,9 @@ mod platform {
     }
 
     pub fn set_system_clipboard_files(paths: Vec<String>, _is_cut: bool) -> Result<(), String> {
+        use std::io::Write;
+        use std::process::Stdio;
+
         if paths.is_empty() {
             return Ok(());
         }
@@ -278,11 +299,29 @@ mod platform {
             uris.push_str(&format!("file://{}\r\n", p));
         }
 
-        // 嘗試寫入 xclip 或 wl-copy
-        let _ = Command::new("wl-copy")
+        // 透過 stdin 安全寫入 wl-copy 或 xclip，避免參數注入
+        if let Ok(mut child) = Command::new("wl-copy")
             .args(["-t", "text/uri-list"])
-            .arg(&uris)
-            .output();
+            .stdin(Stdio::piped())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(uris.as_bytes());
+            }
+            let _ = child.wait();
+            return Ok(());
+        }
+
+        if let Ok(mut child) = Command::new("xclip")
+            .args(["-selection", "clipboard", "-t", "text/uri-list", "-i"])
+            .stdin(Stdio::piped())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(uris.as_bytes());
+            }
+            let _ = child.wait();
+        }
         Ok(())
     }
 }

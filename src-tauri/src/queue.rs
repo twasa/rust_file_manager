@@ -478,17 +478,9 @@ impl QueueManager {
                 return Ok(());
             }
             let p = PathBuf::from(src);
-            if !p.exists() {
-                continue;
-            }
-            if p.is_file() || p.is_symlink() {
-                let len = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
-                fs::remove_file(&p).map_err(|e| format!("Failed to delete file ({}): {}", src, e))?;
+            if let Some(deleted_bytes) = delete_path_safely(&p)? {
                 counters.processed_files += 1;
-                counters.processed_bytes += len;
-            } else if p.is_dir() {
-                fs::remove_dir_all(&p).map_err(|e| format!("Failed to delete directory ({}): {}", src, e))?;
-                counters.processed_files += 1;
+                counters.processed_bytes += deleted_bytes;
             }
             let elapsed = start_time.elapsed().as_secs_f64().max(0.001);
             let speed = (counters.processed_bytes as f64 / elapsed) as u64;
@@ -519,8 +511,13 @@ impl QueueManager {
                 return Ok(());
             }
             let src_path = PathBuf::from(src_str);
-            if !src_path.exists() {
-                return Err(format!("Source does not exist: {}", src_str));
+            let src_sym_meta = fs::symlink_metadata(&src_path)
+                .map_err(|_| format!("Source does not exist: {}", src_str))?;
+            if src_sym_meta.file_type().is_symlink() {
+                return Err(format!(
+                    "Security block: direct copy/move of symbolic links is skipped to avoid following link targets ({})",
+                    src_str
+                ));
             }
 
             let file_name = src_path
@@ -775,6 +772,29 @@ impl QueueManager {
     }
 }
 
+/// 安全刪除單一路徑：優先檢查 symlink_metadata，遇符號連結僅移除連結本身而不深入目標
+pub fn delete_path_safely(p: &Path) -> Result<Option<u64>, String> {
+    let sym_meta = match fs::symlink_metadata(p) {
+        Ok(m) => m,
+        Err(_) => return Ok(None),
+    };
+    if sym_meta.file_type().is_symlink() {
+        let remove_res = fs::remove_file(p).or_else(|_| fs::remove_dir(p));
+        remove_res.map_err(|e| format!("Failed to delete symbolic link ({}): {}", p.display(), e))?;
+        Ok(Some(0))
+    } else if sym_meta.is_file() {
+        let len = sym_meta.len();
+        fs::remove_file(p).map_err(|e| format!("Failed to delete file ({}): {}", p.display(), e))?;
+        Ok(Some(len))
+    } else if sym_meta.is_dir() {
+        fs::remove_dir_all(p)
+            .map_err(|e| format!("Failed to delete directory ({}): {}", p.display(), e))?;
+        Ok(Some(0))
+    } else {
+        Ok(None)
+    }
+}
+
 /// 跨平台不分大小寫路徑比對（確認來源與目標是否指向完全相同的位置）
 fn same_file_path(a: &Path, b: &Path) -> bool {
     let na = normalize_path_str(a);
@@ -883,6 +903,31 @@ mod tests {
                 assert_eq!(p.file_name().unwrap().to_string_lossy(), "demo_1.txt");
             }
             _ => panic!("Expected TargetResolution::Renamed"),
+        }
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_delete_helper_removes_symlink_without_touching_target() {
+        let temp_dir = env::temp_dir().join(format!("rfm_symlink_del_{}", Uuid::new_v4()));
+        fs::create_dir_all(&temp_dir).unwrap();
+        let target_dir = temp_dir.join("real_target");
+        fs::create_dir_all(&target_dir).unwrap();
+        let sentinel = target_dir.join("important.txt");
+        fs::write(&sentinel, b"do not delete").unwrap();
+
+        let link_path = temp_dir.join("link_to_target");
+        #[cfg(unix)]
+        let link_created = std::os::unix::fs::symlink(&target_dir, &link_path).is_ok();
+        #[cfg(windows)]
+        let link_created = std::os::windows::fs::symlink_dir(&target_dir, &link_path).is_ok();
+
+        if link_created {
+            let res = delete_path_safely(&link_path);
+            assert!(res.is_ok(), "symlink delete failed: {:?}", res);
+            assert!(fs::symlink_metadata(&link_path).is_err());
+            assert!(sentinel.exists(), "symlink target must remain intact");
         }
 
         let _ = fs::remove_dir_all(&temp_dir);
