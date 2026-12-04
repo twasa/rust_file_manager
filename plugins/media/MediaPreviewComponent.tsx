@@ -10,9 +10,7 @@ export const MediaPreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
 }) => {
-  const { t } = (typeof window !== "undefined" && window.RFM?.useTranslation
-    ? window.RFM.useTranslation
-    : useTranslation)();
+  const { t } = useTranslation();
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {

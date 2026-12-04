@@ -170,10 +170,7 @@ export const MarkdownPreviewComponent: React.FC<PreviewPluginProps> = ({
   isLoadingMore,
   hasMore,
 }) => {
-  const { t, format } = (typeof window !== "undefined" &&
-  window.RFM?.useTranslation
-    ? window.RFM.useTranslation
-    : useTranslation)();
+  const { t, format } = useTranslation();
   const [viewMode, setViewMode] = useState<"rendered" | "raw">("rendered");
   const text = previewData?.textPreview || "";
 

@@ -59,29 +59,13 @@ else
   echo "   [WARN] 未找到主體執行檔: $SRC_BIN"
 fi
 
-# 2. 打包外掛
+# 2. 預覽外掛已於編譯期靜態打包至主程式（不再動態載入外部 JS 外掛）
 echo ""
-echo ">>> [2/2] 開始打包所有獨立外掛..."
-"$SCRIPT_DIR/build-plugins.sh" "$PROJECT_ROOT/release-artifacts/plugins"
-
-# 同步已安裝外掛目錄
-if [ -d "$PROJECT_ROOT/plugins" ]; then
-  for pdir in "$PROJECT_ROOT/plugins"/*; do
-    if [ -d "$pdir" ] && [ -f "$pdir/plugin.json" ]; then
-      pid="$(basename "$pdir")"
-      target_pdir="$PLUGINS_DEST_DIR/$pid"
-      rm -rf "$target_pdir"
-      mkdir -p "$target_pdir"
-      cp -r "$pdir"/* "$target_pdir/"
-      echo "   ✔ [已安裝外掛] $pid -> $target_pdir"
-    fi
-  done
-fi
+echo ">>> [2/2] 所有預覽外掛已靜態內建於主程式，無需額外打包外部 plugins/"
 
 echo ""
 echo "=========================================================="
 echo " 本地打包與部署完成！"
 echo " 部署目錄: $TARGET_DIR"
 echo " 執行檔: $TARGET_DIR/rfm"
-echo " 外掛目錄: $PLUGINS_DEST_DIR"
 echo "=========================================================="

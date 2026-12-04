@@ -31,8 +31,6 @@ vi.mock("../api", () => ({
   apiCheckTransferConflicts: vi.fn().mockResolvedValue([]),
   apiEnqueueTransfer: vi.fn().mockResolvedValue({}),
   apiWriteFrontendLog: vi.fn().mockResolvedValue(undefined),
-  apiListInstalledPlugins: vi.fn().mockResolvedValue([]),
-  apiGetPluginsDirectory: vi.fn().mockResolvedValue("C:/Users/demo/plugins"),
   apiOpenItem: vi.fn().mockResolvedValue(undefined),
   apiOpenTerminal: vi.fn().mockResolvedValue(undefined),
   apiRevealInShell: vi.fn().mockResolvedValue(undefined),

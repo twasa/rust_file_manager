@@ -14,8 +14,6 @@ import {
   RefreshCw,
   Trash2,
   Boxes,
-  FolderOpen,
-  PackagePlus,
   History,
 } from "lucide-react";
 import {
@@ -23,19 +21,13 @@ import {
   apiExportConfigWithDialog,
   apiGetDefaultConfigPath,
   apiGetLogFilePath,
-  apiGetPluginsDirectory,
   apiImportConfigWithDialog,
-  apiInstallPluginWithDialog,
   apiReadLogs,
   apiRevealInShell,
   apiSetLogFormat,
   apiSetLogLevel,
   isTauriRuntime,
 } from "../api";
-import {
-  loadSingleExternalPlugin,
-  uninstallPluginById,
-} from "../plugins/loader";
 import {
   AVAILABLE_FONTS,
   useAppStore,
@@ -243,44 +235,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     };
     reader.readAsText(file, "utf-8");
     e.target.value = "";
-  };
-
-  const handleInstallPluginWithDialog = async () => {
-    try {
-      const installed = await apiInstallPluginWithDialog();
-      if (installed) {
-        await loadSingleExternalPlugin(installed);
-        onNotify?.(
-          format(t.toasts.pluginInstalled, { name: installed.name })
-        );
-      }
-    } catch (err) {
-      onNotify?.(format(t.toasts.pluginInstallFailed, { error: String(err) }));
-    }
-  };
-
-  const handleOpenPluginsFolder = async () => {
-    try {
-      const dir = await apiGetPluginsDirectory();
-      await apiRevealInShell(dir);
-    } catch (err) {
-      onNotify?.(
-        format(t.toasts.openPluginsDirFailed, { error: String(err) })
-      );
-    }
-  };
-
-  const handleUninstallPlugin = async (id: string, name: string) => {
-    try {
-      const ok = await uninstallPluginById(id);
-      if (ok) {
-        onNotify?.(format(t.toasts.pluginUninstalled, { name }));
-      }
-    } catch (err) {
-      onNotify?.(
-        format(t.toasts.pluginUninstallFailed, { error: String(err) })
-      );
-    }
   };
 
   return (
@@ -910,34 +864,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {activeTab === "plugins" && (
             <div className="space-y-4">
-              <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="font-semibold text-slate-200">
-                    {t.settings.plugins.title}
-                  </span>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    {t.settings.plugins.desc}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleInstallPluginWithDialog}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs shadow transition-colors"
-                  >
-                    <PackagePlus size={13} />
-                    {t.settings.plugins.installBtn}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleOpenPluginsFolder}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs border border-slate-700 transition-colors"
-                    title={t.settings.plugins.openDirTooltip}
-                  >
-                    <FolderOpen size={13} />
-                    {t.settings.plugins.openDirBtn}
-                  </button>
-                </div>
+              <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-lg text-xs">
+                <span className="font-semibold text-slate-200">
+                  {t.settings.plugins.title}
+                </span>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {t.settings.plugins.desc}
+                </p>
               </div>
 
               <div className="p-4 bg-slate-900/60 border border-slate-800 rounded-lg space-y-3">
@@ -1021,29 +954,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 {plugin.extensions.length > 4 ? "..." : ""}
                               </span>
                             )}
-                          {plugin.isExternal && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/30 text-purple-300 font-mono">
-                              {t.settings.plugins.externalBadge}
-                            </span>
-                          )}
                         </div>
                         <p className="text-xs text-slate-400 leading-relaxed">
                           {displayDesc}
                         </p>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
-                        {plugin.isExternal && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUninstallPlugin(plugin.id, displayName)
-                            }
-                            className="p-1.5 rounded text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
-                            title={t.settings.plugins.uninstallTooltip}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
                         <label className="relative inline-flex items-center cursor-pointer shrink-0">
                           <input
                             type="checkbox"

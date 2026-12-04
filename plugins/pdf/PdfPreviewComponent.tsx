@@ -14,14 +14,13 @@ import { apiOpenItem } from "../../src/api";
 import { formatBytes } from "../../src/utils/formatters";
 import { useTranslation } from "../../src/i18n";
 import type { PreviewPluginProps } from "../../src/plugins/types";
+import { hasValidPdfMagicHeader } from "./pdfValidation";
 
 export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
 }) => {
-  const { t } = (typeof window !== "undefined" && window.RFM?.useTranslation
-    ? window.RFM.useTranslation
-    : useTranslation)();
+  const { t } = useTranslation();
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [fit, setFit] = useState(true);
@@ -39,23 +38,28 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
     setZoom(1);
 
     const assetUrl = convertFileSrc(entry.path);
+    setPdfUrl("");
 
-    // 優先以 Blob URL 提供最穩定相容之 PDF 預覽環境，若失敗則回退至 asset URL
+    // Validate %PDF- magic header before rendering via Blob URL; never fall back to raw assetUrl in iframe
     fetch(assetUrl)
       .then((res) => {
         if (!res.ok) throw new Error("fetch asset failed");
-        return res.blob();
+        return res.arrayBuffer();
       })
-      .then((blob) => {
+      .then((buffer) => {
         if (!active) return;
-        const pdfBlob = new Blob([blob], { type: "application/pdf" });
+        if (!hasValidPdfMagicHeader(buffer)) {
+          throw new Error("invalid PDF header");
+        }
+        const pdfBlob = new Blob([buffer], { type: "application/pdf" });
         objectUrl = URL.createObjectURL(pdfBlob);
         setPdfUrl(`${objectUrl}#toolbar=0&navpanes=0&scrollbar=0&statusbar=0&messages=0`);
         setLoading(false);
       })
       .catch((_err) => {
         if (!active) return;
-        setPdfUrl(`${assetUrl}#toolbar=0&navpanes=0&scrollbar=0&statusbar=0&messages=0`);
+        setPdfUrl("");
+        setLoadError(true);
         setLoading(false);
       });
 

@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { initHostSdk } from "../plugins/hostSdk";
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const CJK_REGEX = /[\u4e00-\u9fff]/;
@@ -99,11 +98,16 @@ describe("i18n guardrail: zero hardcoded CJK strings outside zh-TW locale", () =
     ).toEqual([]);
   });
 
-  it("exposes Host SDK v1.1.0 i18n helpers for plugins", () => {
-    const sdk = initHostSdk();
-    expect(sdk.version).toBe("1.1.0");
-    expect(typeof sdk.useTranslation).toBe("function");
-    expect(typeof sdk.getEffectiveLanguage).toBe("function");
-    expect(typeof sdk.formatI18n).toBe("function");
+  it("enforces hardened Tauri CSP and excludes UNC wildcards from assetProtocol scope", () => {
+    const tauriConfPath = path.join(REPO_ROOT, "src-tauri/tauri.conf.json");
+    const conf = JSON.parse(fs.readFileSync(tauriConfPath, "utf8"));
+    const csp: string = conf.app?.security?.csp ?? "";
+    const scope: string[] = conf.app?.security?.assetProtocol?.scope ?? [];
+
+    expect(csp).toContain("script-src 'self';");
+    expect(csp).not.toContain("unsafe-eval");
+    expect(csp).toContain("object-src 'none';");
+    expect(csp).toContain("frame-src 'self' blob:;");
+    expect(scope.some((pattern) => pattern.startsWith("\\\\"))).toBe(false);
   });
 });
