@@ -10,9 +10,7 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
 }) => {
-  const { t } = (typeof window !== "undefined" && window.RFM?.useTranslation
-    ? window.RFM.useTranslation
-    : useTranslation)();
+  const { t } = useTranslation();
   const [zoom, setZoom] = useState(1);
   const [fit, setFit] = useState(true);
   const [dimensions, setDimensions] = useState<{

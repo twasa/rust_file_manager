@@ -157,57 +157,8 @@ if (-not $SkipBuild) {
     Write-Host "`n>>> [1/2] 略過主體編譯 (--SkipBuild)" -ForegroundColor Gray
 }
 
-# 3. 打包所有獨立外掛
-if (-not $SkipPlugins) {
-    Write-Host "`n>>> [2/2] 開始打包所有獨立外掛並同步至 $PluginsDestDir..." -ForegroundColor Green
-    $BuildPluginsScript = Join-Path $ScriptDir "build-plugins.ps1"
-    if (-not (Test-Path $BuildPluginsScript)) {
-        throw "找不到外掛打包腳本: $BuildPluginsScript"
-    }
-
-    $ArtifactPluginsDir = Join-Path $ProjectRoot "release-artifacts/plugins"
-    & $BuildPluginsScript -OutputDir $ArtifactPluginsDir
-    if ($LASTEXITCODE -ne 0) {
-        throw "外掛打包失敗，退出碼: $LASTEXITCODE"
-    }
-
-    # 解壓縮並同步外掛至 $TargetDir/plugins/<plugin_id>/ 供開箱即用
-    $PluginsSrcDir = Join-Path $ProjectRoot "plugins"
-    if (Test-Path $PluginsSrcDir) {
-        $pluginFolders = Get-ChildItem -Path $PluginsSrcDir -Directory
-        foreach ($folder in $pluginFolders) {
-            $manifestPath = Join-Path $folder.FullName "plugin.json"
-            if (-not (Test-Path $manifestPath)) { continue }
-
-            $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
-            $pluginId = $manifest.id
-
-            $destPluginFolder = Join-Path $PluginsDestDir $pluginId
-            if (Test-Path $destPluginFolder) {
-                Remove-Item -Path $destPluginFolder -Recurse -Force
-            }
-            New-Item -ItemType Directory -Path $destPluginFolder -Force | Out-Null
-
-            # 複製外掛目錄所有內容
-            Copy-Item -Path "$($folder.FullName)\*" -Destination $destPluginFolder -Recurse -Force
-
-            # 確保進入點 index.js 存在 (若尚未編譯 index.js，以入口原始碼封裝)
-            $destIndexJs = Join-Path $destPluginFolder "index.js"
-            if (-not (Test-Path $destIndexJs)) {
-                $srcTs = Get-ChildItem -Path $folder.FullName -Filter "*.ts*"
-                if ($srcTs.Count -gt 0) {
-                    $header = "/* RFM Standalone Plugin: $pluginId v$($manifest.version) */`n"
-                    $srcContent = Get-Content $srcTs[0].FullName -Raw
-                    Set-Content -Path $destIndexJs -Value ($header + $srcContent) -Encoding utf8
-                }
-            }
-
-            Write-Host "   ✔ [已安裝外掛] $pluginId ($($manifest.name)) -> $destPluginFolder" -ForegroundColor Green
-        }
-    }
-} else {
-    Write-Host "`n>>> [2/2] 略過外掛打包 (--SkipPlugins)" -ForegroundColor Gray
-}
+# 3. 內建預覽外掛已於編譯期靜態打包至主程式（不再動態載入外部 JS 外掛）
+Write-Host "`n>>> [2/2] 所有預覽外掛已靜態內建於主程式，無需額外打包外部 plugins/" -ForegroundColor Cyan
 
 Write-Host "`n==========================================================" -ForegroundColor Green
 Write-Host " 本地打包與部署完成！" -ForegroundColor Green

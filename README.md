@@ -58,15 +58,15 @@ Download the `.AppImage` (portable) or `.deb` package (Debian/Ubuntu) from [GitH
 - **System-Native Drag & Drop**: Drag files between panes/tabs/bookmarks, drag files in from Windows Explorer / macOS Finder / Linux file managers, and drag files out to external apps (media players, browsers, editors).
 
 ### Rich Preview Plugins & Batch Tools
-- **Micro-Kernel Plugin Architecture (`plugins/`, `src/plugins/`)**:
-  - Built-in & modular previewers for **PDF** (zoom, rotate, password-protected PDFs), **Images/SVG**, **Audio/Video**, **Markdown** (rendered & raw), and **Source Code** (syntax highlighting & line numbers).
-  - Hot-pluggable `.rfmp` plugin packages with Zip Slip protection and configurable preview size limits (default 5 MB).
+- **Modular Built-in Preview Architecture (`plugins/`, `src/plugins/`)**:
+  - Compile-time bundled previewers for **PDF** (magic-header `%PDF-` validation, zoom, rotate, password-protected PDFs), **Images/SVG**, **Audio/Video**, **Markdown** (rendered & raw), and **Source Code** (syntax highlighting & line numbers).
+  - Individually toggleable in Settings with configurable preview size limits (default 5 MB) — zero runtime `eval` or untrusted third-party JS plugin execution.
 - **Properties / Details Dialog (`Alt+Enter`)**: Recursive folder size statistics, symlink targets, file attributes, and one-click **MD5 / SHA-256 / CRC32** checksum calculation.
 - **Batch Rename Tool (`Ctrl+Shift+R`)**: Search & replace (plain text & Regex capture groups), dynamic variables (`{date}`, `{name}`, `{ext}`), case transforms, zero-padded numbering, conflict preview, two-phase atomic execution, and one-click Undo.
 - **Portable & Installed Modes**: Automatically stores `settings.json`, `logs/`, and `plugins/` alongside the executable when writable, or in standard OS user config directories (`%LOCALAPPDATA%\rust-file-manager` on Windows) when installed in read-only locations.
 
 ### Security & Diagnostics
-- **Strict Content Security Policy (CSP)**: Restricts WebView script execution to `'self'` (`src-tauri/tauri.conf.json`).
+- **Strict Content Security Policy (CSP) & Local-Only Asset Scope**: Enforces `script-src 'self'` (no `'unsafe-eval'`), `object-src 'none'`, `frame-src 'self' blob:`, and excludes SMB/UNC network wildcards from `assetProtocol.scope` (`src-tauri/tauri.conf.json`).
 - **Zip Slip & Path Traversal Protection**: Validates archive entries before extraction (`validate_archive_entries_list`) and blocks illegal filenames and Windows reserved device names (`CON`, `PRN`, `NUL`, `COM1-9`, `LPT1-9`).
 - **Command Injection Prevention**: All external process invocations pass arguments as arrays (`Command::new().args([...])`), never via shell string concatenation.
 - **Structured JSONL Diagnostics (`src-tauri/src/logger.rs`)**: Rotating JSON Lines logs (`logs/rfm.jsonl`) with configurable log level (default `ERROR`), global panic hooks, corrupted config backup, and an in-app log viewer.
@@ -101,12 +101,12 @@ All shortcuts are customizable in Settings.
 ```text
 rust_file_manager/
 ├── .github/workflows/       # CI checks (ci.yml) & multi-platform release builds (release.yml)
-├── plugins/                 # Modular preview plugins (.rfmp packages)
+├── plugins/                 # Built-in modular preview components (compiled into the bundle)
 ├── scripts/                 # Cross-platform environment setup & release packaging scripts
 ├── src/                     # React 18 + TypeScript frontend
 │   ├── components/          # FilePane, TabBar, PreviewPanel, QueueDrawer, Modals
 │   ├── i18n/                # Localization (auto-detects OS locale: English / Traditional Chinese)
-│   ├── plugins/             # Plugin host SDK, loader, registry & built-in previewers
+│   ├── plugins/             # Preview plugin registry & built-in previewers
 │   ├── store/               # Zustand state management & settings persistence
 │   └── utils/               # Keyboard navigation, marquee selection, type-ahead & formatters
 └── src-tauri/               # Rust Tauri 2.x backend
