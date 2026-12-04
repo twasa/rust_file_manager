@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-04
+
+### Security
+- **移除執行期動態外部 JS 外掛並收緊 WebView CSP** (`src-tauri/tauri.conf.json`, `plugins/pdf/PdfPreviewComponent.tsx`, `src/plugins/`):
+  - 移除執行期載入外部 `.rfmp`/`.zip` JavaScript 外掛機制（拔除 `new Function`、`window.RFM.TauriCore` 與 `plugins_ops.rs`），完整保留 5 大編譯期靜態內建預覽器（PDF、圖片/SVG、影音、Markdown、程式碼）及設定頁開關。
+  - 將 Tauri CSP 收緊為 `script-src 'self'`（移除 `'unsafe-eval'`、`asset:`、`blob:`）、`object-src 'none'`、`frame-src 'self' blob:`；自 `assetProtocol.scope` 移除 SMB/UNC 萬用路徑（`\\*`、`\\?\UNC\**`）。
+  - `PdfPreviewComponent` 強制檢查 `%PDF-` 檔頭簽章，並移除驗證/載入失敗時回退至原始 `assetUrl` 的不安全降級。
+- **純 Rust 安全壓縮與解壓縮引擎** (`src-tauri/src/system_ops.rs`, `src-tauri/Cargo.toml`):
+  - 以純 Rust 套件 `zip` (v9)、`tar`、`flate2` 全面取代外部 `tar` CLI 呼叫，原生安全支援 `.zip`、`.tar`、`.tar.gz`、`.tgz`。
+  - 根除 `-` 開頭檔名參數注入、TOCTOU 競態、Symlink/Hardlink Slip 與 Zip Bomb（實作 50,000 筆條目與 4 GiB 解壓總容量串流上限）。
+- **顯式可攜模式 (`portable.flag`) 與後端 OS/IPC 邊界加固** (`src-tauri/src/logger.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/clipboard_ops.rs`, `src-tauri/src/fs_ops.rs`, `src-tauri/src/queue.rs`):
+  - 可攜模式改為須在執行檔同層放置 `portable.flag`（Portable ZIP 與 Scoop 安裝包自動內附）或設定 `RFM_PORTABLE=1` 才啟用，防範於 `Downloads/` 執行遭同目錄劫持。
+  - 修補 macOS `osascript` 命令注入（改由 `-- <argv>` 傳參）、Linux 剪貼簿改以 `stdin` 寫入（`wl-copy`/`xclip`）、補齊 Windows FFI `GlobalFree`/`GlobalSize` 邊界檢查，並以 `windows-sys` 取代手寫 Win32 `extern "system"` 宣告。
+  - 限制 `read_file_preview` 的 `max_bytes` 上限於 `[1 KiB, 100 MiB]`、限制直接 `cmd_save_config_file`/`cmd_load_config_file` IPC 僅能操作預設設定檔（自訂匯入/匯出統一經由 OS 原生對話框），且刪除/傳輸優先檢查 `symlink_metadata` 不誤刪符號連結目標。
+- **CI/CD 與軟體供應鏈安全** (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `src-tauri/Cargo.lock`):
+  - CI 新增 `security-audit` 任務（`npm audit --omit=dev --audit-level=high` 與 SHA 釘選之 `rustsec/audit-check`），並升級 `zip`、`lru`、`cookie`、`url`、`pin-project-lite` 清零所有 RustSec 安全公告。
+  - 將第三方 `vedantmgoyal9/winget-releaser` 釘選至完整 Commit SHA，並將 `release.yml` 推送 Scoop/Homebrew 的憑證由 URL 內嵌改為 `http.extraHeader` 傳遞。
+
 ## [0.8.1] - 2026-12-04
 
 ### Added

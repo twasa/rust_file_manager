@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-04
+
+### Security
+- **Removed Runtime Dynamic JS Plugins & Hardened WebView CSP** (`src-tauri/tauri.conf.json`, `plugins/pdf/PdfPreviewComponent.tsx`, `src/plugins/`):
+  - Removed runtime execution of untrusted external `.rfmp`/`.zip` JavaScript plugins (`new Function`, `window.RFM.TauriCore`, `plugins_ops.rs`) while keeping all 5 statically compiled built-in previewers (PDF, Image/SVG, Audio/Video, Markdown, Code) intact and toggleable in Settings.
+  - Tightened Tauri CSP to `script-src 'self'` (removed `'unsafe-eval'`, `asset:`, `blob:`), `object-src 'none'`, and `frame-src 'self' blob:`; removed SMB/UNC wildcards (`\\*`, `\\?\UNC\**`) from `assetProtocol.scope`.
+  - Added strict `%PDF-` magic-header validation in `PdfPreviewComponent` and removed unsafe fallback to raw `assetUrl` inside `<iframe>`.
+- **Pure-Rust Safe Archive Engine** (`src-tauri/src/system_ops.rs`, `src-tauri/Cargo.toml`):
+  - Replaced external `tar` CLI invocations with pure-Rust `zip` (v9), `tar`, and `flate2` crates supporting `.zip`, `.tar`, `.tar.gz`, and `.tgz`.
+  - Eliminated CLI argument injection on `-`-prefixed filenames, TOCTOU races, Symlink/Hardlink Slip, and Zip Bombs (enforcing 50,000-entry and 4 GiB uncompressed ceilings via bounded streaming reads).
+- **Explicit Portable Mode & OS/IPC Boundary Hardening** (`src-tauri/src/logger.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/clipboard_ops.rs`, `src-tauri/src/fs_ops.rs`, `src-tauri/src/queue.rs`):
+  - Portable storage beside the executable now requires an explicit `portable.flag` file (bundled automatically in Portable ZIP and Scoop installs) or `RFM_PORTABLE=1`, preventing `Downloads/` hijacking.
+  - Fixed macOS AppleScript command injection in clipboard copy (`osascript ... -- <argv>`), switched Linux clipboard copy to `stdin` piping (`wl-copy`/`xclip`), added Windows FFI `GlobalFree`/`GlobalSize` guards, and replaced hand-written Win32 `extern "system"` declarations with `windows-sys`.
+  - Clamped `read_file_preview` `max_bytes` to `[1 KiB, 100 MiB]`, restricted direct `cmd_save_config_file`/`cmd_load_config_file` IPC to the default settings file (custom export/import paths continue through native `rfd::FileDialog`), and made deletion/transfer check `symlink_metadata` first so symlinks are never followed.
+- **CI/CD & Supply-Chain Security** (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `src-tauri/Cargo.lock`):
+  - Added CI `security-audit` job (`npm audit --omit=dev --audit-level=high` + SHA-pinned `rustsec/audit-check`) and upgraded `zip`, `lru`, `cookie`, `url`, and `pin-project-lite` to resolve all RustSec advisories.
+  - Pinned third-party `vedantmgoyal9/winget-releaser` to a full commit SHA and switched Scoop/Homebrew tap git push authentication in `release.yml` from inline URL credentials to `http.extraHeader`.
+
 ## [0.8.1] - 2026-12-04
 
 ### Added
