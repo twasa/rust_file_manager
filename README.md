@@ -67,7 +67,7 @@ Download the `.AppImage` (portable) or `.deb` package (Debian/Ubuntu) from [GitH
 
 ### Security & Diagnostics
 - **Strict Content Security Policy (CSP) & Local-Only Asset Scope**: Enforces `script-src 'self'` (no `'unsafe-eval'`), `object-src 'none'`, `frame-src 'self' blob:`, and excludes SMB/UNC network wildcards from `assetProtocol.scope` (`src-tauri/tauri.conf.json`).
-- **Zip Slip & Path Traversal Protection**: Validates archive entries before extraction (`validate_archive_entries_list`) and blocks illegal filenames and Windows reserved device names (`CON`, `PRN`, `NUL`, `COM1-9`, `LPT1-9`).
+- **Pure-Rust Safe Archive Engine (`zip` + `tar` + `flate2`)**: Extracts `.zip`, `.tar`, `.tar.gz`, and `.tgz` in-process without spawning external `tar` CLIs — blocking Zip Slip, Symlink/Hardlink Slip, CLI argument injection, Zip Bombs (entry & byte limits), and Windows reserved device names (`CON`, `PRN`, `NUL`, `COM1-9`, `LPT1-9`).
 - **Command Injection Prevention**: All external process invocations pass arguments as arrays (`Command::new().args([...])`), never via shell string concatenation.
 - **Structured JSONL Diagnostics (`src-tauri/src/logger.rs`)**: Rotating JSON Lines logs (`logs/rfm.jsonl`) with configurable log level (default `ERROR`), global panic hooks, corrupted config backup, and an in-app log viewer.
 

@@ -1,12 +1,19 @@
 use crate::models::{normalize_path_str, FileChecksumResult};
 use crc32fast::Hasher as Crc32Hasher;
+use flate2::read::GzDecoder;
 use md5::Md5;
 use sha2::{Digest, Sha256};
-use std::fs;
-use std::io::Read;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
+use walkdir::WalkDir;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+const MAX_ARCHIVE_ENTRIES: usize = 50_000;
+const MAX_ARCHIVE_UNCOMPRESSED_BYTES: u64 = 4 * 1024 * 1024 * 1024; // 4 GiB Zip Bomb ceiling
 
 /// 驗證單一檔案或目錄名稱是否安全（禁止路徑穿越 `..`、斜線、控制字元與 Windows 保留設備名）
 pub fn validate_safe_entry_name(name: &str) -> Result<String, String> {
@@ -228,90 +235,421 @@ pub fn reveal_in_os_shell(raw_path: &str) -> Result<(), String> {
     }
 }
 
-/// 跨平台壓縮或解壓縮檔案（內建預檢防範 Zip Slip 路徑穿越攻擊）
-pub fn extract_archive_to_dir(archive_path: &str, dest_dir: Option<String>) -> Result<String, String> {
+/// 驗證壓縮檔內的單一相對路徑（防範 Zip Slip、絕對路徑、磁碟代號與 Windows 保留設備名）
+pub fn validate_archive_relative_path(raw_entry: &str) -> Result<PathBuf, String> {
+    let trimmed = raw_entry.trim();
+    if trimmed.is_empty() {
+        return Err("Security block (Zip Slip protection): empty archive entry path".to_string());
+    }
+    if trimmed.starts_with('/') || trimmed.starts_with('\\') || trimmed.contains(':') || trimmed.contains('\0') {
+        return Err(format!(
+            "Security block (Zip Slip protection): archive contains absolute or invalid path entry \"{}\"",
+            trimmed
+        ));
+    }
+
+    let normalized = trimmed.replace('\\', "/");
+    let stripped = normalized.trim_end_matches('/');
+    if stripped.is_empty() {
+        return Ok(PathBuf::new());
+    }
+
+    let mut safe_rel = PathBuf::new();
+    for comp in Path::new(stripped).components() {
+        match comp {
+            Component::CurDir => {}
+            Component::Normal(seg) => {
+                let seg_str = seg.to_string_lossy();
+                let validated = validate_safe_entry_name(&seg_str).map_err(|e| {
+                    format!(
+                        "Security block (Zip Slip protection): invalid archive entry segment \"{}\" ({})",
+                        trimmed, e
+                    )
+                })?;
+                safe_rel.push(validated);
+            }
+            Component::ParentDir => {
+                return Err(format!(
+                    "Security block (Zip Slip protection): archive contains parent traversal entry \"{}\"",
+                    trimmed
+                ));
+            }
+            Component::RootDir | Component::Prefix(_) => {
+                return Err(format!(
+                    "Security block (Zip Slip protection): archive contains root path entry \"{}\"",
+                    trimmed
+                ));
+            }
+        }
+    }
+
+    Ok(safe_rel)
+}
+
+/// 確保解析後的父目錄完全位於目標解壓根目錄內，且路徑中不含任何符號連結
+fn ensure_contained_parent_dir(canon_root: &Path, target_path: &Path) -> Result<(), String> {
+    let parent = target_path
+        .parent()
+        .ok_or_else(|| "Failed to resolve parent directory for archive entry".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("Failed to create extraction subdirectory: {}", e))?;
+    let canon_parent = fs::canonicalize(parent)
+        .map_err(|e| format!("Failed to canonicalize extraction directory: {}", e))?;
+    if !canon_parent.starts_with(canon_root) {
+        return Err("Security block: extracted path escapes target directory".to_string());
+    }
+    Ok(())
+}
+
+/// 以位元組上限安全串流複製，防範偽造檔頭之 Zip Bomb 攻擊
+fn copy_bounded<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    total_written: &mut u64,
+    max_total_bytes: u64,
+) -> Result<(), String> {
+    let remaining = max_total_bytes.saturating_sub(*total_written);
+    let mut limited = reader.take(remaining.saturating_add(1));
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = limited
+            .read(&mut buf)
+            .map_err(|e| format!("Failed to read archive entry data: {}", e))?;
+        if n == 0 {
+            break;
+        }
+        *total_written = total_written.saturating_add(n as u64);
+        if *total_written > max_total_bytes {
+            return Err(format!(
+                "Security block (Zip Bomb protection): extracted size exceeds limit ({} bytes)",
+                max_total_bytes
+            ));
+        }
+        writer
+            .write_all(&buf[..n])
+            .map_err(|e| format!("Failed to write extracted file: {}", e))?;
+    }
+    Ok(())
+}
+
+fn extract_zip_with_limits(
+    archive: &Path,
+    out_dir: &Path,
+    max_entries: usize,
+    max_total_bytes: u64,
+) -> Result<(), String> {
+    let file = File::open(archive).map_err(|e| format!("Failed to open zip archive: {}", e))?;
+    let mut zip = ZipArchive::new(file)
+        .map_err(|e| format!("Failed to read zip archive structure: {}", e))?;
+
+    if zip.len() > max_entries {
+        return Err(format!(
+            "Security block (Zip Bomb protection): archive contains too many entries ({} > {})",
+            zip.len(),
+            max_entries
+        ));
+    }
+
+    fs::create_dir_all(out_dir)
+        .map_err(|e| format!("Failed to create extraction directory: {}", e))?;
+    let canon_root = fs::canonicalize(out_dir)
+        .map_err(|e| format!("Failed to canonicalize extraction directory: {}", e))?;
+
+    let mut total_written: u64 = 0;
+
+    for i in 0..zip.len() {
+        let mut entry = zip
+            .by_index(i)
+            .map_err(|e| format!("Failed to read zip entry #{}: {}", i, e))?;
+
+        let raw_name = entry.name().to_string();
+
+        // 拒絕符號連結與非一般檔案（防範 Symlink Slip / 特殊裝置檔）
+        if entry.is_symlink() {
+            return Err(format!(
+                "Security block (Symlink Slip protection): archive contains symbolic link \"{}\"",
+                raw_name
+            ));
+        }
+        if let Some(mode) = entry.unix_mode() {
+            let file_type = mode & 0o170000;
+            if file_type != 0 && file_type != 0o100000 && file_type != 0o040000 {
+                return Err(format!(
+                    "Security block (Symlink Slip protection): archive contains disallowed special entry \"{}\"",
+                    raw_name
+                ));
+            }
+        }
+
+        let rel_path = validate_archive_relative_path(&raw_name)?;
+        if rel_path.as_os_str().is_empty() {
+            continue;
+        }
+
+        let target_path = canon_root.join(&rel_path);
+        if entry.is_dir() {
+            fs::create_dir_all(&target_path)
+                .map_err(|e| format!("Failed to create directory: {}", e))?;
+            let canon_dir = fs::canonicalize(&target_path)
+                .map_err(|e| format!("Failed to verify extracted directory: {}", e))?;
+            if !canon_dir.starts_with(&canon_root) {
+                return Err("Security block: extracted directory escapes target directory".to_string());
+            }
+        } else {
+            ensure_contained_parent_dir(&canon_root, &target_path)?;
+            if let Ok(meta) = fs::symlink_metadata(&target_path) {
+                if meta.file_type().is_symlink() {
+                    return Err("Security block: refusing to overwrite symbolic link".to_string());
+                }
+            }
+            let mut out_file = File::create(&target_path)
+                .map_err(|e| format!("Failed to create extracted file: {}", e))?;
+            copy_bounded(&mut entry, &mut out_file, &mut total_written, max_total_bytes)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn extract_tar_reader_with_limits<R: Read>(
+    reader: R,
+    out_dir: &Path,
+    max_entries: usize,
+    max_total_bytes: u64,
+) -> Result<(), String> {
+    let mut tar = tar::Archive::new(reader);
+    fs::create_dir_all(out_dir)
+        .map_err(|e| format!("Failed to create extraction directory: {}", e))?;
+    let canon_root = fs::canonicalize(out_dir)
+        .map_err(|e| format!("Failed to canonicalize extraction directory: {}", e))?;
+
+    let entries = tar
+        .entries()
+        .map_err(|e| format!("Failed to read tar archive entries: {}", e))?;
+
+    let mut entry_count: usize = 0;
+    let mut total_written: u64 = 0;
+
+    for entry_res in entries {
+        entry_count += 1;
+        if entry_count > max_entries {
+            return Err(format!(
+                "Security block (Zip Bomb protection): archive contains too many entries (> {})",
+                max_entries
+            ));
+        }
+
+        let mut entry = entry_res
+            .map_err(|e| format!("Failed to inspect tar entry: {}", e))?;
+        let entry_type = entry.header().entry_type();
+
+        let raw_path = entry
+            .path()
+            .map_err(|e| format!("Failed to decode tar entry path: {}", e))?
+            .to_string_lossy()
+            .to_string();
+
+        match entry_type {
+            tar::EntryType::Symlink | tar::EntryType::Link => {
+                return Err(format!(
+                    "Security block (Symlink Slip protection): archive contains link entry \"{}\"",
+                    raw_path
+                ));
+            }
+            tar::EntryType::Char | tar::EntryType::Block | tar::EntryType::Fifo => {
+                return Err(format!(
+                    "Security block: archive contains special device entry \"{}\"",
+                    raw_path
+                ));
+            }
+            tar::EntryType::Directory => {
+                let rel_path = validate_archive_relative_path(&raw_path)?;
+                if rel_path.as_os_str().is_empty() {
+                    continue;
+                }
+                let target_path = canon_root.join(&rel_path);
+                fs::create_dir_all(&target_path)
+                    .map_err(|e| format!("Failed to create directory: {}", e))?;
+                let canon_dir = fs::canonicalize(&target_path)
+                    .map_err(|e| format!("Failed to verify extracted directory: {}", e))?;
+                if !canon_dir.starts_with(&canon_root) {
+                    return Err("Security block: extracted directory escapes target directory".to_string());
+                }
+            }
+            tar::EntryType::Regular | tar::EntryType::Continuous => {
+                let rel_path = validate_archive_relative_path(&raw_path)?;
+                if rel_path.as_os_str().is_empty() {
+                    continue;
+                }
+                let target_path = canon_root.join(&rel_path);
+                ensure_contained_parent_dir(&canon_root, &target_path)?;
+                if let Ok(meta) = fs::symlink_metadata(&target_path) {
+                    if meta.file_type().is_symlink() {
+                        return Err("Security block: refusing to overwrite symbolic link".to_string());
+                    }
+                }
+                let mut out_file = File::create(&target_path)
+                    .map_err(|e| format!("Failed to create extracted file: {}", e))?;
+                copy_bounded(&mut entry, &mut out_file, &mut total_written, max_total_bytes)?;
+            }
+            // 忽略 PAX / GNU metadata header 條目
+            _ => {}
+        }
+    }
+
+    Ok(())
+}
+
+/// 純 Rust 跨平台安全解壓縮（支援 `.zip`, `.tar`, `.tar.gz`, `.tgz`，防範 Zip Slip、Symlink Slip、參數注入與 Zip Bomb）
+pub fn extract_archive_with_limits(
+    archive_path: &str,
+    dest_dir: Option<String>,
+    max_entries: usize,
+    max_total_bytes: u64,
+) -> Result<String, String> {
     let archive = PathBuf::from(archive_path);
     if !archive.is_file() {
         return Err("Archive file does not exist".to_string());
     }
 
-    // 1. 解壓縮前先執行 `tar -tf` 檢視內部項目清單，防範 Zip Slip (如 `../../evil`)
-    let list_output = Command::new("tar")
-        .args(["-tf", &archive.to_string_lossy()])
-        .output()
-        .map_err(|e| format!("Failed to inspect archive structure: {}", e))?;
-
-    if !list_output.status.success() {
-        return Err("Failed to read archive entries; file may be corrupted or unsupported".to_string());
-    }
-
-    let entries_str = String::from_utf8_lossy(&list_output.stdout);
-    validate_archive_entries_list(&entries_str)?;
+    let file_name_lower = archive
+        .file_name()
+        .map(|s| s.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
 
     let parent = archive
         .parent()
         .ok_or_else(|| "Failed to resolve archive parent directory".to_string())?;
-    let stem = archive
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "extracted".to_string());
+    let stem = if file_name_lower.ends_with(".tar.gz") {
+        let fname = archive
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "extracted".to_string());
+        fname[..fname.len().saturating_sub(7)].to_string()
+    } else {
+        archive
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "extracted".to_string())
+    };
+    let safe_stem = if stem.trim().is_empty() {
+        "extracted".to_string()
+    } else {
+        stem
+    };
 
     let out_dir = match dest_dir {
         Some(d) if !d.trim().is_empty() => PathBuf::from(d),
-        _ => parent.join(stem),
+        _ => parent.join(safe_stem),
     };
 
-    fs::create_dir_all(&out_dir).map_err(|e| format!("Failed to create extraction directory: {}", e))?;
-
-    // 2. 驗證通過後才實際執行解壓縮
-    let status = Command::new("tar")
-        .args([
-            "-xf",
-            &archive.to_string_lossy(),
-            "-C",
-            &out_dir.to_string_lossy(),
-        ])
-        .status()
-        .map_err(|e| format!("Failed to execute archive extractor: {}", e))?;
-
-    if !status.success() {
-        return Err("Archive extraction exited with non-zero status; check archive format".to_string());
+    if file_name_lower.ends_with(".zip") {
+        extract_zip_with_limits(&archive, &out_dir, max_entries, max_total_bytes)?;
+    } else if file_name_lower.ends_with(".tar.gz") || file_name_lower.ends_with(".tgz") {
+        let file = File::open(&archive).map_err(|e| format!("Failed to open archive: {}", e))?;
+        let decoder = GzDecoder::new(file);
+        extract_tar_reader_with_limits(decoder, &out_dir, max_entries, max_total_bytes)?;
+    } else if file_name_lower.ends_with(".tar") {
+        let file = File::open(&archive).map_err(|e| format!("Failed to open archive: {}", e))?;
+        extract_tar_reader_with_limits(file, &out_dir, max_entries, max_total_bytes)?;
+    } else {
+        return Err(
+            "Unsupported archive format (supported: .zip, .tar, .tar.gz, .tgz)".to_string(),
+        );
     }
 
     Ok(normalize_path_str(&out_dir))
 }
 
-/// 將選取的多個檔案或目錄壓縮為 `.zip` 壓縮檔
+/// 跨平台安全解壓縮入口（套用預設 Zip Bomb 上限）
+pub fn extract_archive_to_dir(archive_path: &str, dest_dir: Option<String>) -> Result<String, String> {
+    extract_archive_with_limits(
+        archive_path,
+        dest_dir,
+        MAX_ARCHIVE_ENTRIES,
+        MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+    )
+}
+
+/// 純 Rust 將選取的多個檔案或目錄壓縮為 `.zip` 壓縮檔（不呼叫外部 CLI，杜絕參數注入與符號連結跟隨）
 pub fn compress_items_to_zip(sources: &[String], output_zip_path: &str) -> Result<String, String> {
     if sources.is_empty() {
         return Err("No items selected for compression".to_string());
     }
     let out_pb = PathBuf::from(output_zip_path);
-    let first_parent = PathBuf::from(&sources[0])
-        .parent()
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("."));
+    if let Some(parent) = out_pb.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create output directory: {}", e))?;
+    }
 
-    let mut cmd = Command::new("tar");
-    cmd.current_dir(&first_parent)
-        .arg("-a")
-        .arg("-cf")
-        .arg(&out_pb);
+    let out_file = File::create(&out_pb)
+        .map_err(|e| format!("Failed to create zip output file: {}", e))?;
+    let mut zip_writer = ZipWriter::new(out_file);
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
     for src in sources {
-        let p = PathBuf::from(src);
-        if let Some(name) = p.file_name() {
-            cmd.arg(name);
+        let src_path = PathBuf::from(src);
+        let sym_meta = fs::symlink_metadata(&src_path)
+            .map_err(|e| format!("Failed to inspect source \"{}\": {}", src, e))?;
+        if sym_meta.file_type().is_symlink() {
+            // 安全略過符號連結，避免將外部敏感目錄打包進壓縮檔
+            continue;
+        }
+
+        let base_name = src_path
+            .file_name()
+            .ok_or_else(|| format!("Invalid source path: {}", src))?
+            .to_string_lossy()
+            .to_string();
+
+        if sym_meta.is_file() {
+            zip_writer
+                .start_file(&base_name, options)
+                .map_err(|e| format!("Failed to add file to zip: {}", e))?;
+            let mut f = File::open(&src_path)
+                .map_err(|e| format!("Failed to read source file: {}", e))?;
+            io::copy(&mut f, &mut zip_writer)
+                .map_err(|e| format!("Failed to write file into zip: {}", e))?;
+        } else if sym_meta.is_dir() {
+            for entry in WalkDir::new(&src_path).follow_links(false).into_iter().filter_map(|e| e.ok()) {
+                let entry_path = entry.path();
+                if entry.file_type().is_symlink() {
+                    continue;
+                }
+                let rel = entry_path
+                    .strip_prefix(&src_path)
+                    .map_err(|e| e.to_string())?;
+                let zip_entry_name = if rel.as_os_str().is_empty() {
+                    format!("{}/", base_name)
+                } else {
+                    let rel_str = rel.to_string_lossy().replace('\\', "/");
+                    if entry.file_type().is_dir() {
+                        format!("{}/{}/", base_name, rel_str)
+                    } else {
+                        format!("{}/{}", base_name, rel_str)
+                    }
+                };
+
+                if entry.file_type().is_dir() {
+                    zip_writer
+                        .add_directory(&zip_entry_name, options)
+                        .map_err(|e| format!("Failed to add directory to zip: {}", e))?;
+                } else if entry.file_type().is_file() {
+                    zip_writer
+                        .start_file(&zip_entry_name, options)
+                        .map_err(|e| format!("Failed to add file to zip: {}", e))?;
+                    let mut f = File::open(entry_path)
+                        .map_err(|e| format!("Failed to read source file: {}", e))?;
+                    io::copy(&mut f, &mut zip_writer)
+                        .map_err(|e| format!("Failed to write file into zip: {}", e))?;
+                }
+            }
         }
     }
 
-    let status = cmd
-        .status()
-        .map_err(|e| format!("Failed to invoke system archive tool: {}", e))?;
-
-    if !status.success() {
-        return Err("Failed to create archive".to_string());
-    }
+    zip_writer
+        .finish()
+        .map_err(|e| format!("Failed to finalize zip archive: {}", e))?;
 
     Ok(normalize_path_str(&out_pb))
 }
@@ -347,5 +685,137 @@ mod tests {
         assert!(validate_safe_entry_name("sub\\file.txt").is_err());
         assert!(validate_safe_entry_name("CON.txt").is_err());
         assert!(validate_safe_entry_name("nul").is_err());
+    }
+
+    #[test]
+    fn test_pure_rust_zip_roundtrip_including_dash_prefixed_filenames() {
+        let temp_root = std::env::temp_dir().join(format!("rfm_zip_rt_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(temp_root.join("sub")).unwrap();
+
+        let dash_file = temp_root.join("--checkpoint-action=exec=sh.txt");
+        let nested_file = temp_root.join("sub").join("hello.txt");
+        fs::write(&dash_file, b"safe dash content").unwrap();
+        fs::write(&nested_file, b"nested content").unwrap();
+
+        let zip_path = temp_root.join("out.zip");
+        let res = compress_items_to_zip(
+            &[
+                dash_file.to_string_lossy().to_string(),
+                temp_root.join("sub").to_string_lossy().to_string(),
+            ],
+            &zip_path.to_string_lossy(),
+        );
+        assert!(res.is_ok(), "compress failed: {:?}", res);
+
+        let extract_dir = temp_root.join("extracted");
+        let ext_res = extract_archive_to_dir(
+            &zip_path.to_string_lossy(),
+            Some(extract_dir.to_string_lossy().to_string()),
+        );
+        assert!(ext_res.is_ok(), "extract failed: {:?}", ext_res);
+        assert_eq!(
+            fs::read_to_string(extract_dir.join("--checkpoint-action=exec=sh.txt")).unwrap(),
+            "safe dash content"
+        );
+        assert_eq!(
+            fs::read_to_string(extract_dir.join("sub").join("hello.txt")).unwrap(),
+            "nested content"
+        );
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn test_zip_slip_and_symlink_slip_blocked_in_pure_rust_extractor() {
+        let temp_root = std::env::temp_dir().join(format!("rfm_zip_sec_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_root).unwrap();
+
+        // 1. Zip Slip archive
+        let slip_zip = temp_root.join("slip.zip");
+        {
+            let f = File::create(&slip_zip).unwrap();
+            let mut zw = ZipWriter::new(f);
+            zw.start_file("../escaped.txt", SimpleFileOptions::default()).unwrap();
+            zw.write_all(b"evil").unwrap();
+            zw.finish().unwrap();
+        }
+        let out_slip = temp_root.join("out_slip");
+        let err = extract_archive_to_dir(
+            &slip_zip.to_string_lossy(),
+            Some(out_slip.to_string_lossy().to_string()),
+        )
+        .unwrap_err();
+        assert!(err.contains("Zip Slip"), "unexpected err: {}", err);
+        assert!(!temp_root.join("escaped.txt").exists());
+
+        // 2. Symlink Slip inside tar.gz
+        let symlink_tgz = temp_root.join("symlink.tar.gz");
+        {
+            let f = File::create(&symlink_tgz).unwrap();
+            let enc = flate2::write::GzEncoder::new(f, flate2::Compression::default());
+            let mut tb = tar::Builder::new(enc);
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Symlink);
+            header.set_size(0);
+            header.set_cksum();
+            tb.append_link(&mut header, "escape_link", "/etc").unwrap();
+            tb.finish().unwrap();
+        }
+        let out_sym = temp_root.join("out_sym");
+        let err = extract_archive_to_dir(
+            &symlink_tgz.to_string_lossy(),
+            Some(out_sym.to_string_lossy().to_string()),
+        )
+        .unwrap_err();
+        assert!(err.contains("Symlink Slip"), "unexpected err: {}", err);
+
+        // 3. Zip Bomb byte ceiling
+        let bomb_zip = temp_root.join("bomb.zip");
+        {
+            let f = File::create(&bomb_zip).unwrap();
+            let mut zw = ZipWriter::new(f);
+            zw.start_file("big.txt", SimpleFileOptions::default()).unwrap();
+            zw.write_all(&vec![b'A'; 2048]).unwrap();
+            zw.finish().unwrap();
+        }
+        let out_bomb = temp_root.join("out_bomb");
+        let err = extract_archive_with_limits(
+            &bomb_zip.to_string_lossy(),
+            Some(out_bomb.to_string_lossy().to_string()),
+            100,
+            512,
+        )
+        .unwrap_err();
+        assert!(err.contains("Zip Bomb"), "unexpected err: {}", err);
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn test_tar_gz_roundtrip_extraction() {
+        let temp_root = std::env::temp_dir().join(format!("rfm_tgz_rt_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_root).unwrap();
+
+        let tgz_path = temp_root.join("bundle.tar.gz");
+        {
+            let f = File::create(&tgz_path).unwrap();
+            let enc = flate2::write::GzEncoder::new(f, flate2::Compression::default());
+            let mut tb = tar::Builder::new(enc);
+            let data = b"hello tar.gz";
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            tb.append_data(&mut header, "docs/readme.txt", &data[..]).unwrap();
+            tb.finish().unwrap();
+        }
+
+        let out_dir = extract_archive_to_dir(&tgz_path.to_string_lossy(), None).unwrap();
+        assert_eq!(
+            fs::read_to_string(PathBuf::from(&out_dir).join("docs").join("readme.txt")).unwrap(),
+            "hello tar.gz"
+        );
+
+        let _ = fs::remove_dir_all(&temp_root);
     }
 }
