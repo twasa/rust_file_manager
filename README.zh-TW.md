@@ -69,13 +69,14 @@
   - **圖片與向量圖預覽器 (`builtin.image`)**：支援 PNG, JPG, JPEG, WebP, GIF, SVG, BMP, ICO 等縮圖預覽、自適應 Fit / 原始尺寸縮放、即時解析度（寬×高 px）與檔案大小顯示。
   - **音訊與影片原生播放器 (`builtin.media`)**：支援 MP3, WAV, OGG, FLAC, MP4, WebM 等原生多媒體播放器、播放/暫停、時間進度條、音量調節與播放速度控制；透過 `controlsList="nodownload"` 與右鍵防護徹底消除本地檔案多餘之 Web「下載」選項，確保專業桌面控制項品質。
   - **Markdown 格式化排版預覽器 (`builtin.markdown`)**：支援 Markdown 即時結構排版（標題、粗斜體、引用、清單、GFM 規範表格）、原始碼 (Raw) 與排版視圖一鍵切換、全文一鍵複製。
-  - **原始碼與文字高亮預覽器 (`builtin.code`)**：核心輕量通用備援預覽器，支援常見程式語言（Rust, TS, JS, Python, JSON, CSS, Shell 等）行號對齊顯示、關鍵字語法上色與全文一鍵複製。
-- **預設 5 MB 預覽上限與自訂設定 (Default 5MB Preview Limit & User Configurable)**：
-  - 後端 `read_file_preview` 與多媒體預覽預設上限全面調升為 **5 MB**（相容普遍多媒體與豐富格式檔案）。
-  - **設定視窗自主配置**：於「設定 -> 外掛功能管理」中提供快捷預設按鈕（1 MB、2 MB、5 MB 預設、10 MB、20 MB、50 MB、100 MB），使用者可依硬體效能彈性配置，並持久化寫入 `settings.json`。
-  - **超額保護防禦**：當檔案大小超出設定之上限時，預覽面板呈現清晰防護提示與容量警示，並提供「強制載入預覽」與「以預設程式開啟」按鈕，防範非預期的超大檔案撐爆記憶體。
-- **大檔案分段動態載入 (Dynamic Paging & Load More)**：
-  - 文字與原始碼支援分段讀取，超出單次預覽範圍時底部提供「載入後續內容 (Load More)」按鈕，動態串接後續內容。
+  - **原始碼與文字高亮預覽器 (`builtin.code`)**：明確支援常見程式語言與設定檔副檔名（Rust, TS, JS, Python, JSON, CSV, LOG, CSS, Shell 等）及常見無副檔名檔案（`Dockerfile`、`Makefile`、`LICENSE`、`.gitignore`、`.env` 等），不再誤判 `.docx`/`.xlsx`/`.pptx` 等二進位文件；對純文字、超長單行與超大行數自動跳過 Regex 高亮以確保流暢。
+- **副檔名預覽閘門（額外允許／強制排除）與零卡頓防禦 (`src/utils/previewPolicy.ts`)**：
+  - 系統預設僅針對已啟用外掛與使用者自訂「額外允許副檔名」自動預覽；「強制排除副檔名」優先權最高，命中時一律略過讀檔。
+  - 點選未在允許清單內的檔案（如超大 `.efu` 純文字索引檔）時**不自動讀檔、不發送 IPC**，即時呈現檔案中繼資料並提供「以純文字預覽（首屏 64 KB）」（自動偵測二進位檔頭防亂碼）、「將 `.ext` 加入自動預覽」與「以預設程式開啟」快捷按鈕。
+  - 圖片、影音與 PDF 外掛改為直接使用 `FileEntry` 中繼資料，完全略過不必要的後端位元組讀取。
+- **預設 5 MB 預覽上限、64 KB 分段串流與 UTF-8 邊界對齊**：
+  - 超過 `maxPreviewSizeBytes`（設定頁支援 1 MB ~ 100 MB 快捷設定）時**於讀檔前直接攔截**，點擊「強制載入預覽」時文字類檔案也僅安全載入首屏 **64 KB**（搭配每次 `+64 KB` 載入更多與 100ms 選取防抖），徹底杜絕大檔凍結介面。
+  - Rust 後端 `read_file_preview` 與 `read_file_chunk` 內建 UTF-8 多位元組字元邊界安全截斷，跨區塊拼接中文與 Emoji 零亂碼。
 - **滑鼠拖曳自訂寬度 (Resizable Splitter)**：
   - 預覽面板左邊緣內建拖曳手把，可即時拖曳調整寬度（`260px ~ 800px`），並自動持久化儲存至 `settings.json`。
 - **多選項目統計總覽 (Multi-selection Summary)**：

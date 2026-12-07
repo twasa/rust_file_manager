@@ -9,6 +9,11 @@ import {
   Copy,
   Folder,
   AlertTriangle,
+  FileText,
+  PlusCircle,
+  ShieldOff,
+  Loader2,
+  Ban,
 } from "lucide-react";
 import {
   apiComputeChecksum,
@@ -18,10 +23,17 @@ import {
   apiReadFileChunk,
 } from "../api";
 import { formatBytes, formatDateTime } from "../utils/formatters";
+import {
+  INITIAL_TEXT_PREVIEW_BYTES,
+  PREVIEW_DEBOUNCE_MS,
+  TEXT_CHUNK_LOAD_BYTES,
+  evaluatePreviewPolicy,
+} from "../utils/previewPolicy";
 import { useAppStore } from "../store/useAppStore";
 import { useTranslation } from "../i18n";
 import { pluginRegistry } from "../plugins/registry";
 import "../plugins/builtin";
+import { CodePreviewComponent } from "../plugins/builtin/CodePreviewPlugin";
 import { FileEntryIcon } from "./FileEntryIcon";
 import type {
   FileChecksumResult,
@@ -47,45 +59,124 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   const setPanelWidth = useAppStore((s) => s.setPreviewPanelWidth);
   const pluginsConfig = useAppStore((s) => s.pluginsConfig);
   const maxPreviewSizeBytes = useAppStore((s) => s.maxPreviewSizeBytes);
+  const previewAllowedExtensions = useAppStore(
+    (s) => s.previewAllowedExtensions
+  );
+  const previewExcludedExtensions = useAppStore(
+    (s) => s.previewExcludedExtensions
+  );
+  const addPreviewAllowedExtension = useAppStore(
+    (s) => s.addPreviewAllowedExtension
+  );
+  const removePreviewExcludedExtension = useAppStore(
+    (s) => s.removePreviewExcludedExtension
+  );
 
   const [preview, setPreview] = useState<FilePreviewData | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
   const [checksum, setChecksum] = useState<FileChecksumResult | null>(null);
   const [loadingHash, setLoadingHash] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [forceLoadExceeded, setForceLoadExceeded] = useState(false);
+  const [manualTextPreview, setManualTextPreview] = useState(false);
 
   const singleEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
+
+  const matchedPlugin = useMemo(() => {
+    if (!singleEntry) return null;
+    return pluginRegistry.findMatchingPlugin(singleEntry, pluginsConfig);
+  }, [singleEntry, pluginsConfig]);
+
+  const previewDecision = useMemo(() => {
+    if (!singleEntry) return null;
+    return evaluatePreviewPolicy(singleEntry, {
+      matchedPlugin,
+      maxPreviewSizeBytes,
+      allowedExtensions: previewAllowedExtensions,
+      excludedExtensions: previewExcludedExtensions,
+    });
+  }, [
+    singleEntry,
+    matchedPlugin,
+    maxPreviewSizeBytes,
+    previewAllowedExtensions,
+    previewExcludedExtensions,
+  ]);
 
   useEffect(() => {
     setChecksum(null);
     setForceLoadExceeded(false);
-    if (!singleEntry) {
+    setManualTextPreview(false);
+    setPreview(null);
+    setLoadingPreview(false);
+  }, [singleEntry?.path]);
+
+  useEffect(() => {
+    if (!singleEntry || !previewDecision) {
       setPreview(null);
+      setLoadingPreview(false);
       return;
     }
+
+    const shouldReadBackend =
+      previewDecision.status === "directory" ||
+      manualTextPreview ||
+      (previewDecision.status === "auto_preview" &&
+        previewDecision.needsTextRead) ||
+      (previewDecision.status === "size_exceeded" &&
+        forceLoadExceeded &&
+        previewDecision.needsTextRead);
+
+    if (!shouldReadBackend) {
+      setPreview(null);
+      setLoadingPreview(false);
+      return;
+    }
+
     let cancelled = false;
-    apiReadFilePreview(singleEntry.path, maxPreviewSizeBytes)
-      .then((data) => {
-        if (!cancelled) setPreview(data);
-      })
-      .catch(() => {
-        if (!cancelled) setPreview(null);
-      });
+    const immediate = manualTextPreview || forceLoadExceeded;
+    setLoadingPreview(true);
+
+    const timer = setTimeout(
+      () => {
+        apiReadFilePreview(singleEntry.path, INITIAL_TEXT_PREVIEW_BYTES)
+          .then((data) => {
+            if (!cancelled) {
+              setPreview(data);
+              setLoadingPreview(false);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) {
+              setPreview(null);
+              setLoadingPreview(false);
+            }
+          });
+      },
+      immediate ? 0 : PREVIEW_DEBOUNCE_MS
+    );
+
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [singleEntry?.path, maxPreviewSizeBytes]);
+  }, [
+    singleEntry?.path,
+    previewDecision,
+    forceLoadExceeded,
+    manualTextPreview,
+  ]);
 
   const handleLoadMore = useCallback(async () => {
     if (!singleEntry || !preview || isLoadingMore) return;
     setIsLoadingMore(true);
     try {
       const currentOffset =
-        preview.loadedBytes || (preview.textPreview?.length ?? 0);
+        preview.loadedBytes ?? (preview.textPreview?.length ?? 0);
       const chunk = await apiReadFileChunk(
         singleEntry.path,
         currentOffset,
-        64 * 1024
+        TEXT_CHUNK_LOAD_BYTES
       );
       setPreview((prev) => {
         if (!prev) return prev;
@@ -131,11 +222,6 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
   };
-
-  const matchedPlugin = useMemo(() => {
-    if (!singleEntry) return null;
-    return pluginRegistry.findMatchingPlugin(singleEntry, pluginsConfig);
-  }, [singleEntry, pluginsConfig]);
 
   const multiStats = useMemo(() => {
     if (selectedEntries.length <= 1) return null;
@@ -302,23 +388,23 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
         </div>
       )}
 
-      {singleEntry && preview && (
+      {singleEntry && previewDecision && (
         <div className="flex-1 flex flex-col overflow-hidden min-h-0">
           <div className="p-3.5 border-b border-slate-800 bg-slate-950/40 flex items-start gap-3 shrink-0">
             <div className="p-2 rounded-lg bg-slate-800/80">
-              <FileEntryIcon kind={preview.kind} size={24} />
+              <FileEntryIcon kind={singleEntry.kind} size={24} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-white break-all leading-snug">
-                {preview.name}
+                {singleEntry.name}
               </div>
               <div className="text-[11px] text-slate-400 mt-0.5 uppercase">
-                {preview.kind === "directory"
+                {singleEntry.kind === "directory"
                   ? format(t.preview.dirItemCount, {
-                      count: preview.dirItemCount ?? 0,
+                      count: preview?.dirItemCount ?? 0,
                     })
-                  : `${t.entryKinds[preview.kind] || preview.kind} • ${formatBytes(
-                      preview.size
+                  : `${t.entryKinds[singleEntry.kind] || singleEntry.kind} • ${formatBytes(
+                      singleEntry.size
                     )}`}
               </div>
             </div>
@@ -328,7 +414,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
             <div className="flex justify-between text-[11px]">
               <span className="text-slate-400">{t.preview.modifiedTime}</span>
               <span className="text-slate-200 font-mono">
-                {formatDateTime(preview.modifiedMs)}
+                {formatDateTime(singleEntry.modifiedMs)}
               </span>
             </div>
             <div className="flex justify-between text-[11px] gap-2">
@@ -337,16 +423,16 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               </span>
               <span
                 className="text-slate-300 font-mono truncate"
-                title={preview.path}
+                title={singleEntry.path}
               >
-                {preview.path}
+                {singleEntry.path}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 pt-1.5">
               <button
                 type="button"
-                onClick={() => apiOpenItem(preview.path)}
+                onClick={() => apiOpenItem(singleEntry.path)}
                 className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]"
               >
                 <ExternalLink size={12} />
@@ -354,7 +440,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => apiOpenTerminal(preview.path)}
+                onClick={() => apiOpenTerminal(singleEntry.path)}
                 className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]"
               >
                 <Terminal size={12} />
@@ -363,8 +449,10 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText(preview.path);
-                  onNotify(format(t.toasts.pathCopied, { path: preview.path }));
+                  navigator.clipboard.writeText(singleEntry.path);
+                  onNotify(
+                    format(t.toasts.pathCopied, { path: singleEntry.path })
+                  );
                 }}
                 className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
                 title={t.preview.copyPathTooltip}
@@ -373,7 +461,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               </button>
             </div>
 
-            {preview.kind !== "directory" && (
+            {singleEntry.kind !== "directory" && (
               <div className="pt-1">
                 {!checksum ? (
                   <button
@@ -414,11 +502,149 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
           </div>
 
           <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
-            {preview.kind === "directory" ? (
+            {previewDecision.status === "directory" ? (
               <div className="text-slate-400 text-center py-8">
                 {t.preview.doubleClickToEnter}
               </div>
-            ) : singleEntry.size > maxPreviewSizeBytes && !forceLoadExceeded ? (
+            ) : manualTextPreview ? (
+              loadingPreview ? (
+                <div className="flex-1 flex items-center justify-center gap-2 text-slate-400 text-xs">
+                  <Loader2 size={14} className="animate-spin text-cyan-400" />
+                  <span>{t.preview.loadingPreview}</span>
+                </div>
+              ) : preview?.isBinary ? (
+                <div className="p-4 m-3 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-300 text-xs space-y-2.5">
+                  <div className="flex items-center gap-2 font-medium text-amber-300">
+                    <Ban size={15} className="shrink-0" />
+                    <span>{t.preview.binaryDetectedTitle}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {t.preview.binaryDetectedHint}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => apiOpenItem(singleEntry.path)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition-colors"
+                  >
+                    {t.preview.openWithDefaultBtn}
+                  </button>
+                </div>
+              ) : preview ? (
+                <CodePreviewComponent
+                  entry={singleEntry}
+                  previewData={preview}
+                  onNotify={onNotify}
+                  onLoadMore={handleLoadMore}
+                  isLoadingMore={isLoadingMore}
+                  hasMore={preview.hasMore}
+                />
+              ) : null
+            ) : previewDecision.status === "excluded" ? (
+              <div className="p-4 m-3 rounded-lg bg-slate-950/70 border border-slate-700/80 text-slate-200 text-xs space-y-2.5">
+                <div className="flex items-center gap-2 font-medium text-amber-300">
+                  <ShieldOff size={15} className="shrink-0" />
+                  <span>
+                    {format(t.preview.excludedTitle, {
+                      ext: previewDecision.ext,
+                    })}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {t.preview.excludedHint}
+                </p>
+                <div className="flex flex-col gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setManualTextPreview(true)}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-medium transition-colors"
+                  >
+                    <FileText size={13} />
+                    <span>{t.preview.previewAsTextBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      removePreviewExcludedExtension(previewDecision.ext);
+                      onNotify(
+                        format(t.preview.removedExcludedExtToast, {
+                          ext: previewDecision.ext,
+                        })
+                      );
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium transition-colors"
+                  >
+                    <PlusCircle size={13} />
+                    <span>
+                      {format(t.preview.removeExtFromExcludedBtn, {
+                        ext: previewDecision.ext,
+                      })}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => apiOpenItem(singleEntry.path)}
+                    className="w-full px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors"
+                  >
+                    {t.preview.openWithDefaultBtn}
+                  </button>
+                </div>
+              </div>
+            ) : previewDecision.status === "unlisted" ? (
+              <div className="p-4 m-3 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-200 text-xs space-y-2.5">
+                <div className="flex items-center gap-2 font-medium text-slate-200">
+                  <FileText size={15} className="text-slate-400 shrink-0" />
+                  <span>
+                    {previewDecision.ext
+                      ? format(t.preview.unlistedTitle, {
+                          ext: previewDecision.ext,
+                        })
+                      : t.preview.unlistedNoExtTitle}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {t.preview.unlistedHint}
+                </p>
+                <div className="flex flex-col gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setManualTextPreview(true)}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-medium transition-colors"
+                  >
+                    <FileText size={13} />
+                    <span>{t.preview.previewAsTextBtn}</span>
+                  </button>
+                  {previewDecision.ext && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addPreviewAllowedExtension(previewDecision.ext);
+                        onNotify(
+                          format(t.preview.addedExtToast, {
+                            ext: previewDecision.ext,
+                          })
+                        );
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium transition-colors"
+                    >
+                      <PlusCircle size={13} />
+                      <span>
+                        {format(t.preview.addExtToAllowedBtn, {
+                          ext: previewDecision.ext,
+                        })}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => apiOpenItem(singleEntry.path)}
+                    className="w-full px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors"
+                  >
+                    {t.preview.openWithDefaultBtn}
+                  </button>
+                </div>
+              </div>
+            ) : previewDecision.status === "size_exceeded" &&
+              !forceLoadExceeded ? (
               <div className="p-4 m-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-2.5">
                 <div className="flex items-center gap-2 font-medium">
                   <AlertTriangle
@@ -452,8 +678,29 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                   </button>
                 </div>
               </div>
-            ) : matchedPlugin ? (
-              <matchedPlugin.component
+            ) : !previewDecision.needsTextRead && previewDecision.plugin ? (
+              <previewDecision.plugin.component
+                entry={singleEntry}
+                previewData={null}
+                onNotify={onNotify}
+              />
+            ) : loadingPreview || !preview ? (
+              <div className="flex-1 flex items-center justify-center gap-2 text-slate-400 text-xs">
+                <Loader2 size={14} className="animate-spin text-cyan-400" />
+                <span>{t.preview.loadingPreview}</span>
+              </div>
+            ) : preview.isBinary ? (
+              <div className="p-4 m-3 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-300 text-xs space-y-2.5">
+                <div className="flex items-center gap-2 font-medium text-amber-300">
+                  <Ban size={15} className="shrink-0" />
+                  <span>{t.preview.binaryDetectedTitle}</span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {t.preview.binaryDetectedHint}
+                </p>
+              </div>
+            ) : previewDecision.plugin ? (
+              <previewDecision.plugin.component
                 entry={singleEntry}
                 previewData={preview}
                 onNotify={onNotify}
@@ -461,20 +708,16 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                 isLoadingMore={isLoadingMore}
                 hasMore={preview.hasMore}
               />
-            ) : preview.isBinary ? (
-              <div className="text-slate-400 text-center py-8 p-4">
-                {t.preview.binaryOrNoPlugin}
-                <div className="text-[11px] text-slate-400 mt-2">
-                  {t.preview.binaryOrNoPluginHint}
-                </div>
-              </div>
-            ) : preview.textPreview !== null ? (
-              <div className="flex-1 overflow-auto p-3 bg-slate-950 font-mono text-xs text-slate-300">
-                <pre className="whitespace-pre-wrap break-words select-text">
-                  {preview.textPreview || t.preview.emptyFile}
-                </pre>
-              </div>
-            ) : null}
+            ) : (
+              <CodePreviewComponent
+                entry={singleEntry}
+                previewData={preview}
+                onNotify={onNotify}
+                onLoadMore={handleLoadMore}
+                isLoadingMore={isLoadingMore}
+                hasMore={preview.hasMore}
+              />
+            )}
           </div>
         </div>
       )}

@@ -1,5 +1,9 @@
 import { create } from "zustand";
 import { apiSaveConfigFile } from "../api";
+import {
+  normalizeExtension,
+  normalizeExtensionList,
+} from "../utils/previewPolicy";
 import type { AppLanguage } from "../i18n/types";
 import type {
   ConflictStrategy,
@@ -329,6 +333,8 @@ interface AppStoreState {
   previewPanelWidth: number;
   maxPreviewSizeBytes: number;
   pluginsConfig: Record<string, boolean>;
+  previewAllowedExtensions: string[];
+  previewExcludedExtensions: string[];
   showQueueDrawer: boolean;
   conflictStrategy: ConflictStrategy;
   queueRetention: QueueRetentionPolicy;
@@ -356,6 +362,12 @@ interface AppStoreState {
   setPreviewPanelWidth: (width: number) => void;
   setMaxPreviewSizeBytes: (bytes: number) => void;
   setPluginEnabled: (pluginId: string, enabled: boolean) => void;
+  addPreviewAllowedExtension: (ext: string) => void;
+  removePreviewAllowedExtension: (ext: string) => void;
+  addPreviewExcludedExtension: (ext: string) => void;
+  removePreviewExcludedExtension: (ext: string) => void;
+  setPreviewAllowedExtensions: (exts: string[] | string) => void;
+  setPreviewExcludedExtensions: (exts: string[] | string) => void;
   setShowQueueDrawer: (show: boolean) => void;
   setConflictStrategy: (strategy: ConflictStrategy) => void;
   updateQueueRetention: (partial: Partial<QueueRetentionPolicy>) => void;
@@ -416,6 +428,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   previewPanelWidth: 360,
   maxPreviewSizeBytes: 5 * 1024 * 1024,
   pluginsConfig: {},
+  previewAllowedExtensions: [],
+  previewExcludedExtensions: [],
   showQueueDrawer: false,
   conflictStrategy: "ask",
   queueRetention: {
@@ -463,6 +477,80 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         set((state) => ({
           pluginsConfig: { ...state.pluginsConfig, [pluginId]: enabled },
         })),
+      addPreviewAllowedExtension: (ext) =>
+        set((state) => {
+          const norm = normalizeExtension(ext);
+          if (!norm) return state;
+          const nextAllowed = normalizeExtensionList([
+            ...state.previewAllowedExtensions,
+            norm,
+          ]);
+          const nextExcluded = state.previewExcludedExtensions.filter(
+            (e) => e !== norm
+          );
+          return {
+            previewAllowedExtensions: nextAllowed,
+            previewExcludedExtensions: nextExcluded,
+          };
+        }),
+      removePreviewAllowedExtension: (ext) =>
+        set((state) => {
+          const norm = normalizeExtension(ext);
+          if (!norm) return state;
+          return {
+            previewAllowedExtensions: state.previewAllowedExtensions.filter(
+              (e) => e !== norm
+            ),
+          };
+        }),
+      addPreviewExcludedExtension: (ext) =>
+        set((state) => {
+          const norm = normalizeExtension(ext);
+          if (!norm) return state;
+          const nextExcluded = normalizeExtensionList([
+            ...state.previewExcludedExtensions,
+            norm,
+          ]);
+          const nextAllowed = state.previewAllowedExtensions.filter(
+            (e) => e !== norm
+          );
+          return {
+            previewAllowedExtensions: nextAllowed,
+            previewExcludedExtensions: nextExcluded,
+          };
+        }),
+      removePreviewExcludedExtension: (ext) =>
+        set((state) => {
+          const norm = normalizeExtension(ext);
+          if (!norm) return state;
+          return {
+            previewExcludedExtensions: state.previewExcludedExtensions.filter(
+              (e) => e !== norm
+            ),
+          };
+        }),
+      setPreviewAllowedExtensions: (exts) =>
+        set((state) => {
+          const nextAllowed = normalizeExtensionList(exts);
+          const allowedSet = new Set(nextAllowed);
+          return {
+            previewAllowedExtensions: nextAllowed,
+            previewExcludedExtensions: state.previewExcludedExtensions.filter(
+              (e) => !allowedSet.has(e)
+            ),
+          };
+        }),
+      setPreviewExcludedExtensions: (exts) =>
+        set((state) => {
+          const nextExcluded = normalizeExtensionList(exts);
+          const excludedSet = new Set(nextExcluded);
+          return {
+            previewExcludedExtensions: nextExcluded,
+            previewAllowedExtensions: state.previewAllowedExtensions.filter(
+              (e) => !excludedSet.has(e)
+            ),
+          };
+        }),
       setShowQueueDrawer: (show) => set({ showQueueDrawer: show }),
       setConflictStrategy: (strategy) => set({ conflictStrategy: strategy }),
       updateQueueRetention: (partial) =>
@@ -503,6 +591,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           previewPanelWidth: 360,
           maxPreviewSizeBytes: 5 * 1024 * 1024,
           pluginsConfig: {},
+          previewAllowedExtensions: [],
+          previewExcludedExtensions: [],
           confirmDelete: true,
           pendingConflictPrompt: null,
           pendingDeletePrompt: null,
@@ -538,6 +628,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           previewPanelWidth: 360,
           maxPreviewSizeBytes: 5 * 1024 * 1024,
           pluginsConfig: {},
+          previewAllowedExtensions: [],
+          previewExcludedExtensions: [],
           showQueueDrawer: false,
           confirmDelete: true,
           pendingConflictPrompt: null,
@@ -1223,6 +1315,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             previewPanelWidth: state.previewPanelWidth,
             maxPreviewSizeBytes: state.maxPreviewSizeBytes,
             pluginsConfig: state.pluginsConfig,
+            previewAllowedExtensions: state.previewAllowedExtensions,
+            previewExcludedExtensions: state.previewExcludedExtensions,
             confirmDelete: state.confirmDelete,
             conflictStrategy: state.conflictStrategy,
             queueRetention: state.queueRetention,
@@ -1342,6 +1436,12 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             cfg.pluginsConfig && typeof cfg.pluginsConfig === "object"
               ? { ...state.pluginsConfig, ...cfg.pluginsConfig }
               : state.pluginsConfig,
+          previewAllowedExtensions: Array.isArray(cfg.previewAllowedExtensions)
+            ? normalizeExtensionList(cfg.previewAllowedExtensions)
+            : state.previewAllowedExtensions,
+          previewExcludedExtensions: Array.isArray(cfg.previewExcludedExtensions)
+            ? normalizeExtensionList(cfg.previewExcludedExtensions)
+            : state.previewExcludedExtensions,
           confirmDelete:
             typeof cfg.confirmDelete === "boolean"
               ? cfg.confirmDelete

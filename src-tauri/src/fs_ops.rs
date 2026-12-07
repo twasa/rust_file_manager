@@ -455,7 +455,49 @@ pub fn clamp_preview_max_bytes(custom_max_bytes: Option<usize>) -> usize {
         .clamp(1024, MAX_PREVIEW_HARD_LIMIT_BYTES)
 }
 
-/// 讀取檔案安全預覽（文字前預設 5MB，硬性上限 100MB 防止 OOM）
+/// 若截斷位置落在多位元組 UTF-8 字元中間，回退至前一個完整字元邊界，
+/// 避免分段預覽時在區塊交界處產生亂碼（U+FFFD）。
+pub fn trim_incomplete_utf8_tail(bytes: &[u8]) -> usize {
+    let len = bytes.len();
+    if len == 0 {
+        return 0;
+    }
+
+    // 最多往前檢查 3 個 UTF-8 continuation bytes (0b10xxxxxx)
+    let mut back = 0usize;
+    while back < 3 && back < len && (bytes[len - 1 - back] & 0b1100_0000) == 0b1000_0000 {
+        back += 1;
+    }
+
+    if back == len {
+        // 整個切片都是 continuation bytes，無法回退，保持原長度確保進度前進
+        return len;
+    }
+
+    let lead_idx = len - 1 - back;
+    let lead = bytes[lead_idx];
+    let expected_len = if lead < 0x80 {
+        1
+    } else if (lead & 0b1110_0000) == 0b1100_0000 {
+        2
+    } else if (lead & 0b1111_0000) == 0b1110_0000 {
+        3
+    } else if (lead & 0b1111_1000) == 0b1111_0000 {
+        4
+    } else {
+        // 非標準 UTF-8 領頭位元組（例如 Big5/GBK），不截斷
+        return len;
+    };
+
+    let available = len - lead_idx;
+    if available < expected_len && lead_idx > 0 {
+        lead_idx
+    } else {
+        len
+    }
+}
+
+/// 讀取檔案安全預覽（支援自訂分段大小與 UTF-8 邊界對齊，硬性上限 100MB 防止 OOM）
 pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Result<FilePreviewData, String> {
     let path = PathBuf::from(raw_path);
     if !path.exists() {
@@ -500,15 +542,24 @@ pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Res
     let size = meta.len();
     // 預設讀取上限 5 MB，並強制限制在 [1 KiB, 100 MiB] 範圍內以防範 OOM
     let max_bytes = clamp_preview_max_bytes(custom_max_bytes);
-    let mut file = fs::File::open(&path).map_err(|e| e.to_string())?;
-    let mut buffer = vec![0u8; (size as usize).min(max_bytes)];
-    let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
-    buffer.truncate(n);
+    let to_read = (size as usize).min(max_bytes);
+    let file = fs::File::open(&path).map_err(|e| e.to_string())?;
+    let mut buffer = Vec::with_capacity(to_read);
+    file.take(to_read as u64)
+        .read_to_end(&mut buffer)
+        .map_err(|e| e.to_string())?;
 
     // 檢查前 1024 bytes 是否包含 Null byte 判定是否為二進位檔
     let sample_len = buffer.len().min(1024);
     let is_binary = buffer[..sample_len].contains(&0);
 
+    // 若尚未讀到檔尾且為文字檔，對齊 UTF-8 邊界避免切割多位元組字元
+    if !is_binary && (buffer.len() as u64) < size {
+        let valid_len = trim_incomplete_utf8_tail(&buffer);
+        buffer.truncate(valid_len);
+    }
+
+    let n = buffer.len();
     let (text_preview, total_lines) = if !is_binary {
         let text = String::from_utf8_lossy(&buffer).to_string();
         let lines = text.lines().count();
@@ -534,7 +585,7 @@ pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Res
     })
 }
 
-/// 讀取檔案分段（支援大檔案動態分頁與載入更多）
+/// 讀取檔案分段（支援大檔案動態分頁、載入更多與 UTF-8 邊界對齊）
 pub fn read_file_chunk(raw_path: &str, offset: u64, length: usize) -> Result<FileChunkData, String> {
     let path = PathBuf::from(raw_path);
     if !path.exists() {
@@ -561,13 +612,20 @@ pub fn read_file_chunk(raw_path: &str, offset: u64, length: usize) -> Result<Fil
     file.seek(std::io::SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
 
     let max_to_read = length.min((total_size - offset) as usize).min(256 * 1024);
-    let mut buffer = vec![0u8; max_to_read];
-    let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
-    buffer.truncate(n);
+    let mut buffer = Vec::with_capacity(max_to_read);
+    file.take(max_to_read as u64)
+        .read_to_end(&mut buffer)
+        .map_err(|e| e.to_string())?;
 
     let sample_len = buffer.len().min(1024);
     let is_binary = buffer[..sample_len].contains(&0);
 
+    if !is_binary && offset + (buffer.len() as u64) < total_size {
+        let valid_len = trim_incomplete_utf8_tail(&buffer);
+        buffer.truncate(valid_len);
+    }
+
+    let n = buffer.len();
     let content = if !is_binary {
         String::from_utf8_lossy(&buffer).to_string()
     } else {
@@ -922,6 +980,55 @@ mod tests {
             clamp_preview_max_bytes(Some(usize::MAX)),
             MAX_PREVIEW_HARD_LIMIT_BYTES
         );
+    }
+
+    #[test]
+    fn test_trim_incomplete_utf8_tail_and_multibyte_chunks() {
+        // ASCII 與完整 UTF-8 不應被截斷
+        assert_eq!(trim_incomplete_utf8_tail(b"hello"), 5);
+        let cjk = "繁體中文測試🚀".as_bytes();
+        assert_eq!(trim_incomplete_utf8_tail(cjk), cjk.len());
+
+        // 切斷 3-byte 中文字（例如 '中' = 3 bytes，只留 1 或 2 bytes）
+        let part_1 = &cjk[..4]; // '繁'(3) + 1 byte of '體'
+        assert_eq!(trim_incomplete_utf8_tail(part_1), 3);
+        let part_2 = &cjk[..5]; // '繁'(3) + 2 bytes of '體'
+        assert_eq!(trim_incomplete_utf8_tail(part_2), 3);
+
+        // 切斷 4-byte emoji（'🚀' 位於最後 4 bytes）
+        let emoji_start = cjk.len() - 4;
+        assert_eq!(trim_incomplete_utf8_tail(&cjk[..emoji_start + 1]), emoji_start);
+        assert_eq!(trim_incomplete_utf8_tail(&cjk[..emoji_start + 2]), emoji_start);
+        assert_eq!(trim_incomplete_utf8_tail(&cjk[..emoji_start + 3]), emoji_start);
+
+        // 寫入超過 1024 bytes 的中文檔案，跨區塊讀取再拼接必須完全還原且不含 U+FFFD
+        let temp_dir = std::env::temp_dir().join(format!("rfm_test_utf8_chunk_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_dir).unwrap();
+        let test_file = temp_dir.join("cjk.efu");
+        let full_text = "檔案路徑,大小,修改時間,🚀\n".repeat(120);
+        fs::write(&test_file, full_text.as_bytes()).unwrap();
+
+        let first = read_file_preview(&test_file.to_string_lossy(), Some(1024)).unwrap();
+        assert!(!first.is_binary);
+        assert_eq!(first.has_more, Some(true));
+        let mut combined = first.text_preview.unwrap();
+        assert!(!combined.contains('\u{FFFD}'));
+
+        let mut offset = first.loaded_bytes.unwrap() as u64;
+        while offset < full_text.len() as u64 {
+            let chunk = read_file_chunk(&test_file.to_string_lossy(), offset, 1025).unwrap();
+            assert!(!chunk.is_binary);
+            assert!(!chunk.content.contains('\u{FFFD}'));
+            assert!(chunk.bytes_read > 0);
+            combined.push_str(&chunk.content);
+            offset += chunk.bytes_read as u64;
+            if !chunk.has_more {
+                break;
+            }
+        }
+
+        assert_eq!(combined, full_text);
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }
 

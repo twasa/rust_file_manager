@@ -218,6 +218,19 @@ export interface Translations {
     binaryOrNoPlugin: string;
     binaryOrNoPluginHint: string;
     emptyFile: string;
+    loadingPreview: string;
+    unlistedTitle: string;
+    unlistedNoExtTitle: string;
+    unlistedHint: string;
+    excludedTitle: string;
+    excludedHint: string;
+    previewAsTextBtn: string;
+    addExtToAllowedBtn: string;
+    removeExtFromExcludedBtn: string;
+    binaryDetectedTitle: string;
+    binaryDetectedHint: string;
+    addedExtToast: string;
+    removedExcludedExtToast: string;
   };
   batchRename: {
     title: string;
@@ -449,6 +462,16 @@ export interface Translations {
       title: string;
       maxSize: string;
       maxSizeHint: string;
+      extRulesTitle: string;
+      extRulesDesc: string;
+      allowedExtLabel: string;
+      allowedExtPlaceholder: string;
+      allowedExtEmpty: string;
+      excludedExtLabel: string;
+      excludedExtPlaceholder: string;
+      excludedExtEmpty: string;
+      addBtn: string;
+      removeExtTooltip: string;
     };
     plugins: {
       title: string;

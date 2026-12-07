@@ -36,6 +36,7 @@ import {
 } from "../store/useAppStore";
 import { useTranslation } from "../i18n";
 import { formatBytes, keyboardEventToCombo } from "../utils/formatters";
+import { normalizeExtensionList } from "../utils/previewPolicy";
 import { pluginRegistry } from "../plugins/registry";
 import type {
   ConflictStrategy,
@@ -91,6 +92,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   >(initialTab);
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
   const [customFontInput, setCustomFontInput] = useState("");
+  const [allowedExtInput, setAllowedExtInput] = useState("");
+  const [excludedExtInput, setExcludedExtInput] = useState("");
   const [configPathInput, setConfigPathInput] = useState("");
   const [configStatusMsg, setConfigStatusMsg] = useState<{
     type: "ok" | "err";
@@ -128,6 +131,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const setPluginEnabled = useAppStore((s) => s.setPluginEnabled);
   const maxPreviewSizeBytes = useAppStore((s) => s.maxPreviewSizeBytes);
   const setMaxPreviewSizeBytes = useAppStore((s) => s.setMaxPreviewSizeBytes);
+  const previewAllowedExtensions = useAppStore(
+    (s) => s.previewAllowedExtensions
+  );
+  const previewExcludedExtensions = useAppStore(
+    (s) => s.previewExcludedExtensions
+  );
+  const addPreviewAllowedExtension = useAppStore(
+    (s) => s.addPreviewAllowedExtension
+  );
+  const removePreviewAllowedExtension = useAppStore(
+    (s) => s.removePreviewAllowedExtension
+  );
+  const addPreviewExcludedExtension = useAppStore(
+    (s) => s.addPreviewExcludedExtension
+  );
+  const removePreviewExcludedExtension = useAppStore(
+    (s) => s.removePreviewExcludedExtension
+  );
+
+  const handleCommitAllowedExt = () => {
+    const parsed = normalizeExtensionList(allowedExtInput);
+    for (const ext of parsed) {
+      addPreviewAllowedExtension(ext);
+    }
+    setAllowedExtInput("");
+  };
+
+  const handleCommitExcludedExt = () => {
+    const parsed = normalizeExtensionList(excludedExtInput);
+    for (const ext of parsed) {
+      addPreviewExcludedExtension(ext);
+    }
+    setExcludedExtInput("");
+  };
 
   const refreshLogs = async () => {
     setLoadingLogs(true);
@@ -917,6 +954,127 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              <div className="p-4 bg-slate-900/60 border border-slate-800 rounded-lg space-y-4">
+                <div>
+                  <span className="font-semibold text-slate-200 text-xs">
+                    {t.settings.preview.extRulesTitle}
+                  </span>
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                    {t.settings.preview.extRulesDesc}
+                  </p>
+                </div>
+
+                {/* Additional Allowed Text Extensions */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-medium text-emerald-300">
+                    {t.settings.preview.allowedExtLabel}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={allowedExtInput}
+                      onChange={(e) => setAllowedExtInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === ",") {
+                          e.preventDefault();
+                          handleCommitAllowedExt();
+                        }
+                      }}
+                      placeholder={t.settings.preview.allowedExtPlaceholder}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCommitAllowedExt}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium transition-colors"
+                    >
+                      {t.settings.preview.addBtn}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 min-h-[24px]">
+                    {previewAllowedExtensions.length === 0 ? (
+                      <span className="text-[11px] text-slate-500 italic">
+                        {t.settings.preview.allowedExtEmpty}
+                      </span>
+                    ) : (
+                      previewAllowedExtensions.map((ext) => (
+                        <span
+                          key={ext}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[11px]"
+                        >
+                          <span>.{ext}</span>
+                          <button
+                            type="button"
+                            onClick={() => removePreviewAllowedExtension(ext)}
+                            title={format(t.settings.preview.removeExtTooltip, {
+                              ext,
+                            })}
+                            className="hover:text-white transition-colors"
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {/* Excluded Extensions */}
+                <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                  <label className="block text-[11px] font-medium text-amber-300">
+                    {t.settings.preview.excludedExtLabel}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={excludedExtInput}
+                      onChange={(e) => setExcludedExtInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === ",") {
+                          e.preventDefault();
+                          handleCommitExcludedExt();
+                        }
+                      }}
+                      placeholder={t.settings.preview.excludedExtPlaceholder}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCommitExcludedExt}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-medium transition-colors"
+                    >
+                      {t.settings.preview.addBtn}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 min-h-[24px]">
+                    {previewExcludedExtensions.length === 0 ? (
+                      <span className="text-[11px] text-slate-500 italic">
+                        {t.settings.preview.excludedExtEmpty}
+                      </span>
+                    ) : (
+                      previewExcludedExtensions.map((ext) => (
+                        <span
+                          key={ext}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 font-mono text-[11px]"
+                        >
+                          <span>.{ext}</span>
+                          <button
+                            type="button"
+                            onClick={() => removePreviewExcludedExtension(ext)}
+                            title={format(t.settings.preview.removeExtTooltip, {
+                              ext,
+                            })}
+                            className="hover:text-white transition-colors"
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
 
