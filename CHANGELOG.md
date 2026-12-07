@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Preview Extension Gating (Allow & Exclude Lists) & On-Demand Plain-Text Preview** (`src/utils/previewPolicy.ts`, `src/components/PreviewPanel.tsx`, `src/components/SettingsModal.tsx`, `src/store/useAppStore.ts`, `src/i18n/`):
+  - Auto-preview now triggers only for enabled built-in plugins and user-defined **Additional Allowed Extensions** (`previewAllowedExtensions`), while **Excluded Extensions** (`previewExcludedExtensions`) take highest priority and skip auto-reading completely.
+  - Unlisted extensions (such as large `.efu` plain-text index files) and excluded extensions never read file bytes automatically; the preview panel renders metadata immediately with one-click actions to **Preview as Plain Text (first 64 KB)** (with binary null-byte detection), **Allow / Remove Exclusion**, or **Open with Default App**.
+  - Added tag-chip editors for both extension lists in **Settings -> Plugins** with automatic normalization, mutual exclusion, and full `settings.json` persistence/export/import support (localized in `en` and `zh-TW`).
+  - Added unit and React integration tests (`src/utils/previewPolicy.test.ts`, `src/components/PreviewPanel.integration.test.tsx`).
+
+### Changed
+- **Zero-Freeze Chunked Text Preview & Zero-Waste I/O Pipeline** (`src/components/PreviewPanel.tsx`, `src/plugins/builtin/CodePreviewPlugin.tsx`, `src-tauri/src/fs_ops.rs`):
+  - Capped initial text preview reads to **64 KB** (`Load More +64 KB`) for both auto-preview and Force Load, eliminating multi-megabyte IPC transfers and WebView2 DOM freezes on large plain-text files (e.g., 11 MB `.efu`, `.log`, `.csv`).
+  - Enforced `maxPreviewSizeBytes` gating **before** invoking `cmd_read_file_preview`, skipped `cmd_read_file_preview` entirely for Image/Audio/Video/PDF plugins, and added `100 ms` selection debouncing for rapid keyboard navigation.
+  - Replaced `CodePreviewPlugin`'s broad `kind === "document"` fallback with an explicit text/code extension list plus well-known extensionless files (`Dockerfile`, `Makefile`, `LICENSE`, `README`, `.gitignore`, `.env`), preventing false matches on binary Office/PDF files (`.docx`, `.xlsx`, `.pptx`, `.pdf`), and skipped regex highlighting on plain-text/data formats, lines > 1,000 chars, or > 2,000 lines.
+  - Added UTF-8 character-boundary tail trimming (`trim_incomplete_utf8_tail`) to Rust `read_file_preview` and `read_file_chunk` so chunked multi-byte CJK/emoji text concatenates without `U+FFFD` corruption.
+
 ## [0.9.0] - 2026-12-04
 
 ### Security

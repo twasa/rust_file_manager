@@ -1,18 +1,35 @@
 import React from "react";
 import { CopyCheck, ArrowDownCircle } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { formatBytes } from "../../utils/formatters";
+import {
+  CODE_PREVIEW_EXTENSIONS,
+  PLAIN_TEXT_NO_HIGHLIGHT_EXTENSIONS,
+  isBuiltinCodeOrTextEntry,
+} from "../../utils/previewPolicy";
 import type { PreviewPlugin, PreviewPluginProps } from "../types";
 
+const MAX_HIGHLIGHT_LINES = 2000;
+const MAX_HIGHLIGHT_LINE_LENGTH = 1000;
+
 /**
- * 簡易程式碼關鍵字語法上色
+ * 簡易程式碼關鍵字語法上色（對純文字、超長單行或超大行數自動略過以保持 60fps 流暢度）
  */
-function highlightCodeLine(line: string, ext: string): React.ReactNode {
+function highlightCodeLine(
+  line: string,
+  allowHighlight: boolean
+): React.ReactNode {
+  if (!allowHighlight || line.length > MAX_HIGHLIGHT_LINE_LENGTH) {
+    return <span>{line}</span>;
+  }
+
   // 若為註解行
+  const trimmed = line.trim();
   if (
-    line.trim().startsWith("//") ||
-    line.trim().startsWith("#") ||
-    line.trim().startsWith("/*") ||
-    line.trim().startsWith("*")
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("#") ||
+    trimmed.startsWith("/*") ||
+    trimmed.startsWith("*")
   ) {
     return <span className="text-slate-500 italic">{line}</span>;
   }
@@ -60,18 +77,28 @@ export const CodePreviewComponent: React.FC<PreviewPluginProps> = ({
 }) => {
   const { t, format } = useTranslation();
   const content = previewData?.textPreview || "";
-  const lines = content.split("\n");
+  const lines = content ? content.split("\n") : [];
   const ext = (entry.extension || "").toLowerCase();
+  const allowHighlight =
+    !PLAIN_TEXT_NO_HIGHLIGHT_EXTENSIONS.has(ext) &&
+    lines.length <= MAX_HIGHLIGHT_LINES;
+  const loadedBytes = previewData?.loadedBytes ?? 0;
+  const totalSize = previewData?.size ?? entry.size;
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-slate-950/70 text-xs">
       {/* 頂部程式碼狀態列 */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800/80 bg-slate-900/60 shrink-0 select-none">
-        <div className="flex items-center gap-1.5 text-slate-400">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800/80 bg-slate-900/60 shrink-0 select-none gap-2">
+        <div className="flex items-center gap-1.5 text-slate-400 min-w-0 flex-wrap">
           <span className="font-mono text-cyan-400 font-semibold uppercase">
-            {ext || "CODE"}
+            {ext || "TEXT"}
           </span>
           <span>• {format(t.plugins.code.linesCount, { count: lines.length })}</span>
+          {hasMore && loadedBytes > 0 && totalSize > 0 && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-mono">
+              {formatBytes(loadedBytes)} / {formatBytes(totalSize)}
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -79,7 +106,7 @@ export const CodePreviewComponent: React.FC<PreviewPluginProps> = ({
             navigator.clipboard.writeText(content);
             onNotify(t.plugins.code.copiedCode);
           }}
-          className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white text-[11px]"
+          className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white text-[11px] shrink-0"
           title={t.plugins.code.copyCode}
         >
           <CopyCheck size={12} />
@@ -89,23 +116,27 @@ export const CodePreviewComponent: React.FC<PreviewPluginProps> = ({
 
       {/* 程式碼與行號區塊 */}
       <div className="flex-1 overflow-auto p-2 bg-slate-950 font-mono text-xs leading-relaxed select-text min-h-0">
-        <table className="w-full border-collapse">
-          <tbody>
-            {lines.map((line, idx) => (
-              <tr key={idx} className="hover:bg-slate-900/40">
-                <td className="w-10 pr-3 text-right text-slate-600 select-none align-top font-mono text-[11px]">
-                  {idx + 1}
-                </td>
-                <td className="text-slate-300 whitespace-pre break-all pl-2 border-l border-slate-800/60">
-                  {highlightCodeLine(line, ext)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {lines.length === 0 ? (
+          <div className="p-3 text-slate-500 italic">{t.plugins.code.emptyFile}</div>
+        ) : (
+          <table className="w-full border-collapse">
+            <tbody>
+              {lines.map((line, idx) => (
+                <tr key={idx} className="hover:bg-slate-900/40">
+                  <td className="w-10 pr-3 text-right text-slate-600 select-none align-top font-mono text-[11px]">
+                    {idx + 1}
+                  </td>
+                  <td className="text-slate-300 whitespace-pre break-all pl-2 border-l border-slate-800/60">
+                    {highlightCodeLine(line, allowHighlight)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
 
         {/* 載入更多分段按鈕 */}
-        {hasMore && (
+        {hasMore && onLoadMore && (
           <div className="pt-4 pb-2 flex justify-center">
             <button
               type="button"
@@ -131,44 +162,10 @@ export const codePreviewPlugin: PreviewPlugin = {
   id: "builtin.code",
   name: "Code & Text Viewer",
   description: "Line-numbered viewer for source code, configs, and logs with one-click copy and chunk loading",
-  version: "1.0.0",
+  version: "1.1.0",
   category: "viewer",
   defaultEnabled: true,
-  supports: (entry) => {
-    const ext = (entry.extension || "").toLowerCase();
-    return (
-      entry.kind === "code" ||
-      entry.kind === "document" ||
-      [
-        "rs",
-        "ts",
-        "tsx",
-        "js",
-        "jsx",
-        "json",
-        "toml",
-        "yaml",
-        "yml",
-        "css",
-        "html",
-        "sh",
-        "bash",
-        "zsh",
-        "ps1",
-        "py",
-        "c",
-        "cpp",
-        "h",
-        "hpp",
-        "go",
-        "sql",
-        "txt",
-        "log",
-        "xml",
-        "ini",
-        "conf",
-      ].includes(ext)
-    );
-  },
+  extensions: CODE_PREVIEW_EXTENSIONS.map((ext) => `.${ext}`),
+  supports: (entry) => isBuiltinCodeOrTextEntry(entry),
   component: CodePreviewComponent,
 };

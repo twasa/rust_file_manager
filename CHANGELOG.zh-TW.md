@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **預覽副檔名閘門（額外允許／強制排除清單）與按需純文字預覽** (`src/utils/previewPolicy.ts`, `src/components/PreviewPanel.tsx`, `src/components/SettingsModal.tsx`, `src/store/useAppStore.ts`, `src/i18n/`):
+  - 自動預覽改為僅對已啟用內建外掛與使用者自訂之「額外允許副檔名（`previewAllowedExtensions`）」觸發；「強制排除副檔名（`previewExcludedExtensions`）」優先權最高，命中時一律略過自動讀檔。
+  - 點選未在允許清單（如超大 `.efu` 純文字索引檔）或已排除之檔案時完全不讀取檔案內容，即時呈現檔案中繼資料與快捷卡片，提供「以純文字預覽（首屏 64 KB）」（含二進位 Null Byte 防護）、「加入允許／移出排除」與「以預設程式開啟」。
+  - 於「設定 → 外掛」新增兩組標籤式副檔名規則編輯器，支援自動正規化、雙清單互斥與 `settings.json` 持久化／匯出／匯入（完整支援 `en` 與 `zh-TW` 雙語）。
+  - 新增完整單元與 React 元件整合測試（`src/utils/previewPolicy.test.ts`、`src/components/PreviewPanel.integration.test.tsx`）。
+
+### Changed
+- **大檔案零卡頓 64 KB 分段串流預覽與零浪費 I/O 管線** (`src/components/PreviewPanel.tsx`, `src/plugins/builtin/CodePreviewPlugin.tsx`, `src-tauri/src/fs_ops.rs`):
+  - 所有文字預覽（含自動預覽、手動純文字預覽與超額強制載入）一律限制首屏僅讀取 **64 KB**（搭配每次「載入更多 `+64 KB`」），徹底根除點選 11 MB `.efu`、`.log`、`.csv` 時因巨量 IPC 傳輸與 `<pre>`／`<table>` 排版導致的介面凍結。
+  - 將 `maxPreviewSizeBytes` 上限檢查前移至呼叫 `cmd_read_file_preview` 之前，圖片／影音／PDF 外掛完全略過後端位元組讀取，並加入 `100 ms` 選取防抖避免方向鍵快速切換時重複請求。
+  - 修正 `CodePreviewPlugin` 以明確文字／程式碼副檔名清單與常見無副檔名檔案（`Dockerfile`、`Makefile`、`LICENSE`、`README`、`.gitignore`、`.env`）取代原本寬鬆的 `kind === "document"` 判斷，不再誤判 `.docx`/`.xlsx`/`.pptx`/`.pdf` 二進位檔；同時針對純文字／資料格式、超長單行（> 1,000 字元）與超過 2,000 行自動跳過 Regex 語法高亮。
+  - Rust 後端 `read_file_preview` 與 `read_file_chunk` 新增 UTF-8 多位元組字元邊界安全截斷（`trim_incomplete_utf8_tail`），跨區塊載入繁體中文與 Emoji 不再出現 `U+FFFD` 亂碼。
+
 ## [0.9.0] - 2026-12-04
 
 ### Security
