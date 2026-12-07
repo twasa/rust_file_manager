@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **修正 CI RustSec 相依性掃描權限不足問題** (`.github/workflows/ci.yml`):
+  - 維持工作流頂層最小權限（`contents: read`），僅於 `security-audit` job 補上 job-level `checks: write`，使 `rustsec/audit-check` 在 `push` 至 `main` 時能正常透過 GitHub Checks API 回寫報告，解決 `403 Resource not accessible by integration` 失敗。
+
 ## [0.10.0] - 2026-12-07
 
 ### Added

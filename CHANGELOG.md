@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **CI RustSec Audit Check Permissions** (`.github/workflows/ci.yml`):
+  - Added job-level `checks: write` (alongside `contents: read`) to `security-audit` so `rustsec/audit-check` can publish GitHub Check Runs on `push` to `main` without failing with `403 Resource not accessible by integration`, while keeping top-level workflow permissions least-privilege (`contents: read`).
+
 ## [0.10.0] - 2026-12-07
 
 ### Added
