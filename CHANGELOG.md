@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Rust Dependency Security Update (`serde_json`)** (`src-tauri/Cargo.lock`):
+  - Upgraded `serde_json` from `1.0.154` to `1.0.157` to resolve `RUSTSEC-2026-0649` (RawValue Map deserialization validation) and `RUSTSEC-2026-0650` (stack overflow when parsing untrusted JSON `Value`).
+
 ### Fixed
 - **CI RustSec Audit Check Permissions** (`.github/workflows/ci.yml`):
   - Added job-level `checks: write` (alongside `contents: read`) to `security-audit` so `rustsec/audit-check` can publish GitHub Check Runs on `push` to `main` without failing with `403 Resource not accessible by integration`, while keeping top-level workflow permissions least-privilege (`contents: read`).

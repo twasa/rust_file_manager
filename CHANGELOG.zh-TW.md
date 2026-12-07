@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **升級 Rust 相依套件 `serde_json` 修補安全漏洞** (`src-tauri/Cargo.lock`):
+  - 將 `serde_json` 由 `1.0.154` 升級至 `1.0.157`，解決 `RUSTSEC-2026-0649`（RawValue Map 反序列化驗證略過）與 `RUSTSEC-2026-0650`（解析不受信任 JSON `Value` 堆疊溢位）兩項安全公告。
+
 ### Fixed
 - **修正 CI RustSec 相依性掃描權限不足問題** (`.github/workflows/ci.yml`):
   - 維持工作流頂層最小權限（`contents: read`），僅於 `security-audit` job 補上 job-level `checks: write`，使 `rustsec/audit-check` 在 `push` 至 `main` 時能正常透過 GitHub Checks API 回寫報告，解決 `403 Resource not accessible by integration` 失敗。
