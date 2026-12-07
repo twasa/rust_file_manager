@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-07
+
 ### Added
 - **Preview Extension Gating (Allow & Exclude Lists) & On-Demand Plain-Text Preview** (`src/utils/previewPolicy.ts`, `src/components/PreviewPanel.tsx`, `src/components/SettingsModal.tsx`, `src/store/useAppStore.ts`, `src/i18n/`):
   - Auto-preview now triggers only for enabled built-in plugins and user-defined **Additional Allowed Extensions** (`previewAllowedExtensions`), while **Excluded Extensions** (`previewExcludedExtensions`) take highest priority and skip auto-reading completely.

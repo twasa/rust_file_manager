@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-07
+
 ### Added
 - **預覽副檔名閘門（額外允許／強制排除清單）與按需純文字預覽** (`src/utils/previewPolicy.ts`, `src/components/PreviewPanel.tsx`, `src/components/SettingsModal.tsx`, `src/store/useAppStore.ts`, `src/i18n/`):
   - 自動預覽改為僅對已啟用內建外掛與使用者自訂之「額外允許副檔名（`previewAllowedExtensions`）」觸發；「強制排除副檔名（`previewExcludedExtensions`）」優先權最高，命中時一律略過自動讀檔。
