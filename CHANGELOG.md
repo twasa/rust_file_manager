@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-09
+
 ### Security
 - **Rust Dependency Security Update (`serde_json`)** (`src-tauri/Cargo.lock`):
   - Upgraded `serde_json` from `1.0.154` to `1.0.157` to resolve `RUSTSEC-2026-0649` (RawValue Map deserialization validation) and `RUSTSEC-2026-0650` (stack overflow when parsing untrusted JSON `Value`).
