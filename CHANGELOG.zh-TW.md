@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 將 `serde_json` 由 `1.0.154` 升級至 `1.0.157`，解決 `RUSTSEC-2026-0649`（RawValue Map 反序列化驗證略過）與 `RUSTSEC-2026-0650`（解析不受信任 JSON `Value` 堆疊溢位）兩項安全公告。
 
 ### Fixed
+- **右鍵選單視窗邊界修正** (`src/components/ContextMenu.tsx`):
+  - 右鍵選單改為量測實際尺寸，游標靠近視窗下緣/右緣時自動向上/向左展開，避免選單超出視窗導致部分項目無法點擊；選單高於視窗時改為捲動。
 - **修正 CI RustSec 相依性掃描權限不足問題** (`.github/workflows/ci.yml`):
   - 維持工作流頂層最小權限（`contents: read`），僅於 `security-audit` job 補上 job-level `checks: write`，使 `rustsec/audit-check` 在 `push` 至 `main` 時能正常透過 GitHub Checks API 回寫報告，解決 `403 Resource not accessible by integration` 失敗。
 

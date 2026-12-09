@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   FolderOpen,
   ExternalLink,
@@ -51,6 +51,34 @@ export type ContextMenuActionId =
   | "trash"
   | "delete_permanent";
 
+const VIEWPORT_MARGIN = 8;
+
+/**
+ * Computes a menu origin that keeps the whole menu inside the viewport.
+ * If the menu would overflow the bottom/right edge it opens upward/leftward
+ * from the cursor; if it still does not fit, it is clamped to the margin.
+ */
+export function computeMenuPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  margin: number = VIEWPORT_MARGIN
+): { left: number; top: number } {
+  const place = (pos: number, size: number, viewport: number) => {
+    if (pos + size + margin <= viewport) return Math.max(margin, pos);
+    const flipped = pos - size;
+    if (flipped >= margin) return flipped;
+    return Math.max(margin, viewport - size - margin);
+  };
+  return {
+    left: place(x, width, viewportWidth),
+    top: place(y, height, viewportHeight),
+  };
+}
+
 export interface ContextMenuState {
   visible: boolean;
   x: number;
@@ -76,6 +104,25 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 }) => {
   const { t, format } = useTranslation();
   const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!menu.visible || !menuRef.current) {
+      setPos(null);
+      return;
+    }
+    const rect = menuRef.current.getBoundingClientRect();
+    setPos(
+      computeMenuPosition(
+        menu.x,
+        menu.y,
+        rect.width,
+        rect.height,
+        window.innerWidth,
+        window.innerHeight
+      )
+    );
+  }, [menu.visible, menu.x, menu.y, menu.targetEntry, menu.selectedEntries, hasClipboard]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -110,10 +157,6 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       (entry?.extension || "").toLowerCase()
     );
 
-  const maxX = typeof window !== "undefined" ? window.innerWidth - 260 : menu.x;
-  const maxY = typeof window !== "undefined" ? window.innerHeight - 420 : menu.y;
-  const left = Math.max(8, Math.min(menu.x, maxX));
-  const top = Math.max(8, Math.min(menu.y, maxY));
 
   const Item: React.FC<{
     icon: React.ReactNode;
@@ -157,8 +200,13 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   return (
     <div
       ref={menuRef}
-      style={{ left, top }}
-      className="fixed z-50 w-64 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-2xl p-1.5 select-none"
+      style={{
+        left: pos?.left ?? menu.x,
+        top: pos?.top ?? menu.y,
+        maxHeight: `calc(100vh - ${VIEWPORT_MARGIN * 2}px)`,
+        visibility: pos ? "visible" : "hidden",
+      }}
+      className="fixed z-50 w-64 overflow-y-auto bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-lg shadow-2xl p-1.5 select-none"
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Header showing current context target */}
