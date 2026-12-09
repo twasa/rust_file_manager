@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-09
+
 ### Security
 - **升級 Rust 相依套件 `serde_json` 修補安全漏洞** (`src-tauri/Cargo.lock`):
   - 將 `serde_json` 由 `1.0.154` 升級至 `1.0.157`，解決 `RUSTSEC-2026-0649`（RawValue Map 反序列化驗證略過）與 `RUSTSEC-2026-0650`（解析不受信任 JSON `Value` 堆疊溢位）兩項安全公告。
