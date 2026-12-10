@@ -88,12 +88,21 @@ describe("ArchiveImagePreviewComponent integration", () => {
     fireEvent.click(screen.getByRole("button", { name: /fullscreen/i }));
     expect(screen.getByRole("dialog")).toBeTruthy();
 
-    // Arrow keys navigate next/prev while staying in fullscreen
+    // Arrow keys + Home/End navigate while staying in fullscreen
     fireEvent.keyDown(window, { key: "ArrowRight" });
     fireEvent.keyDown(window, { key: "ArrowDown" });
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     fireEvent.keyDown(window, { key: "ArrowUp" });
-    expect(onNavigate.mock.calls).toEqual([[1], [1], [-1], [-1]]);
+    fireEvent.keyDown(window, { key: "Home" });
+    fireEvent.keyDown(window, { key: "End" });
+    expect(onNavigate.mock.calls).toEqual([
+      [1],
+      [1],
+      [-1],
+      [-1],
+      ["first"],
+      ["last"],
+    ]);
     expect(screen.getByRole("dialog")).toBeTruthy();
 
     // Close with Escape
@@ -146,6 +155,12 @@ describe("ArchiveImagePreviewComponent integration", () => {
     // No redundant Focus/Browse buttons in preview card
     expect(screen.queryByText(/Focus Archive in Dual Pane/i)).toBeNull();
     expect(screen.queryByText(/Browse in Current Pane/i)).toBeNull();
+
+    // Going up from archive root automatically closes the archive pane/tab and returns focus to left pane
+    const rightActiveTabId = useAppStore.getState().panes.right.activeTabId;
+    useAppStore.getState().closeArchiveTabAndExit("right", rightActiveTabId);
+    expect(useAppStore.getState().dualPaneEnabled).toBe(false);
+    expect(useAppStore.getState().activePane).toBe("left");
   });
 
   it("renders error state when archive listing fails", async () => {

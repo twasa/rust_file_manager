@@ -32,6 +32,7 @@ import {
 import { useAppStore } from "../store/useAppStore";
 import { useTranslation } from "../i18n";
 import { pluginRegistry } from "../plugins/registry";
+import type { PreviewNavigationAction } from "../plugins/types";
 import "../plugins/builtin";
 import { CodePreviewComponent } from "../plugins/builtin/CodePreviewPlugin";
 import { FileEntryIcon } from "./FileEntryIcon";
@@ -45,7 +46,7 @@ interface PreviewPanelProps {
   selectedEntries: FileEntry[];
   currentDirPath: string;
   onNotify: (msg: string) => void;
-  onNavigatePreview?: (direction: -1 | 1) => void;
+  onNavigatePreview?: (action: PreviewNavigationAction) => void;
   onBatchRename?: () => void;
 }
 

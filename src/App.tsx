@@ -67,7 +67,9 @@ import {
   isArchivePluginEnabled,
   isSupportedArchiveEntry,
   isVirtualArchivePath,
+  parseVirtualArchivePath,
 } from "../plugins/archive-images/archiveImageUtils";
+import type { PreviewNavigationAction } from "./plugins/types";
 import { BatchRenameModal } from "./components/BatchRenameModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { ConflictDialogModal } from "./components/ConflictDialogModal";
@@ -394,17 +396,24 @@ export const App: React.FC = () => {
   );
 
   const handleNavigatePreviewImage = useCallback(
-    (direction: -1 | 1) => {
+    (action: PreviewNavigationAction) => {
       if (selectedEntries.length !== 1) return;
       const current = selectedEntries[0];
       const imageEntries = currentEntries.filter(
         (e) => !e.isDir && e.kind === "image"
       );
-      if (imageEntries.length <= 1) return;
-      const idx = imageEntries.findIndex((e) => e.path === current.path);
-      if (idx < 0) return;
-      const nextIdx =
-        (idx + direction + imageEntries.length) % imageEntries.length;
+      if (imageEntries.length === 0) return;
+      let nextIdx: number;
+      if (action === "first") {
+        nextIdx = 0;
+      } else if (action === "last") {
+        nextIdx = imageEntries.length - 1;
+      } else {
+        if (imageEntries.length <= 1) return;
+        const idx = imageEntries.findIndex((e) => e.path === current.path);
+        if (idx < 0) return;
+        nextIdx = (idx + action + imageEntries.length) % imageEntries.length;
+      }
       const nextPath = imageEntries[nextIdx].path;
       setTabSelection(activePane, [nextPath], nextPath);
     },
@@ -821,6 +830,23 @@ export const App: React.FC = () => {
           break;
         }
         case "go_up": {
+          const virtualParts = parseVirtualArchivePath(currentTab.path);
+          if (virtualParts) {
+            if (!virtualParts.innerPath) {
+              useAppStore
+                .getState()
+                .closeArchiveTabAndExit(activePane, currentTab.id);
+            } else {
+              const lastSlash = virtualParts.innerPath.lastIndexOf("/");
+              const parentInner =
+                lastSlash >= 0 ? virtualParts.innerPath.slice(0, lastSlash) : "";
+              navigateTab(
+                activePane,
+                `${virtualParts.archivePath}::${parentInner}`
+              );
+            }
+            break;
+          }
           const parts = currentTab.path.replace(/\/+$/, "").split("/");
           if (parts.length > 1) {
             parts.pop();

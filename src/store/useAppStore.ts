@@ -425,6 +425,7 @@ interface AppStoreState {
     archivePath: string,
     focusOtherPane?: boolean
   ) => void;
+  closeArchiveTabAndExit: (pane: PaneId, tabId: string) => void;
   addTab: (pane: PaneId, path?: string, color?: string, forceNew?: boolean) => void;
   closeTab: (pane: PaneId, tabId: string) => void;
   closeOtherTabs: (pane: PaneId, keepTabId: string) => void;
@@ -817,6 +818,27 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           get().setActivePane(targetPane);
         } else {
           get().setActivePane(sourcePane);
+        }
+      },
+
+      closeArchiveTabAndExit: (pane, tabId) => {
+        const state = get();
+        const paneState = state.panes[pane];
+        if (paneState.tabs.length > 1) {
+          get().closeTab(pane, tabId);
+          return;
+        }
+        // Only tab in this pane: reset path to left pane's path, close Dual Pane, and return focus to left main pane.
+        const leftPane = state.panes.left;
+        const leftActive =
+          leftPane.tabs.find((t) => t.id === leftPane.activeTabId) ||
+          leftPane.tabs[0];
+        if (pane === "right") {
+          if (leftActive?.path) {
+            get().navigateTab("right", leftActive.path);
+          }
+          get().setDualPaneEnabled(false);
+          get().setActivePane("left");
         }
       },
 

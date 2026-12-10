@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ZoomIn, ZoomOut, RotateCcw, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatBytes } from "../utils/formatters";
 import { useTranslation } from "../i18n";
+import type { PreviewNavigationAction } from "../plugins/types";
 
 export interface ImageFullscreenModalProps {
   visible: boolean;
@@ -10,7 +11,7 @@ export interface ImageFullscreenModalProps {
   alt: string;
   size: number;
   dimensions: { width: number; height: number } | null;
-  onNavigate?: (direction: -1 | 1) => void;
+  onNavigate?: (action: PreviewNavigationAction) => void;
   onClose: () => void;
 }
 
@@ -26,12 +27,32 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
   const { t } = useTranslation();
   const [zoom, setZoom] = useState(1);
   const [fit, setFit] = useState(true);
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!visible) return;
     setFit(true);
     setZoom(1);
   }, [visible, src]);
+
+  // Attach native non-passive wheel listener so preventDefault() stops
+  // browser scrolling from firing simultaneously with zoom.
+  useEffect(() => {
+    if (!visible) return;
+    const el = canvasRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setFit(false);
+      setZoom((z) => {
+        const next = e.deltaY < 0 ? z + 0.15 : z - 0.15;
+        return Math.max(0.25, Math.min(5, Math.round(next * 100) / 100));
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -54,6 +75,14 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
         e.preventDefault();
         e.stopPropagation();
         onNavigate(1);
+      } else if (e.key === "Home" && onNavigate) {
+        e.preventDefault();
+        e.stopPropagation();
+        onNavigate("first");
+      } else if (e.key === "End" && onNavigate) {
+        e.preventDefault();
+        e.stopPropagation();
+        onNavigate("last");
       } else if (e.key === "+" || e.key === "=") {
         e.preventDefault();
         setFit(false);
@@ -87,15 +116,6 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
   const handleReset = () => {
     setFit(true);
     setZoom(1);
-  };
-
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    setFit(false);
-    setZoom((z) => {
-      const next = e.deltaY < 0 ? z + 0.15 : z - 0.15;
-      return Math.max(0.25, Math.min(5, Math.round(next * 100) / 100));
-    });
   };
 
   return createPortal(
@@ -191,8 +211,10 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
 
       {/* Fullscreen canvas */}
       <div
-        className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4"
-        onWheel={handleWheel}
+        ref={canvasRef}
+        className={`flex-1 min-h-0 flex items-center justify-center p-4 ${
+          fit ? "overflow-hidden" : "overflow-auto"
+        }`}
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
