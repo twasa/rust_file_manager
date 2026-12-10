@@ -42,6 +42,7 @@ const createEntry = (
 describe("ArchiveImagePreviewComponent integration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useAppStore.getState().initDefaultPaths("D:/main");
     useAppStore.getState().setDualPaneEnabled(false);
     useAppStore.getState().setActivePane("left");
   });
@@ -50,7 +51,7 @@ describe("ArchiveImagePreviewComponent integration", () => {
     cleanup();
   });
 
-  it("renders full-size image preview and toggles fullscreen lightbox with Escape", async () => {
+  it("renders full-size image preview and navigates next/prev images with arrow keys in fullscreen", async () => {
     mockRead.mockResolvedValue({
       archivePath: "/test/comic.cbz",
       entryPath: "ch1/page1.png",
@@ -60,6 +61,7 @@ describe("ArchiveImagePreviewComponent integration", () => {
       dataBase64: "AAAA",
     });
 
+    const onNavigate = vi.fn();
     render(
       <ArchiveImagePreviewComponent
         entry={createEntry(
@@ -70,6 +72,7 @@ describe("ArchiveImagePreviewComponent integration", () => {
         )}
         previewData={null}
         onNotify={vi.fn()}
+        onNavigatePreview={onNavigate}
       />
     );
 
@@ -85,12 +88,20 @@ describe("ArchiveImagePreviewComponent integration", () => {
     fireEvent.click(screen.getByRole("button", { name: /fullscreen/i }));
     expect(screen.getByRole("dialog")).toBeTruthy();
 
+    // Arrow keys navigate next/prev while staying in fullscreen
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(onNavigate.mock.calls).toEqual([[1], [1], [-1], [-1]]);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
     // Close with Escape
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("automatically opens archive file list in Dual Pane without Browse in Current Pane option", async () => {
+  it("always opens archive file list in right sub-pane and never overwrites left main pane", async () => {
     mockList.mockResolvedValue({
       archivePath: "/test/comic.7z",
       format: "7z",
@@ -106,6 +117,11 @@ describe("ArchiveImagePreviewComponent integration", () => {
       ],
     });
 
+    // Even if user was browsing inside right pane after clicking Up,
+    // left main pane must NEVER be replaced with an archive file list.
+    useAppStore.getState().setDualPaneEnabled(true);
+    useAppStore.getState().setActivePane("right");
+
     render(
       <ArchiveImagePreviewComponent
         entry={createEntry("comic.7z", "/test/comic.7z", "7z", "archive")}
@@ -114,23 +130,22 @@ describe("ArchiveImagePreviewComponent integration", () => {
       />
     );
 
-    // Dual-Pane opens automatically while keeping focus in left pane
     await waitFor(() => {
       const state = useAppStore.getState();
       expect(state.dualPaneEnabled).toBe(true);
-      expect(state.activePane).toBe("left");
+      const leftActiveTab = state.panes.left.tabs.find(
+        (t) => t.id === state.panes.left.activeTabId
+      );
       const rightActiveTab = state.panes.right.tabs.find(
         (t) => t.id === state.panes.right.activeTabId
       );
+      expect(leftActiveTab?.path).toBe("D:/main");
       expect(rightActiveTab?.path).toBe("/test/comic.7z::");
     });
 
-    // Browse in Current Pane button is removed
+    // No redundant Focus/Browse buttons in preview card
+    expect(screen.queryByText(/Focus Archive in Dual Pane/i)).toBeNull();
     expect(screen.queryByText(/Browse in Current Pane/i)).toBeNull();
-
-    // Clicking Focus Archive in Dual Pane focuses right pane
-    fireEvent.click(screen.getByText(/Focus Archive in Dual Pane/i));
-    expect(useAppStore.getState().activePane).toBe("right");
   });
 
   it("renders error state when archive listing fails", async () => {

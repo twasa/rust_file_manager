@@ -393,6 +393,24 @@ export const App: React.FC = () => {
     currentTab?.selectedPaths.includes(e.path)
   );
 
+  const handleNavigatePreviewImage = useCallback(
+    (direction: -1 | 1) => {
+      if (selectedEntries.length !== 1) return;
+      const current = selectedEntries[0];
+      const imageEntries = currentEntries.filter(
+        (e) => !e.isDir && e.kind === "image"
+      );
+      if (imageEntries.length <= 1) return;
+      const idx = imageEntries.findIndex((e) => e.path === current.path);
+      if (idx < 0) return;
+      const nextIdx =
+        (idx + direction + imageEntries.length) % imageEntries.length;
+      const nextPath = imageEntries[nextIdx].path;
+      setTabSelection(activePane, [nextPath], nextPath);
+    },
+    [activePane, currentEntries, selectedEntries, setTabSelection]
+  );
+
   // 執行佇列貼上（優先讀取系統剪貼簿，若衝突策略為 ask 且有同名檔案，先彈出互動詢問對話框）
   const executePasteToDir = useCallback(
     async (targetDirPath: string) => {
@@ -1520,6 +1538,7 @@ export const App: React.FC = () => {
             selectedEntries={selectedEntries}
             currentDirPath={currentTab?.path || ""}
             onNotify={notify}
+            onNavigatePreview={handleNavigatePreviewImage}
             onBatchRename={() => {
               setBatchRenameTargets(selectedEntries);
               setBatchRenameModalOpen(true);

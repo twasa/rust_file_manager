@@ -11,12 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **壓縮檔雙欄瀏覽與圖片預覽外掛 (`rfm.preview.archive-images`)** (`plugins/archive-images/`, `src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src/utils/previewPolicy.ts`):
-  - 選取或開啟 `.zip`、`.cbz`、`.7z`、`.cb7`、`.rar`、`.cbr`、`.tar`、`.tar.gz`、`.tgz` 壓縮檔時，一律自動於雙欄窗格開啟其虛擬檔案清單（`<archive>::<inner_path>`）。
+  - 選取或開啟 `.zip`、`.cbz`、`.7z`、`.cb7`、`.rar`、`.cbr`、`.tar`、`.tar.gz`、`.tgz` 壓縮檔時，一律自動於右側副窗格開啟其虛擬檔案清單（`<archive>::<inner_path>`），左側主窗格永遠維持一般檔案瀏覽。
   - 新增 Rust 虛擬壓縮檔目錄讀取（`fs_ops.rs` + `archive_preview.rs`）與 `cmd_list_archive_images` / `cmd_read_archive_image`（整合 `zip`、`tar`、`flate2`、`sevenz-rust2` 與 `unrar`），支援自然數字排序、過濾 `__MACOSX`/`._*`、Zip Slip 路徑驗證、條目數上限（10,000）與單張圖片安全容量上限（預設 20 MiB）。
   - 於壓縮檔窗格點選圖片時，右側預覽面板專注呈現完整大圖檢視器（縮放 / Fit、解析度與 LRU 快取），並透過 `bypassSizeLimit` 策略支援大型壓縮檔。
 - **檔案清單可調整欄寬與圖片全螢幕預覽** (`src/components/FilePane.tsx`, `src/components/ImageFullscreenModal.tsx`, `src/store/useAppStore.ts`, `plugins/image/ImagePreviewComponent.tsx`):
   - 詳細列表模式（名稱、大小、類型、修改時間）新增類似 Windows 檔案總管的拖曳調整欄寬手把（雙擊分隔線重設預設值），並自動持久化儲存至 `settings.json`。
-  - 一般圖片與壓縮檔內圖片預覽皆新增全螢幕燈箱檢視模式（點擊全螢幕按鈕或雙擊圖片開啟，支援滾輪/鍵盤縮放與 `Esc` 離開）。
+  - 一般圖片與壓縮檔內圖片預覽皆新增全螢幕燈箱檢視模式（點擊全螢幕按鈕或雙擊圖片開啟，全螢幕下支援方向鍵切換上下一張圖片、滾輪/鍵盤縮放與 `Esc` 離開）。
 
 ## [0.10.1] - 2026-12-09
 

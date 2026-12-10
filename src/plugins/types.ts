@@ -5,6 +5,7 @@ export interface PreviewPluginProps {
   entry: FileEntry;
   previewData: FilePreviewData | null;
   onNotify: (msg: string) => void;
+  onNavigatePreview?: (direction: -1 | 1) => void;
   onLoadMore?: () => void;
   isLoadingMore?: boolean;
   hasMore?: boolean;

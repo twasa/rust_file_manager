@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ZoomIn, ZoomOut, RotateCcw, X } from "lucide-react";
+import { ZoomIn, ZoomOut, RotateCcw, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatBytes } from "../utils/formatters";
 import { useTranslation } from "../i18n";
 
@@ -10,6 +10,7 @@ export interface ImageFullscreenModalProps {
   alt: string;
   size: number;
   dimensions: { width: number; height: number } | null;
+  onNavigate?: (direction: -1 | 1) => void;
   onClose: () => void;
 }
 
@@ -19,6 +20,7 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
   alt,
   size,
   dimensions,
+  onNavigate,
   onClose,
 }) => {
   const { t } = useTranslation();
@@ -38,6 +40,20 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
         e.preventDefault();
         e.stopPropagation();
         onClose();
+      } else if (
+        (e.key === "ArrowLeft" || e.key === "ArrowUp") &&
+        onNavigate
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        onNavigate(-1);
+      } else if (
+        (e.key === "ArrowRight" || e.key === "ArrowDown") &&
+        onNavigate
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        onNavigate(1);
       } else if (e.key === "+" || e.key === "=") {
         e.preventDefault();
         setFit(false);
@@ -54,7 +70,7 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [visible, onClose]);
+  }, [visible, onClose, onNavigate]);
 
   if (!visible || typeof document === "undefined") return null;
 
@@ -109,6 +125,28 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {onNavigate && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate(-1)}
+                className="p-1.5 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
+                title={t.plugins.archiveImages.prevImage}
+                aria-label={t.plugins.archiveImages.prevImage}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate(1)}
+                className="p-1.5 rounded hover:bg-slate-800 text-slate-300 hover:text-white mr-1"
+                title={t.plugins.archiveImages.nextImage}
+                aria-label={t.plugins.archiveImages.nextImage}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={handleZoomOut}

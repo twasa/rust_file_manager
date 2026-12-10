@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Loader2,
   FolderArchive,
-  Columns,
   Maximize2,
 } from "lucide-react";
 import {
@@ -42,6 +41,7 @@ const VirtualArchiveImageViewer: React.FC<{
   extension: string;
   size: number;
   onNotify: (msg: string) => void;
+  onNavigatePreview?: (direction: -1 | 1) => void;
 }> = ({
   entryPath,
   archivePath,
@@ -50,6 +50,7 @@ const VirtualArchiveImageViewer: React.FC<{
   extension,
   size,
   onNotify,
+  onNavigatePreview,
 }) => {
   const { t } = useTranslation();
   const [src, setSrc] = useState<string | null>(() =>
@@ -71,7 +72,6 @@ const VirtualArchiveImageViewer: React.FC<{
     setDimensions(null);
     setFit(true);
     setZoom(1);
-    setFullscreen(false);
 
     const cached = sharedArchiveImageCache.get(entryPath);
     if (cached) {
@@ -252,6 +252,7 @@ const VirtualArchiveImageViewer: React.FC<{
           alt={name}
           size={size}
           dimensions={dimensions}
+          onNavigate={onNavigatePreview}
           onClose={() => setFullscreen(false)}
         />
       )}
@@ -270,8 +271,6 @@ const ArchiveContainerCard: React.FC<{
   onNotify: (msg: string) => void;
 }> = ({ archivePath, extension, onNotify }) => {
   const { t, format } = useTranslation();
-  const activePane = useAppStore((s) => s.activePane);
-  const openArchiveInOtherPane = useAppStore((s) => s.openArchiveInOtherPane);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -386,16 +385,8 @@ const ArchiveContainerCard: React.FC<{
         <div className="w-full flex flex-col gap-1.5 pt-1">
           <button
             type="button"
-            onClick={() => openArchiveInOtherPane(activePane, archivePath, true)}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white transition-colors shadow-sm"
-          >
-            <Columns size={14} />
-            <span>{t.plugins.archiveImages.openInDualPane}</span>
-          </button>
-          <button
-            type="button"
             onClick={handleOpenExternal}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800/60 hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition-colors"
           >
             <ExternalLink size={12} />
             <span>{t.plugins.archiveImages.openExternal}</span>
@@ -409,6 +400,7 @@ const ArchiveContainerCard: React.FC<{
 export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
+  onNavigatePreview,
 }) => {
   const virtualParts = parseVirtualArchivePath(entry.path);
   if (virtualParts && virtualParts.innerPath) {
@@ -421,6 +413,7 @@ export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
         extension={entry.extension}
         size={entry.size}
         onNotify={onNotify}
+        onNavigatePreview={onNavigatePreview}
       />
     );
   }

@@ -45,6 +45,7 @@ interface PreviewPanelProps {
   selectedEntries: FileEntry[];
   currentDirPath: string;
   onNotify: (msg: string) => void;
+  onNavigatePreview?: (direction: -1 | 1) => void;
   onBatchRename?: () => void;
 }
 
@@ -52,6 +53,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   selectedEntries,
   currentDirPath,
   onNotify,
+  onNavigatePreview,
   onBatchRename,
 }) => {
   const { t, format } = useTranslation();
@@ -683,6 +685,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                 entry={singleEntry}
                 previewData={null}
                 onNotify={onNotify}
+                onNavigatePreview={onNavigatePreview}
               />
             ) : loadingPreview || !preview ? (
               <div className="flex-1 flex items-center justify-center gap-2 text-slate-400 text-xs">
