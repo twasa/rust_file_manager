@@ -20,6 +20,7 @@ export interface PreviewPlugin {
   supports: (entry: FileEntry) => boolean;
   component: React.ComponentType<PreviewPluginProps>;
   extensions?: string[];
+  bypassSizeLimit?: boolean;
 }
 
 export interface PluginRegistryState {

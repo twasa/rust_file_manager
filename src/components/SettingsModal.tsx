@@ -70,13 +70,14 @@ const FONT_I18N_KEYS: Array<keyof ReturnType<typeof useTranslation>["t"]["fonts"
 
 const BUILTIN_PLUGIN_I18N_MAP: Record<
   string,
-  "image" | "media" | "markdown" | "code" | "pdf"
+  "image" | "media" | "markdown" | "code" | "pdf" | "archiveImages"
 > = {
   "builtin.image": "image",
   "builtin.media": "media",
   "builtin.markdown": "markdown",
   "builtin.code": "code",
   "rfm.preview.pdf": "pdf",
+  "rfm.preview.archive-images": "archiveImages",
 };
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({

@@ -1,0 +1,16 @@
+{
+  "id": "rfm.preview.archive-images",
+  "name": "Archive Image Previewer",
+  "version": "1.0.0",
+  "description": "Browse and preview images inside ZIP, CBZ, TAR, TAR.GZ, and TGZ archives without extracting",
+  "category": "viewer",
+  "author": "William Wang",
+  "extensions": [
+    ".zip",
+    ".cbz",
+    ".tar",
+    ".tar.gz",
+    ".tgz"
+  ],
+  "main": "index.js"
+}

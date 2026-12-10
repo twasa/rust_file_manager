@@ -1,0 +1,666 @@
+use crate::models::normalize_path_str;
+use crate::system_ops::validate_archive_relative_path;
+use flate2::read::GzDecoder;
+use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+use zip::ZipArchive;
+
+/// Maximum number of archive entries scanned during image listing (Zip Bomb DoS guard).
+pub const MAX_ARCHIVE_SCAN_ENTRIES: usize = 10_000;
+
+/// Default maximum decoded size for a single previewed image inside an archive (20 MiB).
+pub const DEFAULT_MAX_ARCHIVE_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+
+/// Hard ceiling for per-image preview reads even if a caller passes a larger limit (50 MiB).
+pub const HARD_MAX_ARCHIVE_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveFormat {
+    Zip,
+    Tar,
+    TarGz,
+}
+
+impl ArchiveFormat {
+    /// Detect supported archive format from filename/extension.
+    /// Designed as an enum so additional formats (e.g., 7z, rar) can be added cleanly later.
+    pub fn from_path(path: &Path) -> Option<Self> {
+        let lower = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_ascii_lowercase())?;
+        if lower.ends_with(".zip") || lower.ends_with(".cbz") {
+            Some(ArchiveFormat::Zip)
+        } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+            Some(ArchiveFormat::TarGz)
+        } else if lower.ends_with(".tar") {
+            Some(ArchiveFormat::Tar)
+        } else {
+            None
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ArchiveFormat::Zip => "zip",
+            ArchiveFormat::Tar => "tar",
+            ArchiveFormat::TarGz => "tar.gz",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveImageEntry {
+    pub entry_path: String,
+    pub name: String,
+    pub size: u64,
+    pub extension: String,
+    pub mime_type: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveImageListResult {
+    pub archive_path: String,
+    pub format: String,
+    pub total_entries: usize,
+    pub images: Vec<ArchiveImageEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveImageData {
+    pub archive_path: String,
+    pub entry_path: String,
+    pub name: String,
+    pub mime_type: String,
+    pub size: u64,
+    pub data_base64: String,
+}
+
+/// Map supported image file extensions to their MIME types.
+pub fn image_mime_for_extension(ext: &str) -> Option<&'static str> {
+    match ext.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "svg" => Some("image/svg+xml"),
+        "bmp" => Some("image/bmp"),
+        "ico" => Some("image/x-icon"),
+        "avif" => Some("image/avif"),
+        _ => None,
+    }
+}
+
+fn normalize_entry_path(raw: &str) -> String {
+    raw.replace('\\', "/").trim_start_matches("./").to_string()
+}
+
+fn is_ignored_metadata_entry(normalized_path: &str) -> bool {
+    for seg in normalized_path.split('/') {
+        if seg.eq_ignore_ascii_case("__MACOSX") {
+            return true;
+        }
+    }
+    let file_name = normalized_path.rsplit('/').next().unwrap_or(normalized_path);
+    file_name.starts_with("._")
+}
+
+fn build_image_entry(raw_path: &str, size: u64) -> Option<ArchiveImageEntry> {
+    let normalized = normalize_entry_path(raw_path);
+    if normalized.is_empty() || normalized.ends_with('/') {
+        return None;
+    }
+    if is_ignored_metadata_entry(&normalized) {
+        return None;
+    }
+    // Reject unsafe paths (Zip Slip / absolute paths / reserved names)
+    validate_archive_relative_path(&normalized).ok()?;
+
+    let name = normalized.rsplit('/').next()?.to_string();
+    let ext = Path::new(&name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())?;
+    let mime = image_mime_for_extension(&ext)?;
+
+    Some(ArchiveImageEntry {
+        entry_path: normalized,
+        name,
+        size,
+        extension: ext,
+        mime_type: mime.to_string(),
+    })
+}
+
+/// Natural case-insensitive alphanumeric comparison so `page2.jpg` sorts before `page10.jpg`.
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let mut i = 0;
+    let mut j = 0;
+
+    while i < ab.len() && j < bb.len() {
+        let ca = ab[i];
+        let cb = bb[j];
+        if ca.is_ascii_digit() && cb.is_ascii_digit() {
+            let start_a = i;
+            while i < ab.len() && ab[i].is_ascii_digit() {
+                i += 1;
+            }
+            let start_b = j;
+            while j < bb.len() && bb[j].is_ascii_digit() {
+                j += 1;
+            }
+            let num_a = &a[start_a..i];
+            let num_b = &b[start_b..j];
+            let trimmed_a = num_a.trim_start_matches('0');
+            let trimmed_b = num_b.trim_start_matches('0');
+            let ord = trimmed_a
+                .len()
+                .cmp(&trimmed_b.len())
+                .then_with(|| trimmed_a.cmp(trimmed_b))
+                .then_with(|| num_a.len().cmp(&num_b.len()));
+            if ord != Ordering::Equal {
+                return ord;
+            }
+        } else {
+            let la = ca.to_ascii_lowercase();
+            let lb = cb.to_ascii_lowercase();
+            if la != lb {
+                return la.cmp(&lb);
+            }
+            i += 1;
+            j += 1;
+        }
+    }
+
+    ab.len().cmp(&bb.len()).then_with(|| a.cmp(b))
+}
+
+/// Pure-Rust RFC 4648 Base64 encoder (zero extra crate dependencies).
+pub fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if input.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let (chunks, rem) = input.as_chunks::<3>();
+    for chunk in chunks {
+        let n = ((chunk[0] as u32) << 16) | ((chunk[1] as u32) << 8) | (chunk[2] as u32);
+        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 6) & 0x3F) as usize] as char);
+        out.push(TABLE[(n & 0x3F) as usize] as char);
+    }
+    match rem.len() {
+        1 => {
+            let n = (rem[0] as u32) << 16;
+            out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+            out.push('=');
+            out.push('=');
+        }
+        2 => {
+            let n = ((rem[0] as u32) << 16) | ((rem[1] as u32) << 8);
+            out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+            out.push(TABLE[((n >> 6) & 0x3F) as usize] as char);
+            out.push('=');
+        }
+        _ => {}
+    }
+    out
+}
+
+fn read_bounded_bytes<R: Read>(reader: &mut R, max_bytes: u64) -> Result<Vec<u8>, String> {
+    let mut limited = reader.take(max_bytes.saturating_add(1));
+    let mut buf = Vec::new();
+    limited
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Failed to read archive image data: {}", e))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!(
+            "Image exceeds per-entry preview limit ({} bytes)",
+            max_bytes
+        ));
+    }
+    Ok(buf)
+}
+
+fn list_zip_images(archive: &Path, max_entries: usize) -> Result<(usize, Vec<ArchiveImageEntry>), String> {
+    let file = File::open(archive).map_err(|e| format!("Failed to open zip archive: {}", e))?;
+    let mut zip = ZipArchive::new(file)
+        .map_err(|e| format!("Failed to parse zip archive: {}", e))?;
+
+    let total_entries = zip.len();
+    if total_entries > max_entries {
+        return Err(format!(
+            "Security block: archive contains too many entries ({} > {})",
+            total_entries, max_entries
+        ));
+    }
+
+    let mut images = Vec::new();
+    for i in 0..total_entries {
+        let entry = zip
+            .by_index_raw(i)
+            .map_err(|e| format!("Failed to inspect zip entry #{}: {}", i, e))?;
+        if entry.is_dir() {
+            continue;
+        }
+        if let Some(mode) = entry.unix_mode() {
+            if (mode & 0o170000) == 0o120000 {
+                continue;
+            }
+        }
+        let Ok(raw_name) = entry.name() else {
+            continue;
+        };
+        if let Some(img) = build_image_entry(&raw_name, entry.size()) {
+            images.push(img);
+        }
+    }
+
+    Ok((total_entries, images))
+}
+
+fn list_tar_images<R: Read>(
+    reader: R,
+    max_entries: usize,
+) -> Result<(usize, Vec<ArchiveImageEntry>), String> {
+    let mut tar = tar::Archive::new(reader);
+    let entries = tar
+        .entries()
+        .map_err(|e| format!("Failed to read tar archive entries: {}", e))?;
+
+    let mut total_entries = 0usize;
+    let mut images = Vec::new();
+
+    for entry_res in entries {
+        total_entries += 1;
+        if total_entries > max_entries {
+            return Err(format!(
+                "Security block: archive contains too many entries (> {})",
+                max_entries
+            ));
+        }
+        let entry = entry_res.map_err(|e| format!("Failed to inspect tar entry: {}", e))?;
+        let entry_type = entry.header().entry_type();
+        if !matches!(entry_type, tar::EntryType::Regular | tar::EntryType::Continuous) {
+            continue;
+        }
+        let raw_path = entry
+            .path()
+            .map_err(|e| format!("Failed to decode tar entry path: {}", e))?
+            .to_string_lossy()
+            .to_string();
+        let size = entry.header().size().unwrap_or(0);
+        if let Some(img) = build_image_entry(&raw_path, size) {
+            images.push(img);
+        }
+    }
+
+    Ok((total_entries, images))
+}
+
+/// List all previewable image entries inside a supported archive without extracting to disk.
+pub fn list_archive_images(archive_path: &str) -> Result<ArchiveImageListResult, String> {
+    list_archive_images_with_limit(archive_path, MAX_ARCHIVE_SCAN_ENTRIES)
+}
+
+pub fn list_archive_images_with_limit(
+    archive_path: &str,
+    max_entries: usize,
+) -> Result<ArchiveImageListResult, String> {
+    let archive = Path::new(archive_path);
+    if !archive.is_file() {
+        return Err("Archive file does not exist".to_string());
+    }
+    let format = ArchiveFormat::from_path(archive)
+        .ok_or_else(|| "Unsupported archive format (supported: .zip, .cbz, .tar, .tar.gz, .tgz)".to_string())?;
+
+    let (total_entries, mut images) = match format {
+        ArchiveFormat::Zip => list_zip_images(archive, max_entries)?,
+        ArchiveFormat::Tar => {
+            let file =
+                File::open(archive).map_err(|e| format!("Failed to open tar archive: {}", e))?;
+            list_tar_images(file, max_entries)?
+        }
+        ArchiveFormat::TarGz => {
+            let file = File::open(archive)
+                .map_err(|e| format!("Failed to open tar.gz archive: {}", e))?;
+            list_tar_images(GzDecoder::new(file), max_entries)?
+        }
+    };
+
+    images.sort_by(|a, b| natural_cmp(&a.entry_path, &b.entry_path));
+
+    Ok(ArchiveImageListResult {
+        archive_path: normalize_path_str(archive),
+        format: format.as_str().to_string(),
+        total_entries,
+        images,
+    })
+}
+
+fn read_zip_image_bytes(
+    archive: &Path,
+    target_normalized: &str,
+    max_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    let file = File::open(archive).map_err(|e| format!("Failed to open zip archive: {}", e))?;
+    let mut zip = ZipArchive::new(file)
+        .map_err(|e| format!("Failed to parse zip archive: {}", e))?;
+
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(|e| {
+            let msg = e.to_string();
+            if msg.to_ascii_lowercase().contains("password")
+                || msg.to_ascii_lowercase().contains("encrypted")
+            {
+                "Archive entry is password-protected and cannot be previewed".to_string()
+            } else {
+                format!("Failed to read zip entry: {}", msg)
+            }
+        })?;
+        if entry.is_dir() {
+            continue;
+        }
+        if let Some(mode) = entry.unix_mode() {
+            if (mode & 0o170000) == 0o120000 {
+                continue;
+            }
+        }
+        let Ok(raw_name) = entry.name() else {
+            continue;
+        };
+        if normalize_entry_path(&raw_name) == target_normalized {
+            if entry.size() > max_bytes {
+                return Err(format!(
+                    "Image exceeds per-entry preview limit ({} > {} bytes)",
+                    entry.size(),
+                    max_bytes
+                ));
+            }
+            return read_bounded_bytes(&mut entry, max_bytes);
+        }
+    }
+
+    Err(format!(
+        "Image entry not found in archive: {}",
+        target_normalized
+    ))
+}
+
+fn read_tar_image_bytes<R: Read>(
+    reader: R,
+    target_normalized: &str,
+    max_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    let mut tar = tar::Archive::new(reader);
+    let entries = tar
+        .entries()
+        .map_err(|e| format!("Failed to read tar archive entries: {}", e))?;
+
+    for entry_res in entries {
+        let mut entry = entry_res.map_err(|e| format!("Failed to inspect tar entry: {}", e))?;
+        let entry_type = entry.header().entry_type();
+        if !matches!(entry_type, tar::EntryType::Regular | tar::EntryType::Continuous) {
+            continue;
+        }
+        let raw_path = entry
+            .path()
+            .map_err(|e| format!("Failed to decode tar entry path: {}", e))?
+            .to_string_lossy()
+            .to_string();
+        if normalize_entry_path(&raw_path) == target_normalized {
+            let declared_size = entry.header().size().unwrap_or(0);
+            if declared_size > max_bytes {
+                return Err(format!(
+                    "Image exceeds per-entry preview limit ({} > {} bytes)",
+                    declared_size, max_bytes
+                ));
+            }
+            return read_bounded_bytes(&mut entry, max_bytes);
+        }
+    }
+
+    Err(format!(
+        "Image entry not found in archive: {}",
+        target_normalized
+    ))
+}
+
+/// Read a single image entry from a supported archive into memory (bounded) and return base64 payload.
+pub fn read_archive_image(
+    archive_path: &str,
+    entry_path: &str,
+    max_bytes: Option<u64>,
+) -> Result<ArchiveImageData, String> {
+    let archive = Path::new(archive_path);
+    if !archive.is_file() {
+        return Err("Archive file does not exist".to_string());
+    }
+    let format = ArchiveFormat::from_path(archive)
+        .ok_or_else(|| "Unsupported archive format (supported: .zip, .cbz, .tar, .tar.gz, .tgz)".to_string())?;
+
+    let normalized_target = normalize_entry_path(entry_path);
+    validate_archive_relative_path(&normalized_target)?;
+
+    let name = normalized_target
+        .rsplit('/')
+        .next()
+        .ok_or_else(|| "Invalid archive image entry path".to_string())?
+        .to_string();
+    let ext = Path::new(&name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .ok_or_else(|| "Archive entry is not a supported image format".to_string())?;
+    let mime = image_mime_for_extension(&ext)
+        .ok_or_else(|| format!("Unsupported image extension: .{}", ext))?;
+
+    let limit = max_bytes
+        .unwrap_or(DEFAULT_MAX_ARCHIVE_IMAGE_BYTES)
+        .clamp(1, HARD_MAX_ARCHIVE_IMAGE_BYTES);
+
+    let bytes = match format {
+        ArchiveFormat::Zip => read_zip_image_bytes(archive, &normalized_target, limit)?,
+        ArchiveFormat::Tar => {
+            let file =
+                File::open(archive).map_err(|e| format!("Failed to open tar archive: {}", e))?;
+            read_tar_image_bytes(file, &normalized_target, limit)?
+        }
+        ArchiveFormat::TarGz => {
+            let file = File::open(archive)
+                .map_err(|e| format!("Failed to open tar.gz archive: {}", e))?;
+            read_tar_image_bytes(GzDecoder::new(file), &normalized_target, limit)?
+        }
+    };
+
+    let size = bytes.len() as u64;
+    Ok(ArchiveImageData {
+        archive_path: normalize_path_str(archive),
+        entry_path: normalized_target,
+        name,
+        mime_type: mime.to_string(),
+        size,
+        data_base64: encode_base64(&bytes),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use std::fs;
+    use std::io::Write;
+    use std::path::PathBuf;
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
+
+    fn temp_test_dir(prefix: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rfm_arch_preview_{}_{}", prefix, uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn create_sample_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let file = File::create(path).unwrap();
+        let mut writer = ZipWriter::new(file);
+        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (name, data) in entries {
+            writer.start_file(*name, opts).unwrap();
+            writer.write_all(data).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    fn create_sample_tar_gz(path: &Path, entries: &[(&str, &[u8])]) {
+        let file = File::create(path).unwrap();
+        let enc = GzEncoder::new(file, Compression::default());
+        let mut builder = tar::Builder::new(enc);
+        for (name, data) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder.append_data(&mut header, *name, *data).unwrap();
+        }
+        builder.finish().unwrap();
+    }
+
+    #[test]
+    fn test_encode_base64_rfc4648_vectors() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+        assert_eq!(encode_base64(b"foob"), "Zm9vYg==");
+        assert_eq!(encode_base64(b"fooba"), "Zm9vYmE=");
+        assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn test_natural_sort_order() {
+        let mut names = vec!["page10.jpg", "page2.jpg", "page1.jpg", "Page03.jpg", "cover.png"];
+        names.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(
+            names,
+            vec!["cover.png", "page1.jpg", "page2.jpg", "Page03.jpg", "page10.jpg"]
+        );
+    }
+
+    #[test]
+    fn test_archive_format_detection() {
+        assert_eq!(ArchiveFormat::from_path(Path::new("album.zip")), Some(ArchiveFormat::Zip));
+        assert_eq!(ArchiveFormat::from_path(Path::new("comic.CBZ")), Some(ArchiveFormat::Zip));
+        assert_eq!(ArchiveFormat::from_path(Path::new("photos.tar")), Some(ArchiveFormat::Tar));
+        assert_eq!(ArchiveFormat::from_path(Path::new("photos.tar.gz")), Some(ArchiveFormat::TarGz));
+        assert_eq!(ArchiveFormat::from_path(Path::new("photos.tgz")), Some(ArchiveFormat::TarGz));
+        assert_eq!(ArchiveFormat::from_path(Path::new("single.gz")), None);
+        assert_eq!(ArchiveFormat::from_path(Path::new("notes.txt")), None);
+    }
+
+    #[test]
+    fn test_list_and_read_zip_images_filters_noise_and_sorts_naturally() {
+        let dir = temp_test_dir("zip");
+        let zip_path = dir.join("comic.cbz");
+        let png_bytes = b"\x89PNG\r\n\x1a\nfake-png-body";
+        let jpg_bytes = b"\xff\xd8\xff\xe0fake-jpg-body";
+
+        create_sample_zip(
+            &zip_path,
+            &[
+                ("chapter1/page10.jpg", jpg_bytes),
+                ("chapter1/page2.png", png_bytes),
+                ("chapter1/readme.txt", b"not an image"),
+                ("__MACOSX/chapter1/._page2.png", b"mac resource fork"),
+                ("chapter1/._hidden.jpg", b"apple double"),
+            ],
+        );
+
+        let listed = list_archive_images(&zip_path.to_string_lossy()).unwrap();
+        assert_eq!(listed.format, "zip");
+        assert_eq!(listed.total_entries, 5);
+        assert_eq!(listed.images.len(), 2);
+        assert_eq!(listed.images[0].entry_path, "chapter1/page2.png");
+        assert_eq!(listed.images[0].mime_type, "image/png");
+        assert_eq!(listed.images[1].entry_path, "chapter1/page10.jpg");
+        assert_eq!(listed.images[1].mime_type, "image/jpeg");
+
+        let read = read_archive_image(&zip_path.to_string_lossy(), "chapter1/page2.png", None).unwrap();
+        assert_eq!(read.size, png_bytes.len() as u64);
+        assert_eq!(read.mime_type, "image/png");
+        assert_eq!(read.data_base64, encode_base64(png_bytes));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_list_and_read_tar_gz_images() {
+        let dir = temp_test_dir("targz");
+        let tgz_path = dir.join("gallery.tar.gz");
+        let svg_bytes = b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>";
+
+        create_sample_tar_gz(
+            &tgz_path,
+            &[
+                ("docs/info.md", b"# readme"),
+                ("imgs/icon.svg", svg_bytes),
+            ],
+        );
+
+        let listed = list_archive_images(&tgz_path.to_string_lossy()).unwrap();
+        assert_eq!(listed.format, "tar.gz");
+        assert_eq!(listed.images.len(), 1);
+        assert_eq!(listed.images[0].name, "icon.svg");
+        assert_eq!(listed.images[0].mime_type, "image/svg+xml");
+
+        let read = read_archive_image(&tgz_path.to_string_lossy(), "imgs/icon.svg", None).unwrap();
+        assert_eq!(read.data_base64, encode_base64(svg_bytes));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_empty_or_no_image_archive_returns_empty_list() {
+        let dir = temp_test_dir("empty");
+        let zip_path = dir.join("text_only.zip");
+        create_sample_zip(&zip_path, &[("notes.txt", b"hello")]);
+
+        let listed = list_archive_images(&zip_path.to_string_lossy()).unwrap();
+        assert!(listed.images.is_empty());
+        assert_eq!(listed.total_entries, 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_security_blocks_path_traversal_and_oversized_image() {
+        let dir = temp_test_dir("sec");
+        let zip_path = dir.join("photos.zip");
+        let big_payload = vec![0xABu8; 4096];
+        create_sample_zip(&zip_path, &[("big.png", &big_payload)]);
+
+        // Path traversal must fail fast
+        let err_traversal = read_archive_image(&zip_path.to_string_lossy(), "../evil.png", None).unwrap_err();
+        assert!(err_traversal.contains("Zip Slip"), "unexpected error: {}", err_traversal);
+
+        // Oversized image beyond limit must fail fast
+        let err_size = read_archive_image(&zip_path.to_string_lossy(), "big.png", Some(1024)).unwrap_err();
+        assert!(err_size.contains("exceeds per-entry preview limit"), "unexpected error: {}", err_size);
+
+        // Missing entry must fail fast
+        let err_missing = read_archive_image(&zip_path.to_string_lossy(), "missing.png", None).unwrap_err();
+        assert!(err_missing.contains("not found"), "unexpected error: {}", err_missing);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

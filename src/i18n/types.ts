@@ -534,6 +534,7 @@ export interface Translations {
       markdown: { name: string; description: string };
       code: { name: string; description: string };
       pdf: { name: string; description: string };
+      archiveImages: { name: string; description: string };
     };
     image: {
       zoomOut: string;
@@ -597,6 +598,27 @@ export interface Translations {
       copyPath: string;
       copiedPath: string;
       passwordHint: string;
+    };
+    archiveImages: {
+      loadingArchive: string;
+      loadingImage: string;
+      emptyTitle: string;
+      emptyHint: string;
+      loadFailed: string;
+      imageLoadFailed: string;
+      prevImage: string;
+      nextImage: string;
+      zoomOut: string;
+      zoomIn: string;
+      fit: string;
+      toggleFilmstrip: string;
+      copyEntryPath: string;
+      copiedEntryPath: string;
+      openExternal: string;
+      openedExternal: string;
+      openFailed: string;
+      entriesCount: string;
+      filmstripTitle: string;
     };
   };
   toasts: {

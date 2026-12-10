@@ -31,6 +31,7 @@ describe("Plugin Registry & Preview Plugins", () => {
     expect(ids).toContain("builtin.markdown");
     expect(ids).toContain("builtin.code");
     expect(ids).toContain("rfm.preview.pdf");
+    expect(ids).toContain("rfm.preview.archive-images");
   });
 
   it("correctly matches image entry to image plugin", () => {
@@ -58,6 +59,21 @@ describe("Plugin Registry & Preview Plugins", () => {
   it("correctly matches pdf entries to pdf plugin", () => {
     const pdfEntry = createMockEntry("spec.pdf", "pdf", "document");
     expect(pluginRegistry.findMatchingPlugin(pdfEntry, {})?.id).toBe("rfm.preview.pdf");
+  });
+
+  it("correctly matches supported archive entries to archive-images plugin", () => {
+    expect(
+      pluginRegistry.findMatchingPlugin(createMockEntry("photos.zip", "zip", "archive"), {})?.id
+    ).toBe("rfm.preview.archive-images");
+    expect(
+      pluginRegistry.findMatchingPlugin(createMockEntry("manga.cbz", "cbz", "archive"), {})?.id
+    ).toBe("rfm.preview.archive-images");
+    expect(
+      pluginRegistry.findMatchingPlugin(createMockEntry("backup.tar.gz", "gz", "archive"), {})?.id
+    ).toBe("rfm.preview.archive-images");
+    expect(
+      pluginRegistry.findMatchingPlugin(createMockEntry("single.gz", "gz", "archive"), {})
+    ).toBeNull();
   });
 
   it("correctly matches source code entries to code plugin", () => {
@@ -91,6 +107,7 @@ describe("Plugin Registry & Preview Plugins", () => {
       "builtin.markdown": false,
       "builtin.code": false,
       "rfm.preview.pdf": false,
+      "rfm.preview.archive-images": false,
     };
     expect(pluginRegistry.findMatchingPlugin(mdEntry, allDisabled)).toBeNull();
   });

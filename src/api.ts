@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type {
+  ArchiveImageData,
+  ArchiveImageListResult,
   BatchRenameExecutionResult,
   BatchRenamePreviewItem,
   BatchRenameRule,
@@ -260,6 +262,34 @@ export async function apiOpenTerminal(path: string): Promise<void> {
 
 export async function apiRevealInShell(path: string): Promise<void> {
   return invoke<void>("cmd_reveal_in_shell", { path });
+}
+
+export async function apiListArchiveImages(
+  archivePath: string
+): Promise<ArchiveImageListResult> {
+  if (!isTauriRuntime()) {
+    return {
+      archivePath,
+      format: "zip",
+      totalEntries: 0,
+      images: [],
+    };
+  }
+  return invoke<ArchiveImageListResult>("cmd_list_archive_images", {
+    archivePath,
+  });
+}
+
+export async function apiReadArchiveImage(
+  archivePath: string,
+  entryPath: string,
+  maxBytes?: number
+): Promise<ArchiveImageData> {
+  return invoke<ArchiveImageData>("cmd_read_archive_image", {
+    archivePath,
+    entryPath,
+    maxBytes: maxBytes ?? null,
+  });
 }
 
 export async function apiExtractArchive(
