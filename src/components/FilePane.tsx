@@ -40,6 +40,7 @@ import {
   isArchivePluginEnabled,
   isSupportedArchiveEntry,
   isVirtualArchivePath,
+  parseVirtualArchivePath,
 } from "../../plugins/archive-images/archiveImageUtils";
 import { useTranslation } from "../i18n";
 import { formatBytes, formatDateTime, keyboardEventToCombo } from "../utils/formatters";
@@ -1075,8 +1076,17 @@ export const FilePane: React.FC<FilePaneProps> = ({
         </button>
         <button
           type="button"
-          disabled={!listing?.parentPath}
+          disabled={!listing?.parentPath && !parseVirtualArchivePath(activeTab?.path || "")}
           onClick={() => {
+            const virtualParts = activeTab
+              ? parseVirtualArchivePath(activeTab.path)
+              : null;
+            if (virtualParts && !virtualParts.innerPath && activeTab) {
+              useAppStore
+                .getState()
+                .closeArchiveTabAndExit(pane, activeTab.id);
+              return;
+            }
             if (listing?.parentPath) navigateTab(pane, listing.parentPath);
           }}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30"

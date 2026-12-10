@@ -19,7 +19,10 @@ import { ImageFullscreenModal } from "../../src/components/ImageFullscreenModal"
 import { useAppStore } from "../../src/store/useAppStore";
 import { formatBytes } from "../../src/utils/formatters";
 import { useTranslation } from "../../src/i18n";
-import type { PreviewPluginProps } from "../../src/plugins/types";
+import type {
+  PreviewNavigationAction,
+  PreviewPluginProps,
+} from "../../src/plugins/types";
 import {
   parseVirtualArchivePath,
   putLruCache,
@@ -41,7 +44,7 @@ const VirtualArchiveImageViewer: React.FC<{
   extension: string;
   size: number;
   onNotify: (msg: string) => void;
-  onNavigatePreview?: (direction: -1 | 1) => void;
+  onNavigatePreview?: (action: PreviewNavigationAction) => void;
 }> = ({
   entryPath,
   archivePath,

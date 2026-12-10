@@ -1,11 +1,13 @@
 import React from "react";
 import type { FileEntry, FilePreviewData } from "../types";
 
+export type PreviewNavigationAction = -1 | 1 | "first" | "last";
+
 export interface PreviewPluginProps {
   entry: FileEntry;
   previewData: FilePreviewData | null;
   onNotify: (msg: string) => void;
-  onNavigatePreview?: (direction: -1 | 1) => void;
+  onNavigatePreview?: (action: PreviewNavigationAction) => void;
   onLoadMore?: () => void;
   isLoadingMore?: boolean;
   hasMore?: boolean;
