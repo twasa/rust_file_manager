@@ -270,7 +270,10 @@ export function evaluatePreviewPolicy(
     ? pluginRequiresTextRead(options.matchedPlugin)
     : true;
 
-  if (entry.size > options.maxPreviewSizeBytes) {
+  if (
+    entry.size > options.maxPreviewSizeBytes &&
+    !options.matchedPlugin?.bypassSizeLimit
+  ) {
     return {
       status: "size_exceeded",
       plugin: options.matchedPlugin,

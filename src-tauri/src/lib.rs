@@ -1,3 +1,4 @@
+pub mod archive_preview;
 pub mod batch_rename;
 pub mod clipboard_ops;
 pub mod fs_ops;
@@ -6,6 +7,9 @@ pub mod models;
 pub mod queue;
 pub mod system_ops;
 
+use archive_preview::{
+    list_archive_images, read_archive_image, ArchiveImageData, ArchiveImageListResult,
+};
 use batch_rename::{execute_batch_rename, preview_batch_rename, undo_batch_rename};
 use clipboard_ops::{get_system_clipboard_files, set_system_clipboard_files, ClipboardFilesResult};
 use fs_ops::{
@@ -296,6 +300,24 @@ fn cmd_open_terminal(path: String) -> Result<(), String> {
 #[tauri::command]
 fn cmd_reveal_in_shell(path: String) -> Result<(), String> {
     reveal_in_os_shell(&path)
+}
+
+#[tauri::command]
+async fn cmd_list_archive_images(archive_path: String) -> Result<ArchiveImageListResult, String> {
+    tokio::task::spawn_blocking(move || list_archive_images(&archive_path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn cmd_read_archive_image(
+    archive_path: String,
+    entry_path: String,
+    max_bytes: Option<u64>,
+) -> Result<ArchiveImageData, String> {
+    tokio::task::spawn_blocking(move || read_archive_image(&archive_path, &entry_path, max_bytes))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -800,6 +822,8 @@ pub fn run() {
             cmd_open_item,
             cmd_open_terminal,
             cmd_reveal_in_shell,
+            cmd_list_archive_images,
+            cmd_read_archive_image,
             cmd_extract_archive,
             cmd_compress_to_zip,
             cmd_clear_cache,

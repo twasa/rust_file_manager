@@ -280,3 +280,28 @@ export interface StructuredLogRecord {
   os: string;
 }
 
+export interface ArchiveImageEntry {
+  entryPath: string;
+  name: string;
+  size: number;
+  extension: string;
+  mimeType: string;
+}
+
+export interface ArchiveImageListResult {
+  archivePath: string;
+  format: string;
+  totalEntries: number;
+  images: ArchiveImageEntry[];
+}
+
+export interface ArchiveImageData {
+  archivePath: string;
+  entryPath: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  dataBase64: string;
+}
+
+

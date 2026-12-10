@@ -148,6 +148,24 @@ describe("previewPolicy normalization & gating", () => {
     }
   });
 
+  it("allows lazy-loading archive image preview even when container exceeds maxPreviewSizeBytes", () => {
+    const largeArchive = createEntry("manga.cbz", "cbz", "archive", 250 * 1024 * 1024);
+    const matched = pluginRegistry.findMatchingPlugin(largeArchive, {});
+    expect(matched?.id).toBe("rfm.preview.archive-images");
+    expect(matched?.bypassSizeLimit).toBe(true);
+
+    const decision = evaluatePreviewPolicy(largeArchive, {
+      matchedPlugin: matched,
+      maxPreviewSizeBytes: 10 * 1024 * 1024,
+      allowedExtensions: [],
+      excludedExtensions: [],
+    });
+    expect(decision.status).toBe("auto_preview");
+    if (decision.status === "auto_preview") {
+      expect(decision.needsTextRead).toBe(false);
+    }
+  });
+
   it("maintains mutual exclusion and config persistence in useAppStore", () => {
     const store = useAppStore.getState();
     store.addPreviewAllowedExtension(".EFU");
