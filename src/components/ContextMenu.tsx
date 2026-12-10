@@ -32,8 +32,6 @@ export type ContextMenuActionId =
   | "open_in_new_tab"
   | "open_in_other_pane"
   | "open_archive_in_other_pane"
-  | "open_archive_here"
-  | "open_archive_in_new_tab"
   | "bookmark_dir"
   | "bookmark_selected_dirs"
   | "open_terminal_here"
@@ -283,24 +281,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       {entry && !isDir && !isMulti && (
         <>
           {isBrowsableArchive && (
-            <>
-              <Item
-                icon={<Columns size={14} className="text-emerald-400" />}
-                label={t.contextMenu.openInOtherPane}
-                shortcut="Enter"
-                actionId="open_archive_in_other_pane"
-              />
-              <Item
-                icon={<FolderOpen size={14} className="text-amber-400" />}
-                label={t.contextMenu.open}
-                actionId="open_archive_here"
-              />
-              <Item
-                icon={<FolderPlus size={14} className="text-blue-400" />}
-                label={t.contextMenu.openInNewTab}
-                actionId="open_archive_in_new_tab"
-              />
-            </>
+            <Item
+              icon={<Columns size={14} className="text-emerald-400" />}
+              label={t.contextMenu.openInOtherPane}
+              shortcut="Enter"
+              actionId="open_archive_in_other_pane"
+            />
           )}
           <Item
             icon={<ExternalLink size={14} className="text-blue-400" />}

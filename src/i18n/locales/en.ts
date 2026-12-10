@@ -655,6 +655,8 @@ export const en: Translations = {
       copiedPath: "Copied image full path",
       loadFailed: "Unable to preview this image",
       loadFailedHint: "This format may use a special color profile, codec, or system restriction. Try opening it with your system default image viewer.",
+      fullscreen: "Fullscreen preview (double-click image)",
+      exitFullscreen: "Exit fullscreen (Esc)",
     },
     media: {
       openExternal: "Open with default player",
@@ -724,9 +726,8 @@ export const en: Translations = {
       openedExternal: "Opened archive with system default app",
       openFailed: "Failed to open archive",
       entriesCount: "{count} images",
-      openInDualPane: "Open Archive in Dual Pane",
-      browseInCurrentPane: "Browse in Current Pane",
-      archiveSummaryHint: "{total} entries scanned ({images} previewable images). Open in Dual Pane (or double-click / Enter) to browse files and preview images here.",
+      openInDualPane: "Focus Archive in Dual Pane",
+      archiveSummaryHint: "{total} entries scanned ({images} previewable images). Archive file list opens automatically in Dual Pane; select any image there to preview it here.",
     },
   },
   toasts: {
