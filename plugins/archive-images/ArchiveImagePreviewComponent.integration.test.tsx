@@ -29,7 +29,7 @@ const createArchiveEntry = (name = "comic.cbz"): FileEntry => ({
   size: 120 * 1024 * 1024,
   modifiedMs: Date.now(),
   createdMs: Date.now(),
-  extension: "cbz",
+  extension: name.split(".").pop() || "cbz",
   kind: "archive",
 });
 
@@ -42,7 +42,7 @@ describe("ArchiveImagePreviewComponent integration", () => {
     cleanup();
   });
 
-  it("loads archive images, navigates Prev/Next, and toggles collapsible filmstrip", async () => {
+  it("shows file list pane automatically without loading images until clicked, then previews and navigates", async () => {
     mockList.mockResolvedValue({
       archivePath: "/test/comic.cbz",
       format: "zip",
@@ -82,10 +82,23 @@ describe("ArchiveImagePreviewComponent integration", () => {
       />
     );
 
+    // File list pane renders automatically; no image is read until user clicks
+    await waitFor(() => {
+      expect(screen.getByText("page1.png")).toBeTruthy();
+      expect(screen.getByText("page2.jpg")).toBeTruthy();
+      expect(
+        screen.getByText(/Select an image file above to preview/i)
+      ).toBeTruthy();
+    });
+    expect(mockRead).not.toHaveBeenCalled();
+
+    // Clicking first file loads and previews it
+    fireEvent.click(screen.getByText("page1.png"));
     await waitFor(() => {
       expect(screen.getByText("1 / 2")).toBeTruthy();
       expect(screen.getByAltText("page1.png")).toBeTruthy();
     });
+    expect(mockRead).toHaveBeenCalledTimes(1);
 
     // Navigate to next image
     const nextBtn = screen.getByRole("button", { name: /next image/i });
@@ -95,29 +108,19 @@ describe("ArchiveImagePreviewComponent integration", () => {
       expect(screen.getByText("2 / 2")).toBeTruthy();
       expect(screen.getByAltText("page2.jpg")).toBeTruthy();
     });
-
-    // Toggle filmstrip and jump back to first image
-    const listBtn = screen.getByRole("button", { name: /toggle image list/i });
-    fireEvent.click(listBtn);
-    const firstEntryBtn = screen.getByText("page1.png");
-    fireEvent.click(firstEntryBtn);
-
-    await waitFor(() => {
-      expect(screen.getByText("1 / 2")).toBeTruthy();
-    });
   });
 
   it("renders empty state when archive has no previewable images", async () => {
     mockList.mockResolvedValue({
-      archivePath: "/test/docs.zip",
-      format: "zip",
+      archivePath: "/test/docs.7z",
+      format: "7z",
       totalEntries: 4,
       images: [],
     });
 
     render(
       <ArchiveImagePreviewComponent
-        entry={createArchiveEntry("docs.zip")}
+        entry={createArchiveEntry("docs.7z")}
         previewData={null}
         onNotify={vi.fn()}
       />
@@ -131,11 +134,11 @@ describe("ArchiveImagePreviewComponent integration", () => {
   });
 
   it("renders error state when archive listing fails", async () => {
-    mockList.mockRejectedValue(new Error("Corrupted zip header"));
+    mockList.mockRejectedValue(new Error("Corrupted rar header"));
 
     render(
       <ArchiveImagePreviewComponent
-        entry={createArchiveEntry("broken.zip")}
+        entry={createArchiveEntry("broken.rar")}
         previewData={null}
         onNotify={vi.fn()}
       />
@@ -143,7 +146,7 @@ describe("ArchiveImagePreviewComponent integration", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Unable to read archive contents/i)).toBeTruthy();
-      expect(screen.getByText(/Corrupted zip header/i)).toBeTruthy();
+      expect(screen.getByText(/Corrupted rar header/i)).toBeTruthy();
     });
   });
 });

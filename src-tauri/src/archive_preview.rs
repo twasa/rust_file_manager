@@ -22,11 +22,12 @@ pub enum ArchiveFormat {
     Zip,
     Tar,
     TarGz,
+    SevenZip,
+    Rar,
 }
 
 impl ArchiveFormat {
     /// Detect supported archive format from filename/extension.
-    /// Designed as an enum so additional formats (e.g., 7z, rar) can be added cleanly later.
     pub fn from_path(path: &Path) -> Option<Self> {
         let lower = path
             .file_name()
@@ -37,6 +38,10 @@ impl ArchiveFormat {
             Some(ArchiveFormat::TarGz)
         } else if lower.ends_with(".tar") {
             Some(ArchiveFormat::Tar)
+        } else if lower.ends_with(".7z") || lower.ends_with(".cb7") {
+            Some(ArchiveFormat::SevenZip)
+        } else if lower.ends_with(".rar") || lower.ends_with(".cbr") {
+            Some(ArchiveFormat::Rar)
         } else {
             None
         }
@@ -47,6 +52,8 @@ impl ArchiveFormat {
             ArchiveFormat::Zip => "zip",
             ArchiveFormat::Tar => "tar",
             ArchiveFormat::TarGz => "tar.gz",
+            ArchiveFormat::SevenZip => "7z",
+            ArchiveFormat::Rar => "rar",
         }
     }
 }
@@ -217,7 +224,7 @@ pub fn encode_base64(input: &[u8]) -> String {
     out
 }
 
-fn read_bounded_bytes<R: Read>(reader: &mut R, max_bytes: u64) -> Result<Vec<u8>, String> {
+fn read_bounded_bytes<R: Read + ?Sized>(reader: &mut R, max_bytes: u64) -> Result<Vec<u8>, String> {
     let mut limited = reader.take(max_bytes.saturating_add(1));
     let mut buf = Vec::new();
     limited
@@ -308,6 +315,67 @@ fn list_tar_images<R: Read>(
     Ok((total_entries, images))
 }
 
+fn list_7z_images(
+    archive: &Path,
+    max_entries: usize,
+) -> Result<(usize, Vec<ArchiveImageEntry>), String> {
+    let reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+        .map_err(|e| format!("Failed to open 7z archive: {}", e))?;
+
+    let files = &reader.archive().files;
+    let total_entries = files.len();
+    if total_entries > max_entries {
+        return Err(format!(
+            "Security block: archive contains too many entries ({} > {})",
+            total_entries, max_entries
+        ));
+    }
+
+    let mut images = Vec::new();
+    for entry in files {
+        if entry.is_directory() || !entry.has_stream() {
+            continue;
+        }
+        if let Some(img) = build_image_entry(entry.name(), entry.size()) {
+            images.push(img);
+        }
+    }
+
+    Ok((total_entries, images))
+}
+
+fn list_rar_images(
+    archive: &Path,
+    max_entries: usize,
+) -> Result<(usize, Vec<ArchiveImageEntry>), String> {
+    let open = unrar::Archive::new(archive)
+        .open_for_listing()
+        .map_err(|e| format!("Failed to open RAR archive: {}", e))?;
+
+    let mut total_entries = 0usize;
+    let mut images = Vec::new();
+
+    for entry_res in open {
+        total_entries += 1;
+        if total_entries > max_entries {
+            return Err(format!(
+                "Security block: archive contains too many entries (> {})",
+                max_entries
+            ));
+        }
+        let entry = entry_res.map_err(|e| format!("Failed to inspect RAR entry: {}", e))?;
+        if !entry.is_file() {
+            continue;
+        }
+        let raw_path = entry.filename.to_string_lossy().to_string();
+        if let Some(img) = build_image_entry(&raw_path, entry.unpacked_size) {
+            images.push(img);
+        }
+    }
+
+    Ok((total_entries, images))
+}
+
 /// List all previewable image entries inside a supported archive without extracting to disk.
 pub fn list_archive_images(archive_path: &str) -> Result<ArchiveImageListResult, String> {
     list_archive_images_with_limit(archive_path, MAX_ARCHIVE_SCAN_ENTRIES)
@@ -321,8 +389,10 @@ pub fn list_archive_images_with_limit(
     if !archive.is_file() {
         return Err("Archive file does not exist".to_string());
     }
-    let format = ArchiveFormat::from_path(archive)
-        .ok_or_else(|| "Unsupported archive format (supported: .zip, .cbz, .tar, .tar.gz, .tgz)".to_string())?;
+    let format = ArchiveFormat::from_path(archive).ok_or_else(|| {
+        "Unsupported archive format (supported: .zip, .cbz, .7z, .cb7, .rar, .cbr, .tar, .tar.gz, .tgz)"
+            .to_string()
+    })?;
 
     let (total_entries, mut images) = match format {
         ArchiveFormat::Zip => list_zip_images(archive, max_entries)?,
@@ -336,6 +406,8 @@ pub fn list_archive_images_with_limit(
                 .map_err(|e| format!("Failed to open tar.gz archive: {}", e))?;
             list_tar_images(GzDecoder::new(file), max_entries)?
         }
+        ArchiveFormat::SevenZip => list_7z_images(archive, max_entries)?,
+        ArchiveFormat::Rar => list_rar_images(archive, max_entries)?,
     };
 
     images.sort_by(|a, b| natural_cmp(&a.entry_path, &b.entry_path));
@@ -436,6 +508,122 @@ fn read_tar_image_bytes<R: Read>(
     ))
 }
 
+fn read_7z_image_bytes(
+    archive: &Path,
+    target_normalized: &str,
+    max_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+        .map_err(|e| format!("Failed to open 7z archive: {}", e))?;
+
+    let matched_meta = reader
+        .archive()
+        .files
+        .iter()
+        .find(|e| {
+            !e.is_directory()
+                && e.has_stream()
+                && normalize_entry_path(e.name()) == target_normalized
+        })
+        .map(|e| e.size());
+
+    let Some(declared_size) = matched_meta else {
+        return Err(format!(
+            "Image entry not found in archive: {}",
+            target_normalized
+        ));
+    };
+
+    if declared_size > max_bytes {
+        return Err(format!(
+            "Image exceeds per-entry preview limit ({} > {} bytes)",
+            declared_size, max_bytes
+        ));
+    }
+
+    let mut extracted: Option<Result<Vec<u8>, String>> = None;
+    let iter_res = reader.for_each_entries(|entry, content_reader| {
+        if !entry.is_directory()
+            && entry.has_stream()
+            && normalize_entry_path(entry.name()) == target_normalized
+        {
+            extracted = Some(read_bounded_bytes(&mut *content_reader, max_bytes));
+            return Ok(false);
+        }
+        Ok(true)
+    });
+
+    if let Some(res) = extracted {
+        return res;
+    }
+
+    if let Err(e) = iter_res {
+        let msg = e.to_string();
+        if msg.to_ascii_lowercase().contains("password")
+            || msg.to_ascii_lowercase().contains("encrypt")
+        {
+            return Err("Archive entry is password-protected and cannot be previewed".to_string());
+        }
+        return Err(format!("Failed to read 7z entry: {}", msg));
+    }
+
+    Err(format!(
+        "Image entry not found in archive: {}",
+        target_normalized
+    ))
+}
+
+fn read_rar_image_bytes(
+    archive: &Path,
+    target_normalized: &str,
+    max_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    let mut open = unrar::Archive::new(archive)
+        .open_for_processing()
+        .map_err(|e| format!("Failed to open RAR archive: {}", e))?;
+
+    while let Some(header) = open
+        .read_header()
+        .map_err(|e| format!("Failed to read RAR entry header: {}", e))?
+    {
+        let entry = header.entry();
+        if entry.is_file() {
+            let raw_path = entry.filename.to_string_lossy().to_string();
+            if normalize_entry_path(&raw_path) == target_normalized {
+                if entry.is_encrypted() {
+                    return Err(
+                        "Archive entry is password-protected and cannot be previewed".to_string(),
+                    );
+                }
+                if entry.unpacked_size > max_bytes {
+                    return Err(format!(
+                        "Image exceeds per-entry preview limit ({} > {} bytes)",
+                        entry.unpacked_size, max_bytes
+                    ));
+                }
+                let (data, _next) = header
+                    .read()
+                    .map_err(|e| format!("Failed to read RAR image data: {}", e))?;
+                if data.len() as u64 > max_bytes {
+                    return Err(format!(
+                        "Image exceeds per-entry preview limit ({} bytes)",
+                        max_bytes
+                    ));
+                }
+                return Ok(data);
+            }
+        }
+        open = header
+            .skip()
+            .map_err(|e| format!("Failed to advance RAR archive stream: {}", e))?;
+    }
+
+    Err(format!(
+        "Image entry not found in archive: {}",
+        target_normalized
+    ))
+}
+
 /// Read a single image entry from a supported archive into memory (bounded) and return base64 payload.
 pub fn read_archive_image(
     archive_path: &str,
@@ -446,8 +634,10 @@ pub fn read_archive_image(
     if !archive.is_file() {
         return Err("Archive file does not exist".to_string());
     }
-    let format = ArchiveFormat::from_path(archive)
-        .ok_or_else(|| "Unsupported archive format (supported: .zip, .cbz, .tar, .tar.gz, .tgz)".to_string())?;
+    let format = ArchiveFormat::from_path(archive).ok_or_else(|| {
+        "Unsupported archive format (supported: .zip, .cbz, .7z, .cb7, .rar, .cbr, .tar, .tar.gz, .tgz)"
+            .to_string()
+    })?;
 
     let normalized_target = normalize_entry_path(entry_path);
     validate_archive_relative_path(&normalized_target)?;
@@ -481,6 +671,8 @@ pub fn read_archive_image(
                 .map_err(|e| format!("Failed to open tar.gz archive: {}", e))?;
             read_tar_image_bytes(GzDecoder::new(file), &normalized_target, limit)?
         }
+        ArchiveFormat::SevenZip => read_7z_image_bytes(archive, &normalized_target, limit)?,
+        ArchiveFormat::Rar => read_rar_image_bytes(archive, &normalized_target, limit)?,
     };
 
     let size = bytes.len() as u64;
@@ -564,8 +756,58 @@ mod tests {
         assert_eq!(ArchiveFormat::from_path(Path::new("photos.tar")), Some(ArchiveFormat::Tar));
         assert_eq!(ArchiveFormat::from_path(Path::new("photos.tar.gz")), Some(ArchiveFormat::TarGz));
         assert_eq!(ArchiveFormat::from_path(Path::new("photos.tgz")), Some(ArchiveFormat::TarGz));
+        assert_eq!(ArchiveFormat::from_path(Path::new("pack.7z")), Some(ArchiveFormat::SevenZip));
+        assert_eq!(ArchiveFormat::from_path(Path::new("comic.CB7")), Some(ArchiveFormat::SevenZip));
+        assert_eq!(ArchiveFormat::from_path(Path::new("pack.rar")), Some(ArchiveFormat::Rar));
+        assert_eq!(ArchiveFormat::from_path(Path::new("comic.CBR")), Some(ArchiveFormat::Rar));
         assert_eq!(ArchiveFormat::from_path(Path::new("single.gz")), None);
         assert_eq!(ArchiveFormat::from_path(Path::new("notes.txt")), None);
+    }
+
+    #[test]
+    fn test_list_and_read_7z_images() {
+        let dir = temp_test_dir("7z");
+        let sz_path = dir.join("gallery.7z");
+        let png_bytes = b"\x89PNG\r\n\x1a\nfake-7z-png";
+
+        {
+            let mut writer = sevenz_rust2::ArchiveWriter::create(&sz_path).unwrap();
+            let entry = sevenz_rust2::ArchiveEntry::new_file("album/pic1.png");
+            writer
+                .push_archive_entry(entry, Some(std::io::Cursor::new(png_bytes)))
+                .unwrap();
+            let txt_entry = sevenz_rust2::ArchiveEntry::new_file("album/readme.txt");
+            writer
+                .push_archive_entry(txt_entry, Some(std::io::Cursor::new(b"ignore")))
+                .unwrap();
+            writer.finish().unwrap();
+        }
+
+        let listed = list_archive_images(&sz_path.to_string_lossy()).unwrap();
+        assert_eq!(listed.format, "7z");
+        assert_eq!(listed.images.len(), 1);
+        assert_eq!(listed.images[0].entry_path, "album/pic1.png");
+        assert_eq!(listed.images[0].mime_type, "image/png");
+
+        let read = read_archive_image(&sz_path.to_string_lossy(), "album/pic1.png", None).unwrap();
+        assert_eq!(read.data_base64, encode_base64(png_bytes));
+
+        let err_size = read_archive_image(&sz_path.to_string_lossy(), "album/pic1.png", Some(4)).unwrap_err();
+        assert!(err_size.contains("exceeds per-entry preview limit"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_corrupted_rar_returns_clean_error() {
+        let dir = temp_test_dir("rar");
+        let rar_path = dir.join("broken.rar");
+        fs::write(&rar_path, b"not-a-valid-rar-file").unwrap();
+
+        let err = list_archive_images(&rar_path.to_string_lossy()).unwrap_err();
+        assert!(!err.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

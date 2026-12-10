@@ -9,8 +9,8 @@ export const archiveImagesPlugin: PreviewPlugin = {
   id: "rfm.preview.archive-images",
   name: "Archive Image Previewer",
   description:
-    "Browse and preview images inside ZIP, CBZ, TAR, TAR.GZ, and TGZ archives without extracting",
-  version: "1.0.0",
+    "Browse and preview images inside ZIP, CBZ, 7Z, CB7, RAR, CBR, TAR, TAR.GZ, and TGZ archives without extracting",
+  version: "1.1.0",
   category: "viewer",
   defaultEnabled: true,
   bypassSizeLimit: true,

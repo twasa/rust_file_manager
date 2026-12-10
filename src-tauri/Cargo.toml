@@ -39,6 +39,8 @@ tauri-plugin-drag = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tar = "0.4"
 flate2 = "1.0"
+sevenz-rust2 = "0.27.0"
+unrar = "0.5.8"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

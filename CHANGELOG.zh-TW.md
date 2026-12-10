@@ -11,9 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **壓縮檔圖片預覽外掛 (`rfm.preview.archive-images`)** (`plugins/archive-images/`, `src-tauri/src/archive_preview.rs`, `src/utils/previewPolicy.ts`):
-  - 免解壓直接於預覽面板瀏覽 `.zip`、`.cbz`、`.tar`、`.tar.gz`、`.tgz` 壓縮檔內的圖片（PNG、JPG、WebP、GIF、SVG、BMP、ICO、AVIF）。
-  - 新增 Rust 後端指令 `cmd_list_archive_images` 與 `cmd_read_archive_image`，支援自然數字排序、自動過濾 `__MACOSX`/`._*`、Zip Slip 路徑驗證、條目數上限（10,000）與單張圖片安全容量上限（預設 20 MiB）。
-  - 預覽介面提供上一張 / 下一張（支援方向鍵與 `PageUp`/`PageDown`）、縮放 / Fit 自適應、可收合圖片清單（含已快取縮圖），並新增 `bypassSizeLimit` 策略讓大型壓縮檔能直接延遲載入單張圖片。
+  - 免解壓直接於預覽面板瀏覽 `.zip`、`.cbz`、`.7z`、`.cb7`、`.rar`、`.cbr`、`.tar`、`.tar.gz`、`.tgz` 壓縮檔內的圖片（PNG、JPG、WebP、GIF、SVG、BMP、ICO、AVIF）。
+  - 新增 Rust 後端指令 `cmd_list_archive_images` 與 `cmd_read_archive_image`（整合 `zip`、`tar`、`flate2`、`sevenz-rust2` 與 `unrar`），支援自然數字排序、自動過濾 `__MACOSX`/`._*`、Zip Slip 路徑驗證、條目數上限（10,000）與單張圖片安全容量上限（預設 20 MiB）。
+  - 選取壓縮檔後自動顯示檔案清單窗格，點選清單中的圖片才延遲載入預覽，提供上一張 / 下一張（支援方向鍵與 `PageUp`/`PageDown`）、縮放 / Fit 自適應控制列，並新增 `bypassSizeLimit` 策略支援大型壓縮檔。
 
 ## [0.10.1] - 2026-12-09
 

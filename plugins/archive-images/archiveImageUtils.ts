@@ -3,10 +3,25 @@ import type { FileEntry } from "../../src/types";
 export const SUPPORTED_ARCHIVE_EXTENSIONS: readonly string[] = [
   ".zip",
   ".cbz",
+  ".7z",
+  ".cb7",
+  ".rar",
+  ".cbr",
   ".tar",
   ".tar.gz",
   ".tgz",
 ];
+
+const SUPPORTED_SINGLE_EXTENSIONS = new Set([
+  "zip",
+  "cbz",
+  "7z",
+  "cb7",
+  "rar",
+  "cbr",
+  "tar",
+  "tgz",
+]);
 
 /**
  * Determine whether a FileEntry is a supported archive container for image previewing.
@@ -19,7 +34,7 @@ export function isSupportedArchiveEntry(entry: FileEntry): boolean {
     return true;
   }
   const ext = (entry.extension || "").trim().toLowerCase();
-  return ext === "zip" || ext === "cbz" || ext === "tar" || ext === "tgz";
+  return SUPPORTED_SINGLE_EXTENSIONS.has(ext);
 }
 
 export function toImageDataUrl(mimeType: string, dataBase64: string): string {
