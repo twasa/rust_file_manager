@@ -26,12 +26,16 @@ describe("archiveImageUtils", () => {
   it("matches supported archive formats and rejects standalone .gz and directories", () => {
     expect(isSupportedArchiveEntry(mockEntry("photos.zip", "zip"))).toBe(true);
     expect(isSupportedArchiveEntry(mockEntry("comic.CBZ", "CBZ"))).toBe(true);
+    expect(isSupportedArchiveEntry(mockEntry("archive.7z", "7z"))).toBe(true);
+    expect(isSupportedArchiveEntry(mockEntry("comic.CB7", "CB7"))).toBe(true);
+    expect(isSupportedArchiveEntry(mockEntry("photos.rar", "rar"))).toBe(true);
+    expect(isSupportedArchiveEntry(mockEntry("comic.CBR", "CBR"))).toBe(true);
     expect(isSupportedArchiveEntry(mockEntry("bundle.tar", "tar"))).toBe(true);
     expect(isSupportedArchiveEntry(mockEntry("bundle.tar.gz", "gz"))).toBe(true);
     expect(isSupportedArchiveEntry(mockEntry("bundle.TGZ", "TGZ"))).toBe(true);
 
     expect(isSupportedArchiveEntry(mockEntry("single.gz", "gz"))).toBe(false);
-    expect(isSupportedArchiveEntry(mockEntry("archive.7z", "7z"))).toBe(false);
+    expect(isSupportedArchiveEntry(mockEntry("notes.txt", "txt"))).toBe(false);
     expect(isSupportedArchiveEntry(mockEntry("folder.zip", "zip", true))).toBe(false);
   });
 

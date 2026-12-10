@@ -611,14 +611,14 @@ export interface Translations {
       zoomOut: string;
       zoomIn: string;
       fit: string;
-      toggleFilmstrip: string;
       copyEntryPath: string;
       copiedEntryPath: string;
       openExternal: string;
       openedExternal: string;
       openFailed: string;
       entriesCount: string;
-      filmstripTitle: string;
+      filesPaneTitle: string;
+      selectFileHint: string;
     };
   };
   toasts: {

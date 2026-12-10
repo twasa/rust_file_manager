@@ -5,7 +5,6 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
-  List,
   CopyCheck,
   AlertCircle,
   ExternalLink,
@@ -38,7 +37,7 @@ export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
   const [images, setImages] = useState<ArchiveImageEntry[]>([]);
   const [archiveFormat, setArchiveFormat] = useState<string>("");
   const [totalEntries, setTotalEntries] = useState<number>(0);
-  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [loadingList, setLoadingList] = useState<boolean>(true);
   const [listError, setListError] = useState<string | null>(null);
 
@@ -52,12 +51,12 @@ export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
 
   const [zoom, setZoom] = useState<number>(1);
   const [fit, setFit] = useState<boolean>(true);
-  const [showFilmstrip, setShowFilmstrip] = useState<boolean>(false);
   const [cacheVersion, setCacheVersion] = useState<number>(0);
 
   const imageCacheRef = useRef<Map<string, string>>(new Map());
 
-  // Load archive image listing whenever the selected archive changes
+  // Load archive image listing whenever the selected archive changes;
+  // keep activeIndex null until the user explicitly clicks a file in the pane.
   useEffect(() => {
     let cancelled = false;
     imageCacheRef.current.clear();
@@ -65,7 +64,7 @@ export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
     setImages([]);
     setArchiveFormat("");
     setTotalEntries(0);
-    setActiveIndex(0);
+    setActiveIndex(null);
     setCurrentSrc(null);
     setImageError(null);
     setDimensions(null);
@@ -93,14 +92,16 @@ export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
     };
   }, [entry.path]);
 
-  const activeImage = images[activeIndex] ?? null;
+  const activeImage =
+    activeIndex !== null ? (images[activeIndex] ?? null) : null;
 
-  // Lazy-load the currently selected image entry (with bounded in-memory LRU cache)
+  // Lazy-load the clicked image entry (with bounded in-memory LRU cache)
   useEffect(() => {
     if (!activeImage) {
       setCurrentSrc(null);
       setImageError(null);
       setLoadingImage(false);
+      setDimensions(null);
       return;
     }
 
@@ -145,13 +146,17 @@ export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
   }, [entry.path, activeImage]);
 
   const handlePrev = useCallback(() => {
-    if (images.length <= 1) return;
-    setActiveIndex((idx) => stepImageIndex(idx, -1, images.length));
+    if (images.length === 0) return;
+    setActiveIndex((idx) =>
+      idx === null ? images.length - 1 : stepImageIndex(idx, -1, images.length)
+    );
   }, [images.length]);
 
   const handleNext = useCallback(() => {
-    if (images.length <= 1) return;
-    setActiveIndex((idx) => stepImageIndex(idx, 1, images.length));
+    if (images.length === 0) return;
+    setActiveIndex((idx) =>
+      idx === null ? 0 : stepImageIndex(idx, 1, images.length)
+    );
   }, [images.length]);
 
   const handleZoomIn = () => {
@@ -179,7 +184,7 @@ export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (images.length <= 1) return;
+    if (images.length === 0) return;
     if (e.key === "ArrowLeft" || e.key === "PageUp") {
       e.preventDefault();
       handlePrev();
@@ -248,213 +253,223 @@ export const ArchiveImagePreviewComponent: React.FC<PreviewPluginProps> = ({
 
   return (
     <div
-      className="flex flex-col h-full overflow-hidden bg-slate-950/70 outline-none"
+      className="flex flex-col h-full min-h-0 overflow-hidden bg-slate-950/70 outline-none"
       tabIndex={0}
       onKeyDown={handleKeyDown}
     >
-      {/* Top Toolbar */}
-      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-slate-800/80 bg-slate-900/60 text-[11px] shrink-0 select-none">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 uppercase shrink-0">
-            {archiveFormat || entry.extension || "ARC"}
-          </span>
-          <button
-            type="button"
-            onClick={handlePrev}
-            disabled={images.length <= 1}
-            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
-            title={t.plugins.archiveImages.prevImage}
-            aria-label={t.plugins.archiveImages.prevImage}
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <span className="font-mono text-[11px] text-slate-200 shrink-0">
-            {activeIndex + 1} / {images.length}
-          </span>
-          <button
-            type="button"
-            onClick={handleNext}
-            disabled={images.length <= 1}
-            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
-            title={t.plugins.archiveImages.nextImage}
-            aria-label={t.plugins.archiveImages.nextImage}
-          >
-            <ChevronRight size={14} />
-          </button>
-        </div>
-
-        <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleZoomOut}
-            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title={t.plugins.archiveImages.zoomOut}
-            aria-label={t.plugins.archiveImages.zoomOut}
-          >
-            <ZoomOut size={13} />
-          </button>
-          <span className="font-mono text-[10px] text-slate-400 w-8 text-center">
-            {fit ? "Fit" : `${Math.round(zoom * 100)}%`}
-          </span>
-          <button
-            type="button"
-            onClick={handleZoomIn}
-            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title={t.plugins.archiveImages.zoomIn}
-            aria-label={t.plugins.archiveImages.zoomIn}
-          >
-            <ZoomIn size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-            title={t.plugins.archiveImages.fit}
-            aria-label={t.plugins.archiveImages.fit}
-          >
-            <RotateCcw size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowFilmstrip((v) => !v)}
-            className={`p-1 rounded ml-0.5 transition-colors ${
-              showFilmstrip
-                ? "bg-cyan-500/20 text-cyan-300"
-                : "hover:bg-slate-800 text-slate-300 hover:text-white"
-            }`}
-            title={t.plugins.archiveImages.toggleFilmstrip}
-            aria-label={t.plugins.archiveImages.toggleFilmstrip}
-          >
-            <List size={13} />
-          </button>
-          {activeImage && (
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(activeImage.entryPath);
-                onNotify(t.plugins.archiveImages.copiedEntryPath);
-              }}
-              className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
-              title={t.plugins.archiveImages.copyEntryPath}
-              aria-label={t.plugins.archiveImages.copyEntryPath}
-            >
-              <CopyCheck size={13} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Active entry metadata bar */}
-      {activeImage && (
-        <div className="flex items-center justify-between gap-2 px-3 py-1 border-b border-slate-800/60 bg-slate-950/60 text-[10px] text-slate-400 shrink-0">
-          <span className="font-mono truncate text-slate-300" title={activeImage.entryPath}>
-            {activeImage.entryPath}
-          </span>
-          <span className="shrink-0 font-mono">
-            {dimensions ? `${dimensions.width}×${dimensions.height} • ` : ""}
-            {formatBytes(activeImage.size)}
-          </span>
-        </div>
-      )}
-
-      {/* Main image canvas */}
-      <div className="flex-1 overflow-auto flex items-center justify-center p-3 min-h-0 bg-slate-950/90 relative">
-        {loadingImage ? (
-          <div className="flex items-center gap-2 text-slate-400 text-xs">
-            <Loader2 size={16} className="animate-spin text-cyan-400" />
-            <span>{t.plugins.archiveImages.loadingImage}</span>
-          </div>
-        ) : imageError ? (
-          <div className="flex flex-col items-center text-center p-5 max-w-sm bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-2">
-            <AlertCircle size={24} className="text-amber-400" />
-            <div className="text-xs font-semibold text-slate-200">
-              {t.plugins.archiveImages.imageLoadFailed}
-            </div>
-            <div className="text-[11px] text-slate-400 break-all">
-              {imageError}
-            </div>
-          </div>
-        ) : currentSrc && activeImage ? (
-          <div
-            className="relative transition-transform duration-100 ease-out flex items-center justify-center"
-            style={{
-              transform: fit ? "none" : `scale(${zoom})`,
-              transformOrigin: "center center",
-            }}
-          >
-            <img
-              src={currentSrc}
-              alt={activeImage.name}
-              onLoad={(e) => {
-                const img = e.currentTarget;
-                setDimensions({
-                  width: img.naturalWidth,
-                  height: img.naturalHeight,
-                });
-              }}
-              onError={() =>
-                setImageError(t.plugins.archiveImages.imageLoadFailed)
-              }
-              className={
-                fit
-                  ? "max-w-full max-h-[55vh] object-contain rounded shadow-lg select-none pointer-events-none"
-                  : "max-w-none rounded shadow-lg select-none pointer-events-none"
-              }
-            />
-          </div>
-        ) : null}
-      </div>
-
-      {/* Collapsible filmstrip / entry list */}
-      {showFilmstrip && (
-        <div
-          className="border-t border-slate-800 bg-slate-900/80 max-h-44 overflow-y-auto shrink-0"
-          data-cache-version={cacheVersion}
-        >
-          <div className="px-3 py-1.5 text-[10px] font-medium text-slate-400 border-b border-slate-800/70 flex items-center justify-between sticky top-0 bg-slate-900/95">
-            <span>{t.plugins.archiveImages.filmstripTitle}</span>
-            <span className="font-mono">
-              {format(t.plugins.archiveImages.entriesCount, {
-                count: images.length,
-              })}
+      {/* Automatic Archive Files Pane */}
+      <div
+        className={`flex flex-col min-h-0 border-b border-slate-800 bg-slate-900/70 ${
+          activeImage ? "h-[42%] shrink-0" : "flex-1"
+        }`}
+        data-cache-version={cacheVersion}
+      >
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-slate-800/80 bg-slate-900/90 text-[11px] shrink-0 select-none">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 uppercase shrink-0">
+              {archiveFormat || entry.extension || "ARC"}
+            </span>
+            <span className="font-medium text-slate-200 truncate">
+              {t.plugins.archiveImages.filesPaneTitle}
             </span>
           </div>
-          <div className="divide-y divide-slate-800/50">
-            {images.map((img, idx) => {
-              const isSelected = idx === activeIndex;
-              const cachedThumb = imageCacheRef.current.get(img.entryPath);
-              return (
-                <button
-                  key={img.entryPath}
-                  type="button"
-                  onClick={() => setActiveIndex(idx)}
-                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors ${
-                    isSelected
-                      ? "bg-cyan-500/15 text-cyan-200"
-                      : "text-slate-300 hover:bg-slate-800/70"
-                  }`}
-                >
-                  <div className="w-7 h-7 rounded bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
-                    {cachedThumb ? (
-                      <img
-                        src={cachedThumb}
-                        alt={img.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <ImageIcon size={13} className="text-slate-500" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{img.name}</div>
-                    <div className="text-[10px] text-slate-500 truncate font-mono">
-                      #{idx + 1} • {formatBytes(img.size)}
-                    </div>
-                  </div>
-                </button>
-              );
+          <span className="font-mono text-[10px] text-slate-400 shrink-0">
+            {format(t.plugins.archiveImages.entriesCount, {
+              count: images.length,
             })}
+          </span>
+        </div>
+
+        <div
+          className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-800/50"
+          role="listbox"
+          aria-label={t.plugins.archiveImages.filesPaneTitle}
+        >
+          {images.map((img, idx) => {
+            const isSelected = idx === activeIndex;
+            const cachedThumb = imageCacheRef.current.get(img.entryPath);
+            const hasSubdir = img.entryPath.includes("/");
+            return (
+              <button
+                key={img.entryPath}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => setActiveIndex(idx)}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors ${
+                  isSelected
+                    ? "bg-cyan-500/20 text-cyan-200"
+                    : "text-slate-300 hover:bg-slate-800/70"
+                }`}
+              >
+                <div className="w-6 h-6 rounded bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
+                  {cachedThumb ? (
+                    <img
+                      src={cachedThumb}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon size={12} className="text-slate-500" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium" title={img.entryPath}>
+                    {img.name}
+                  </div>
+                  <div className="text-[10px] text-slate-500 truncate font-mono">
+                    #{idx + 1} • {formatBytes(img.size)}
+                    {hasSubdir ? ` • ${img.entryPath}` : ""}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Preview Pane (only loads & renders image after user clicks a file) */}
+      {activeImage ? (
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-950/90">
+          {/* Preview Controls Toolbar */}
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-slate-800/80 bg-slate-900/60 text-[11px] shrink-0 select-none">
+            <div className="flex items-center gap-1 min-w-0">
+              <button
+                type="button"
+                onClick={handlePrev}
+                disabled={images.length <= 1}
+                className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+                title={t.plugins.archiveImages.prevImage}
+                aria-label={t.plugins.archiveImages.prevImage}
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <span className="font-mono text-[11px] text-slate-200 shrink-0">
+                {(activeIndex ?? 0) + 1} / {images.length}
+              </span>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={images.length <= 1}
+                className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+                title={t.plugins.archiveImages.nextImage}
+                aria-label={t.plugins.archiveImages.nextImage}
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleZoomOut}
+                className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
+                title={t.plugins.archiveImages.zoomOut}
+                aria-label={t.plugins.archiveImages.zoomOut}
+              >
+                <ZoomOut size={13} />
+              </button>
+              <span className="font-mono text-[10px] text-slate-400 w-8 text-center">
+                {fit ? "Fit" : `${Math.round(zoom * 100)}%`}
+              </span>
+              <button
+                type="button"
+                onClick={handleZoomIn}
+                className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
+                title={t.plugins.archiveImages.zoomIn}
+                aria-label={t.plugins.archiveImages.zoomIn}
+              >
+                <ZoomIn size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
+                title={t.plugins.archiveImages.fit}
+                aria-label={t.plugins.archiveImages.fit}
+              >
+                <RotateCcw size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(activeImage.entryPath);
+                  onNotify(t.plugins.archiveImages.copiedEntryPath);
+                }}
+                className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
+                title={t.plugins.archiveImages.copyEntryPath}
+                aria-label={t.plugins.archiveImages.copyEntryPath}
+              >
+                <CopyCheck size={13} />
+              </button>
+            </div>
           </div>
+
+          {/* Active entry metadata bar */}
+          <div className="flex items-center justify-between gap-2 px-3 py-1 border-b border-slate-800/60 bg-slate-950/60 text-[10px] text-slate-400 shrink-0">
+            <span
+              className="font-mono truncate text-slate-300"
+              title={activeImage.entryPath}
+            >
+              {activeImage.entryPath}
+            </span>
+            <span className="shrink-0 font-mono">
+              {dimensions ? `${dimensions.width}×${dimensions.height} • ` : ""}
+              {formatBytes(activeImage.size)}
+            </span>
+          </div>
+
+          {/* Image canvas */}
+          <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-3 relative">
+            {loadingImage ? (
+              <div className="flex items-center gap-2 text-slate-400 text-xs">
+                <Loader2 size={16} className="animate-spin text-cyan-400" />
+                <span>{t.plugins.archiveImages.loadingImage}</span>
+              </div>
+            ) : imageError ? (
+              <div className="flex flex-col items-center text-center p-4 max-w-sm bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-2">
+                <AlertCircle size={22} className="text-amber-400" />
+                <div className="text-xs font-semibold text-slate-200">
+                  {t.plugins.archiveImages.imageLoadFailed}
+                </div>
+                <div className="text-[11px] text-slate-400 break-all">
+                  {imageError}
+                </div>
+              </div>
+            ) : currentSrc ? (
+              <div
+                className="relative transition-transform duration-100 ease-out flex items-center justify-center"
+                style={{
+                  transform: fit ? "none" : `scale(${zoom})`,
+                  transformOrigin: "center center",
+                }}
+              >
+                <img
+                  src={currentSrc}
+                  alt={activeImage.name}
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    setDimensions({
+                      width: img.naturalWidth,
+                      height: img.naturalHeight,
+                    });
+                  }}
+                  onError={() =>
+                    setImageError(t.plugins.archiveImages.imageLoadFailed)
+                  }
+                  className={
+                    fit
+                      ? "max-w-full max-h-[40vh] object-contain rounded shadow-lg select-none pointer-events-none"
+                      : "max-w-none rounded shadow-lg select-none pointer-events-none"
+                  }
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <div className="px-3 py-3 border-t border-slate-800/80 bg-slate-950/90 text-center text-[11px] text-slate-400 shrink-0 select-none">
+          {t.plugins.archiveImages.selectFileHint}
         </div>
       )}
     </div>

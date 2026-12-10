@@ -640,7 +640,7 @@ export const zhTW: Translations = {
       },
       archiveImages: {
         name: "壓縮檔圖片預覽器",
-        description: "免解壓直接瀏覽並預覽 ZIP、CBZ、TAR、TAR.GZ、TGZ 壓縮檔內的圖片與漫畫頁",
+        description: "免解壓直接瀏覽並預覽 ZIP、CBZ、7Z、CB7、RAR、CBR、TAR、TAR.GZ、TGZ 壓縮檔內的圖片與漫畫頁",
       },
     },
     image: {
@@ -718,14 +718,14 @@ export const zhTW: Translations = {
       zoomOut: "縮小",
       zoomIn: "放大",
       fit: "自適應大小 (Fit)",
-      toggleFilmstrip: "切換圖片清單",
       copyEntryPath: "複製壓縮檔內路徑",
       copiedEntryPath: "已複製壓縮檔內圖片路徑",
       openExternal: "以系統預設程式開啟壓縮檔",
       openedExternal: "已使用系統預設程式開啟壓縮檔",
       openFailed: "無法開啟此壓縮檔",
       entriesCount: "共 {count} 張圖片",
-      filmstripTitle: "壓縮檔圖片清單",
+      filesPaneTitle: "壓縮檔內檔案清單",
+      selectFileHint: "點選上方清單中的圖片即可預覽",
     },
   },
   toasts: {

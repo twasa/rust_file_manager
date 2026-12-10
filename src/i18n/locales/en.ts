@@ -640,7 +640,7 @@ export const en: Translations = {
       },
       archiveImages: {
         name: "Archive Image Previewer",
-        description: "Browse and preview images inside ZIP, CBZ, TAR, TAR.GZ, and TGZ archives without extracting",
+        description: "Browse and preview images inside ZIP, CBZ, 7Z, CB7, RAR, CBR, TAR, TAR.GZ, and TGZ archives without extracting",
       },
     },
     image: {
@@ -718,14 +718,14 @@ export const en: Translations = {
       zoomOut: "Zoom out",
       zoomIn: "Zoom in",
       fit: "Fit to view",
-      toggleFilmstrip: "Toggle image list",
       copyEntryPath: "Copy archive entry path",
       copiedEntryPath: "Copied archive entry path",
       openExternal: "Open archive with default app",
       openedExternal: "Opened archive with system default app",
       openFailed: "Failed to open archive",
       entriesCount: "{count} images",
-      filmstripTitle: "Archive Images",
+      filesPaneTitle: "Archive Files",
+      selectFileHint: "Select an image file above to preview",
     },
   },
   toasts: {

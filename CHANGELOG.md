@@ -11,9 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Archive Image Previewer Plugin (`rfm.preview.archive-images`)** (`plugins/archive-images/`, `src-tauri/src/archive_preview.rs`, `src/utils/previewPolicy.ts`):
-  - Browse and preview images (PNG, JPG, WebP, GIF, SVG, BMP, ICO, AVIF) inside `.zip`, `.cbz`, `.tar`, `.tar.gz`, and `.tgz` archives directly in the Preview Panel without extracting to disk.
-  - Added Rust Tauri commands `cmd_list_archive_images` and `cmd_read_archive_image` with natural alphanumeric sorting, `__MACOSX`/`._*` filtering, Zip Slip path validation, entry-count caps (10,000), and bounded per-image streaming (20 MiB default cap).
-  - Added single-image viewer UI with Prev/Next navigation (buttons + Left/Right/PageUp/PageDown keys), zoom/fit controls, collapsible filmstrip/entry list with cached thumbnails, and `bypassSizeLimit` policy support so large archives lazy-load individual images cleanly.
+  - Browse and preview images (PNG, JPG, WebP, GIF, SVG, BMP, ICO, AVIF) inside `.zip`, `.cbz`, `.7z`, `.cb7`, `.rar`, `.cbr`, `.tar`, `.tar.gz`, and `.tgz` archives directly in the Preview Panel without extracting to disk.
+  - Added Rust Tauri commands `cmd_list_archive_images` and `cmd_read_archive_image` (using `zip`, `tar`, `flate2`, `sevenz-rust2`, and `unrar`) with natural alphanumeric sorting, `__MACOSX`/`._*` filtering, Zip Slip path validation, entry-count caps (10,000), and bounded per-image streaming (20 MiB default cap).
+  - Automatically opens an archive file-list pane when an archive is selected and lazy-loads the image preview only when a file is clicked, with Prev/Next navigation (buttons + Left/Right/PageUp/PageDown keys), zoom/fit controls, and `bypassSizeLimit` policy support for large archives.
 
 ## [0.10.1] - 2026-12-09
 

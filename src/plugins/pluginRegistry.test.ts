@@ -69,6 +69,15 @@ describe("Plugin Registry & Preview Plugins", () => {
       pluginRegistry.findMatchingPlugin(createMockEntry("manga.cbz", "cbz", "archive"), {})?.id
     ).toBe("rfm.preview.archive-images");
     expect(
+      pluginRegistry.findMatchingPlugin(createMockEntry("photos.7z", "7z", "archive"), {})?.id
+    ).toBe("rfm.preview.archive-images");
+    expect(
+      pluginRegistry.findMatchingPlugin(createMockEntry("manga.rar", "rar", "archive"), {})?.id
+    ).toBe("rfm.preview.archive-images");
+    expect(
+      pluginRegistry.findMatchingPlugin(createMockEntry("manga.cbr", "cbr", "archive"), {})?.id
+    ).toBe("rfm.preview.archive-images");
+    expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("backup.tar.gz", "gz", "archive"), {})?.id
     ).toBe("rfm.preview.archive-images");
     expect(

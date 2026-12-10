@@ -33,8 +33,8 @@ impl EntryKind {
                 EntryKind::Video
             }
             "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "opus" | "wma" => EntryKind::Audio,
-            "zip" | "cbz" | "tar" | "gz" | "tgz" | "7z" | "rar" | "cbr" | "bz2" | "xz" | "zst"
-            | "iso" => EntryKind::Archive,
+            "zip" | "cbz" | "tar" | "gz" | "tgz" | "7z" | "cb7" | "rar" | "cbr" | "bz2" | "xz"
+            | "zst" | "iso" => EntryKind::Archive,
             "rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "c" | "cpp" | "h" | "hpp"
             | "java" | "cs" | "json" | "yaml" | "yml" | "toml" | "xml" | "html" | "css"
             | "scss" | "sh" | "ps1" | "zsh" | "bash" | "sql" | "vue" | "svelte" | "dockerfile" => {
