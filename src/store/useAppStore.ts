@@ -804,15 +804,17 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         archivePath,
         focusOtherPane = true
       ) => {
-        const otherPane: PaneId = sourcePane === "left" ? "right" : "left";
+        // Main pane ("left") always remains a regular file pane;
+        // archive file lists always open in the right sub-pane ("right").
+        const targetPane: PaneId = "right";
         const cleanArchive = normalizeTabPath(archivePath);
         const virtualRoot = cleanArchive.includes("::")
           ? cleanArchive
           : `${cleanArchive}::`;
         get().setDualPaneEnabled(true);
-        get().navigateTab(otherPane, virtualRoot);
+        get().navigateTab(targetPane, virtualRoot);
         if (focusOtherPane) {
-          get().setActivePane(otherPane);
+          get().setActivePane(targetPane);
         } else {
           get().setActivePane(sourcePane);
         }

@@ -10,6 +10,7 @@ import type { PreviewPluginProps } from "../../src/plugins/types";
 export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
+  onNavigatePreview,
 }) => {
   const { t } = useTranslation();
   const [zoom, setZoom] = useState(1);
@@ -23,7 +24,6 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
 
   useEffect(() => {
     setLoadError(false);
-    setFullscreen(false);
   }, [entry.path]);
 
   const imgSrc = convertFileSrc(entry.path);
@@ -174,6 +174,7 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
         alt={entry.name}
         size={entry.size}
         dimensions={dimensions}
+        onNavigate={onNavigatePreview}
         onClose={() => setFullscreen(false)}
       />
     </div>
