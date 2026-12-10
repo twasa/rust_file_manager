@@ -9,13 +9,14 @@ import {
   Loader2,
   FolderArchive,
   Columns,
-  FolderOpen,
+  Maximize2,
 } from "lucide-react";
 import {
   apiListArchiveImages,
   apiReadArchiveImage,
   apiOpenItem,
 } from "../../src/api";
+import { ImageFullscreenModal } from "../../src/components/ImageFullscreenModal";
 import { useAppStore } from "../../src/store/useAppStore";
 import { formatBytes } from "../../src/utils/formatters";
 import { useTranslation } from "../../src/i18n";
@@ -24,7 +25,6 @@ import {
   parseVirtualArchivePath,
   putLruCache,
   toImageDataUrl,
-  toVirtualArchiveRootPath,
 } from "./archiveImageUtils";
 
 const IMAGE_CACHE_CAPACITY = 24;
@@ -65,11 +65,13 @@ const VirtualArchiveImageViewer: React.FC<{
   } | null>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [fit, setFit] = useState<boolean>(true);
+  const [fullscreen, setFullscreen] = useState<boolean>(false);
 
   useEffect(() => {
     setDimensions(null);
     setFit(true);
     setZoom(1);
+    setFullscreen(false);
 
     const cached = sharedArchiveImageCache.get(entryPath);
     if (cached) {
@@ -171,6 +173,16 @@ const VirtualArchiveImageViewer: React.FC<{
           </button>
           <button
             type="button"
+            onClick={() => setFullscreen(true)}
+            disabled={!src || loading || Boolean(loadError)}
+            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
+            title={t.plugins.image.fullscreen}
+            aria-label={t.plugins.image.fullscreen}
+          >
+            <Maximize2 size={13} />
+          </button>
+          <button
+            type="button"
             onClick={() => {
               navigator.clipboard.writeText(innerPath);
               onNotify(t.plugins.archiveImages.copiedEntryPath);
@@ -212,6 +224,7 @@ const VirtualArchiveImageViewer: React.FC<{
             <img
               src={src}
               alt={name}
+              onDoubleClick={() => setFullscreen(true)}
               onLoad={(e) => {
                 const img = e.currentTarget;
                 setDimensions({
@@ -224,13 +237,24 @@ const VirtualArchiveImageViewer: React.FC<{
               }
               className={
                 fit
-                  ? "max-w-full max-h-[65vh] object-contain rounded shadow-lg select-none pointer-events-none"
-                  : "max-w-none rounded shadow-lg select-none pointer-events-none"
+                  ? "max-w-full max-h-[65vh] object-contain rounded shadow-lg select-none cursor-zoom-in"
+                  : "max-w-none rounded shadow-lg select-none cursor-zoom-in"
               }
             />
           </div>
         ) : null}
       </div>
+
+      {src && (
+        <ImageFullscreenModal
+          visible={fullscreen && !loading && !loadError}
+          src={src}
+          alt={name}
+          size={size}
+          dimensions={dimensions}
+          onClose={() => setFullscreen(false)}
+        />
+      )}
     </div>
   );
 };
@@ -248,13 +272,18 @@ const ArchiveContainerCard: React.FC<{
   const { t, format } = useTranslation();
   const activePane = useAppStore((s) => s.activePane);
   const openArchiveInOtherPane = useAppStore((s) => s.openArchiveInOtherPane);
-  const navigateTab = useAppStore((s) => s.navigateTab);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [archiveFormat, setArchiveFormat] = useState<string>("");
   const [totalEntries, setTotalEntries] = useState<number>(0);
   const [imageCount, setImageCount] = useState<number>(0);
+
+  // Automatically open the archive's file list in Dual Pane when selected
+  useEffect(() => {
+    const currentPane = useAppStore.getState().activePane;
+    useAppStore.getState().openArchiveInOtherPane(currentPane, archivePath, false);
+  }, [archivePath]);
 
   useEffect(() => {
     let cancelled = false;
@@ -357,21 +386,11 @@ const ArchiveContainerCard: React.FC<{
         <div className="w-full flex flex-col gap-1.5 pt-1">
           <button
             type="button"
-            onClick={() => openArchiveInOtherPane(activePane, archivePath)}
+            onClick={() => openArchiveInOtherPane(activePane, archivePath, true)}
             className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white transition-colors shadow-sm"
           >
             <Columns size={14} />
             <span>{t.plugins.archiveImages.openInDualPane}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              navigateTab(activePane, toVirtualArchiveRootPath(archivePath))
-            }
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-          >
-            <FolderOpen size={13} />
-            <span>{t.plugins.archiveImages.browseInCurrentPane}</span>
           </button>
           <button
             type="button"

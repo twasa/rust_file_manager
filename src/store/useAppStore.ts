@@ -7,6 +7,7 @@ import {
 import type { AppLanguage } from "../i18n/types";
 import type {
   ConflictStrategy,
+  DetailsColumnWidths,
   DragPayload,
   FontSettings,
   KeybindingItem,
@@ -22,6 +23,21 @@ import type {
   TransferJobSnapshot,
   ViewMode,
 } from "../types";
+
+export const DEFAULT_DETAILS_COLUMN_WIDTHS: DetailsColumnWidths = {
+  name: 260,
+  size: 88,
+  extension: 72,
+  modifiedMs: 148,
+};
+
+function clampColumnWidth(field: keyof DetailsColumnWidths, width: number): number {
+  const rounded = Math.round(width);
+  if (field === "name") {
+    return Math.max(100, Math.min(900, rounded));
+  }
+  return Math.max(52, Math.min(400, rounded));
+}
 
 export const TAB_COLORS = [
   { id: "none", label: "Default", hex: "transparent" },
@@ -345,6 +361,7 @@ interface AppStoreState {
   showHiddenFiles: boolean;
   showPreviewPanel: boolean;
   previewPanelWidth: number;
+  detailsColumnWidths: DetailsColumnWidths;
   maxPreviewSizeBytes: number;
   pluginsConfig: Record<string, boolean>;
   previewAllowedExtensions: string[];
@@ -374,6 +391,8 @@ interface AppStoreState {
   setShowHiddenFiles: (show: boolean) => void;
   setShowPreviewPanel: (show: boolean) => void;
   setPreviewPanelWidth: (width: number) => void;
+  setDetailsColumnWidth: (field: keyof DetailsColumnWidths, width: number) => void;
+  resetDetailsColumnWidths: () => void;
   setMaxPreviewSizeBytes: (bytes: number) => void;
   setPluginEnabled: (pluginId: string, enabled: boolean) => void;
   addPreviewAllowedExtension: (ext: string) => void;
@@ -401,7 +420,11 @@ interface AppStoreState {
 
   // Tab & Navigation actions
   initDefaultPaths: (defaultPath: string) => void;
-  openArchiveInOtherPane: (sourcePane: PaneId, archivePath: string) => void;
+  openArchiveInOtherPane: (
+    sourcePane: PaneId,
+    archivePath: string,
+    focusOtherPane?: boolean
+  ) => void;
   addTab: (pane: PaneId, path?: string, color?: string, forceNew?: boolean) => void;
   closeTab: (pane: PaneId, tabId: string) => void;
   closeOtherTabs: (pane: PaneId, keepTabId: string) => void;
@@ -441,6 +464,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   showHiddenFiles: false,
   showPreviewPanel: true,
   previewPanelWidth: 360,
+  detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
   maxPreviewSizeBytes: 5 * 1024 * 1024,
   pluginsConfig: {},
   previewAllowedExtensions: [],
@@ -486,6 +510,19 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
       setShowPreviewPanel: (show) => set({ showPreviewPanel: show }),
       setPreviewPanelWidth: (width) =>
         set({ previewPanelWidth: Math.max(260, Math.min(800, width)) }),
+      setDetailsColumnWidth: (field, width) => {
+        set((state) => ({
+          detailsColumnWidths: {
+            ...state.detailsColumnWidths,
+            [field]: clampColumnWidth(field, width),
+          },
+        }));
+        scheduleAutoSave();
+      },
+      resetDetailsColumnWidths: () => {
+        set({ detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS } });
+        scheduleAutoSave();
+      },
       setMaxPreviewSizeBytes: (bytes) =>
         set({ maxPreviewSizeBytes: Math.max(1024, bytes) }),
       setPluginEnabled: (pluginId, enabled) =>
@@ -604,6 +641,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           showHiddenFiles: false,
           showPreviewPanel: true,
           previewPanelWidth: 360,
+          detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
           maxPreviewSizeBytes: 5 * 1024 * 1024,
           pluginsConfig: {},
           previewAllowedExtensions: [],
@@ -641,6 +679,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           showHiddenFiles: false,
           showPreviewPanel: true,
           previewPanelWidth: 360,
+          detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
           maxPreviewSizeBytes: 5 * 1024 * 1024,
           pluginsConfig: {},
           previewAllowedExtensions: [],
@@ -760,7 +799,11 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           };
         }),
 
-      openArchiveInOtherPane: (sourcePane, archivePath) => {
+      openArchiveInOtherPane: (
+        sourcePane,
+        archivePath,
+        focusOtherPane = true
+      ) => {
         const otherPane: PaneId = sourcePane === "left" ? "right" : "left";
         const cleanArchive = normalizeTabPath(archivePath);
         const virtualRoot = cleanArchive.includes("::")
@@ -768,7 +811,11 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           : `${cleanArchive}::`;
         get().setDualPaneEnabled(true);
         get().navigateTab(otherPane, virtualRoot);
-        get().setActivePane(otherPane);
+        if (focusOtherPane) {
+          get().setActivePane(otherPane);
+        } else {
+          get().setActivePane(sourcePane);
+        }
       },
 
       addTab: (pane, path, color = "none", forceNew = false) =>
@@ -1339,6 +1386,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             showHiddenFiles: state.showHiddenFiles,
             showPreviewPanel: state.showPreviewPanel,
             previewPanelWidth: state.previewPanelWidth,
+            detailsColumnWidths: state.detailsColumnWidths,
             maxPreviewSizeBytes: state.maxPreviewSizeBytes,
             pluginsConfig: state.pluginsConfig,
             previewAllowedExtensions: state.previewAllowedExtensions,
@@ -1453,6 +1501,28 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             cfg.previewPanelWidth <= 800
               ? cfg.previewPanelWidth
               : state.previewPanelWidth,
+          detailsColumnWidths:
+            cfg.detailsColumnWidths &&
+            typeof cfg.detailsColumnWidths === "object"
+              ? {
+                  name:
+                    typeof (cfg.detailsColumnWidths as Record<string, unknown>).name === "number"
+                      ? clampColumnWidth("name", (cfg.detailsColumnWidths as Record<string, number>).name)
+                      : state.detailsColumnWidths.name,
+                  size:
+                    typeof (cfg.detailsColumnWidths as Record<string, unknown>).size === "number"
+                      ? clampColumnWidth("size", (cfg.detailsColumnWidths as Record<string, number>).size)
+                      : state.detailsColumnWidths.size,
+                  extension:
+                    typeof (cfg.detailsColumnWidths as Record<string, unknown>).extension === "number"
+                      ? clampColumnWidth("extension", (cfg.detailsColumnWidths as Record<string, number>).extension)
+                      : state.detailsColumnWidths.extension,
+                  modifiedMs:
+                    typeof (cfg.detailsColumnWidths as Record<string, unknown>).modifiedMs === "number"
+                      ? clampColumnWidth("modifiedMs", (cfg.detailsColumnWidths as Record<string, number>).modifiedMs)
+                      : state.detailsColumnWidths.modifiedMs,
+                }
+              : state.detailsColumnWidths,
           maxPreviewSizeBytes:
             typeof cfg.maxPreviewSizeBytes === "number" &&
             cfg.maxPreviewSizeBytes >= 1024

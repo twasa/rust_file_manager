@@ -67,7 +67,6 @@ import {
   isArchivePluginEnabled,
   isSupportedArchiveEntry,
   isVirtualArchivePath,
-  toVirtualArchiveRootPath,
 } from "../plugins/archive-images/archiveImageUtils";
 import { BatchRenameModal } from "./components/BatchRenameModal";
 import { SettingsModal } from "./components/SettingsModal";
@@ -991,17 +990,7 @@ export const App: React.FC = () => {
           break;
         case "open_archive_in_other_pane":
           if (entry) {
-            useAppStore.getState().openArchiveInOtherPane(pane, entry.path);
-          }
-          break;
-        case "open_archive_here":
-          if (entry) {
-            navigateTab(pane, toVirtualArchiveRootPath(entry.path));
-          }
-          break;
-        case "open_archive_in_new_tab":
-          if (entry) {
-            addTab(pane, toVirtualArchiveRootPath(entry.path), "#f59e0b");
+            useAppStore.getState().openArchiveInOtherPane(pane, entry.path, true);
           }
           break;
         case "bookmark_dir":

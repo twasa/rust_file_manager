@@ -11,9 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Archive Dual-Pane Browsing & Image Previewer (`rfm.preview.archive-images`)** (`plugins/archive-images/`, `src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src/utils/previewPolicy.ts`):
-  - Browse `.zip`, `.cbz`, `.7z`, `.cb7`, `.rar`, `.cbr`, `.tar`, `.tar.gz`, and `.tgz` archives directly as virtual directories (`<archive>::<inner_path>`) in Dual Pane via double-click, `Enter`, context menu, or the Preview Panel summary card.
+  - Selecting or opening `.zip`, `.cbz`, `.7z`, `.cb7`, `.rar`, `.cbr`, `.tar`, `.tar.gz`, and `.tgz` archives automatically opens their virtual file list (`<archive>::<inner_path>`) in Dual Pane.
   - Added Rust virtual archive directory listing (`read_archive_directory` in `fs_ops.rs` + `archive_preview.rs`) and `cmd_list_archive_images` / `cmd_read_archive_image` (using `zip`, `tar`, `flate2`, `sevenz-rust2`, and `unrar`) with natural alphanumeric sorting, `__MACOSX`/`._*` filtering, Zip Slip validation, entry-count caps (10,000), and bounded per-image streaming (20 MiB default cap).
   - Selecting any image inside an archive pane renders a dedicated full-size image viewer (zoom/fit, resolution, LRU cache) in the Preview Panel, with `bypassSizeLimit` policy support for large archives.
+- **Resizable Details Columns & Fullscreen Image Preview** (`src/components/FilePane.tsx`, `src/components/ImageFullscreenModal.tsx`, `src/store/useAppStore.ts`, `plugins/image/ImagePreviewComponent.tsx`):
+  - Details view columns (Name, Size, Type, Date Modified) now support drag-resizing via column border handles (double-click divider to reset) with persisted widths in `settings.json`.
+  - Added a fullscreen lightbox modal (button or double-click image; wheel/keyboard zoom, `Esc` to close) for both regular images and archive images.
 
 ## [0.10.1] - 2026-12-09
 

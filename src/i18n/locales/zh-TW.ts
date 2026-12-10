@@ -655,6 +655,8 @@ export const zhTW: Translations = {
       copiedPath: "已複製圖片完整路徑",
       loadFailed: "無法預覽此圖片",
       loadFailedHint: "此格式可能包含特殊色彩配置、編碼或受系統環境限制。您可以嘗試使用作業系統預設的圖片檢視器開啟此檔案。",
+      fullscreen: "全螢幕預覽（或雙擊圖片）",
+      exitFullscreen: "離開全螢幕 (Esc)",
     },
     media: {
       openExternal: "以系統預設程式開啟",
@@ -724,9 +726,8 @@ export const zhTW: Translations = {
       openedExternal: "已使用系統預設程式開啟壓縮檔",
       openFailed: "無法開啟此壓縮檔",
       entriesCount: "共 {count} 張圖片",
-      openInDualPane: "於雙欄開啟壓縮檔清單",
-      browseInCurrentPane: "於目前窗格瀏覽內容",
-      archiveSummaryHint: "共掃描 {total} 個項目（含 {images} 張可預覽圖片）。雙擊、按 Enter 或點擊下方按鈕即可於雙欄瀏覽壓縮檔內檔案，並於此處直接檢視大圖。",
+      openInDualPane: "切換至雙欄壓縮檔清單",
+      archiveSummaryHint: "共掃描 {total} 個項目（含 {images} 張可預覽圖片）。壓縮檔檔案清單已自動於雙欄開啟，點選其中圖片即可於此處預覽大圖。",
     },
   },
   toasts: {

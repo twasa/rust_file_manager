@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ZoomIn, ZoomOut, RotateCcw, CopyCheck, AlertCircle, ExternalLink } from "lucide-react";
+import { ZoomIn, ZoomOut, RotateCcw, CopyCheck, AlertCircle, ExternalLink, Maximize2 } from "lucide-react";
 import { apiOpenItem } from "../../src/api";
+import { ImageFullscreenModal } from "../../src/components/ImageFullscreenModal";
 import { formatBytes } from "../../src/utils/formatters";
 import { useTranslation } from "../../src/i18n";
 import type { PreviewPluginProps } from "../../src/plugins/types";
@@ -18,9 +19,11 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
     height: number;
   } | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     setLoadError(false);
+    setFullscreen(false);
   }, [entry.path]);
 
   const imgSrc = convertFileSrc(entry.path);
@@ -80,8 +83,19 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
             onClick={handleReset}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
             title={t.plugins.image.fit}
+            aria-label={t.plugins.image.fit}
           >
             <RotateCcw size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setFullscreen(true)}
+            disabled={loadError}
+            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
+            title={t.plugins.image.fullscreen}
+            aria-label={t.plugins.image.fullscreen}
+          >
+            <Maximize2 size={13} />
           </button>
           <button
             type="button"
@@ -135,6 +149,7 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
             <img
               src={imgSrc}
               alt={entry.name}
+              onDoubleClick={() => setFullscreen(true)}
               onLoad={(e) => {
                 const img = e.currentTarget;
                 setDimensions({
@@ -145,13 +160,22 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
               onError={() => setLoadError(true)}
               className={
                 fit
-                  ? "max-w-full max-h-[60vh] object-contain rounded shadow-lg select-none pointer-events-none"
-                  : "max-w-none rounded shadow-lg select-none pointer-events-none"
+                  ? "max-w-full max-h-[60vh] object-contain rounded shadow-lg select-none cursor-zoom-in"
+                  : "max-w-none rounded shadow-lg select-none cursor-zoom-in"
               }
             />
           </div>
         )}
       </div>
+
+      <ImageFullscreenModal
+        visible={fullscreen && !loadError}
+        src={imgSrc}
+        alt={entry.name}
+        size={entry.size}
+        dimensions={dimensions}
+        onClose={() => setFullscreen(false)}
+      />
     </div>
   );
 };

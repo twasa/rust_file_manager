@@ -261,6 +261,13 @@ export interface FontSettings {
   uiFontSizePx: number;
 }
 
+export interface DetailsColumnWidths {
+  name: number;
+  size: number;
+  extension: number;
+  modifiedMs: number;
+}
+
 export interface DragPayload {
   sourcePane: PaneId;
   paths: string[];

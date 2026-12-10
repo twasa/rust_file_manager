@@ -548,6 +548,8 @@ export interface Translations {
       copiedPath: string;
       loadFailed: string;
       loadFailedHint: string;
+      fullscreen: string;
+      exitFullscreen: string;
     };
     media: {
       openExternal: string;
@@ -618,7 +620,6 @@ export interface Translations {
       openFailed: string;
       entriesCount: string;
       openInDualPane: string;
-      browseInCurrentPane: string;
       archiveSummaryHint: string;
     };
   };

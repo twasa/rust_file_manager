@@ -1,0 +1,184 @@
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { ZoomIn, ZoomOut, RotateCcw, X } from "lucide-react";
+import { formatBytes } from "../utils/formatters";
+import { useTranslation } from "../i18n";
+
+export interface ImageFullscreenModalProps {
+  visible: boolean;
+  src: string;
+  alt: string;
+  size: number;
+  dimensions: { width: number; height: number } | null;
+  onClose: () => void;
+}
+
+export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
+  visible,
+  src,
+  alt,
+  size,
+  dimensions,
+  onClose,
+}) => {
+  const { t } = useTranslation();
+  const [zoom, setZoom] = useState(1);
+  const [fit, setFit] = useState(true);
+
+  useEffect(() => {
+    if (!visible) return;
+    setFit(true);
+    setZoom(1);
+  }, [visible, src]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        setFit(false);
+        setZoom((z) => Math.min(5, Math.round((z + 0.25) * 100) / 100));
+      } else if (e.key === "-") {
+        e.preventDefault();
+        setFit(false);
+        setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 100) / 100));
+      } else if (e.key === "0") {
+        e.preventDefault();
+        setFit(true);
+        setZoom(1);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [visible, onClose]);
+
+  if (!visible || typeof document === "undefined") return null;
+
+  const handleZoomIn = () => {
+    setFit(false);
+    setZoom((z) => Math.min(5, Math.round((z + 0.25) * 100) / 100));
+  };
+
+  const handleZoomOut = () => {
+    setFit(false);
+    setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 100) / 100));
+  };
+
+  const handleReset = () => {
+    setFit(true);
+    setZoom(1);
+  };
+
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    setFit(false);
+    setZoom((z) => {
+      const next = e.deltaY < 0 ? z + 0.15 : z - 0.15;
+      return Math.max(0.25, Math.min(5, Math.round(next * 100) / 100));
+    });
+  };
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt}
+      className="fixed inset-0 z-50 bg-black/95 flex flex-col select-none"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {/* Top control bar */}
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-slate-950/90 border-b border-slate-800/80 text-xs shrink-0">
+        <div className="flex items-center gap-2 min-w-0 text-slate-300">
+          <span className="font-semibold text-white truncate" title={alt}>
+            {alt}
+          </span>
+          {dimensions && (
+            <span className="font-mono text-[11px] text-slate-400 shrink-0">
+              • {dimensions.width} × {dimensions.height} px
+            </span>
+          )}
+          <span className="font-mono text-[11px] text-slate-400 shrink-0">
+            • {formatBytes(size)}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
+            title={t.plugins.image.zoomOut}
+            aria-label={t.plugins.image.zoomOut}
+          >
+            <ZoomOut size={15} />
+          </button>
+          <span className="font-mono text-[11px] text-slate-300 w-12 text-center">
+            {fit ? "Fit" : `${Math.round(zoom * 100)}%`}
+          </span>
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
+            title={t.plugins.image.zoomIn}
+            aria-label={t.plugins.image.zoomIn}
+          >
+            <ZoomIn size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 hover:text-white"
+            title={t.plugins.image.fit}
+            aria-label={t.plugins.image.fit}
+          >
+            <RotateCcw size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="ml-2 p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white"
+            title={t.plugins.image.exitFullscreen}
+            aria-label={t.plugins.image.exitFullscreen}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+
+      {/* Fullscreen canvas */}
+      <div
+        className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4"
+        onWheel={handleWheel}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="transition-transform duration-100 ease-out flex items-center justify-center"
+          style={{
+            transform: fit ? "none" : `scale(${zoom})`,
+            transformOrigin: "center center",
+          }}
+        >
+          <img
+            src={src}
+            alt={alt}
+            onDoubleClick={onClose}
+            className={
+              fit
+                ? "max-w-[96vw] max-h-[88vh] object-contain rounded shadow-2xl"
+                : "max-w-none rounded shadow-2xl"
+            }
+          />
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};

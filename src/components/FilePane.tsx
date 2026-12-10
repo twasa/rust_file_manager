@@ -31,7 +31,11 @@ import {
   apiRenameItem,
   apiStartNativeDrag,
 } from "../api";
-import { normalizeTabPath, useAppStore } from "../store/useAppStore";
+import {
+  DEFAULT_DETAILS_COLUMN_WIDTHS,
+  normalizeTabPath,
+  useAppStore,
+} from "../store/useAppStore";
 import {
   isArchivePluginEnabled,
   isSupportedArchiveEntry,
@@ -108,6 +112,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const goBack = useAppStore((s) => s.goBack);
   const goForward = useAppStore((s) => s.goForward);
   const setTabSort = useAppStore((s) => s.setTabSort);
+  const detailsColumnWidths = useAppStore((s) => s.detailsColumnWidths);
+  const setDetailsColumnWidth = useAppStore((s) => s.setDetailsColumnWidth);
   const setTabViewMode = useAppStore((s) => s.setTabViewMode);
   const setTabFilterQuery = useAppStore((s) => s.setTabFilterQuery);
   const setTabSelection = useAppStore((s) => s.setTabSelection);
@@ -138,6 +144,33 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const [dragOverPaneBg, setDragOverPaneBg] = useState(false);
 
   const parentRef = useRef<HTMLDivElement>(null);
+  const headerScrollRef = useRef<HTMLDivElement>(null);
+  const detailsGridTemplate = `${detailsColumnWidths.name}px ${detailsColumnWidths.size}px ${detailsColumnWidths.extension}px ${detailsColumnWidths.modifiedMs}px`;
+  const detailsMinWidth =
+    detailsColumnWidths.name +
+    detailsColumnWidths.size +
+    detailsColumnWidths.extension +
+    detailsColumnWidths.modifiedMs +
+    24;
+
+  const handleColumnResizeStart = (
+    e: React.MouseEvent,
+    field: "name" | "size" | "extension" | "modifiedMs"
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startWidth = detailsColumnWidths[field];
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      setDetailsColumnWidth(field, startWidth + (moveEvent.clientX - startX));
+    };
+    const onMouseUp = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  };
   const inlineInputRef = useRef<HTMLInputElement>(null);
   const loadRequestIdRef = useRef(0);
   const pendingScrollRafRef = useRef<number | null>(null);
@@ -1238,49 +1271,78 @@ export const FilePane: React.FC<FilePaneProps> = ({
         </div>
       )}
 
-      {/* 欄位標題列 (Details 模式) */}
+      {/* 欄位標題列 (Details 模式 - 支援拖曳調整欄寬) */}
       {activeTab?.viewMode !== "grid" && (
-        <div className="grid grid-cols-12 px-3 py-1.5 bg-slate-900/60 border-b border-slate-800 text-[11px] font-medium text-slate-400 select-none">
-          {(
-            [
-              { field: "name", label: t.fileTable.name, span: "col-span-6" },
-              {
-                field: "size",
-                label: t.fileTable.size,
-                span: "col-span-2 text-right pr-4",
-              },
-              {
-                field: "extension",
-                label: t.fileTable.type,
-                span: "col-span-1",
-              },
-              {
-                field: "modifiedMs",
-                label: t.fileTable.dateModified,
-                span: "col-span-3",
-              },
-            ] as { field: SortField; label: string; span: string }[]
-          ).map((col) => (
-            <div
-              key={col.field}
-              onClick={() => setTabSort(pane, col.field)}
-              className={`${col.span} flex items-center gap-1 cursor-pointer hover:text-slate-200 ${
-                col.field === "size" ? "justify-end" : ""
-              }`}
-            >
-              <span>{col.label}</span>
-              {activeTab?.sortField === col.field && (
-                <ArrowUpDown
-                  size={11}
-                  className={
-                    activeTab.sortDirection === "asc"
-                      ? "text-blue-400"
-                      : "text-amber-400"
-                  }
+        <div
+          ref={headerScrollRef}
+          className="overflow-hidden bg-slate-900/60 border-b border-slate-800 select-none shrink-0"
+        >
+          <div
+            style={{
+              gridTemplateColumns: detailsGridTemplate,
+              minWidth: `${detailsMinWidth}px`,
+            }}
+            className="grid px-3 py-1.5 text-[11px] font-medium text-slate-400"
+          >
+            {(
+              [
+                { field: "name", label: t.fileTable.name, align: "" },
+                {
+                  field: "size",
+                  label: t.fileTable.size,
+                  align: "justify-end pr-3",
+                },
+                {
+                  field: "extension",
+                  label: t.fileTable.type,
+                  align: "pl-1",
+                },
+                {
+                  field: "modifiedMs",
+                  label: t.fileTable.dateModified,
+                  align: "pl-1",
+                },
+              ] as {
+                field: "name" | "size" | "extension" | "modifiedMs";
+                label: string;
+                align: string;
+              }[]
+            ).map((col) => (
+              <div
+                key={col.field}
+                onClick={() => setTabSort(pane, col.field)}
+                className={`relative flex items-center gap-1 min-w-0 pr-2 cursor-pointer hover:text-slate-200 ${col.align}`}
+              >
+                <span className="truncate">{col.label}</span>
+                {activeTab?.sortField === col.field && (
+                  <ArrowUpDown
+                    size={11}
+                    className={`shrink-0 ${
+                      activeTab.sortDirection === "asc"
+                        ? "text-blue-400"
+                        : "text-amber-400"
+                    }`}
+                  />
+                )}
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={col.label}
+                  data-col-resize={col.field}
+                  onMouseDown={(e) => handleColumnResizeStart(e, col.field)}
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setDetailsColumnWidth(
+                      col.field,
+                      DEFAULT_DETAILS_COLUMN_WIDTHS[col.field]
+                    );
+                  }}
+                  className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-500/70 active:bg-blue-400 transition-colors"
                 />
-              )}
-            </div>
-          ))}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -1288,6 +1350,11 @@ export const FilePane: React.FC<FilePaneProps> = ({
       <div
         ref={parentRef}
         data-pane-id={pane}
+        onScroll={(e) => {
+          if (headerScrollRef.current) {
+            headerScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+          }
+        }}
         data-pane-dir={activeTab?.path}
         onMouseDown={handleContainerMouseDown}
         onClick={() => {
@@ -1500,10 +1567,12 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     top: 0,
                     left: 0,
                     width: "100%",
+                    minWidth: `${detailsMinWidth}px`,
                     height: `${virtualRow.size}px`,
                     transform: `translateY(${virtualRow.start}px)`,
+                    gridTemplateColumns: detailsGridTemplate,
                   }}
-                  className={`grid grid-cols-12 items-center px-3 border-b border-slate-900/60 cursor-pointer transition-colors ${
+                  className={`grid items-center px-3 border-b border-slate-900/60 cursor-pointer transition-colors ${
                     isDropTarget
                       ? "bg-amber-500/25 ring-1 ring-amber-400 text-white"
                       : isSelected
@@ -1514,7 +1583,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   {/* 名稱與圖示 */}
                   <div
                     data-file-body="true"
-                    className="col-span-6 flex items-center gap-2.5 min-w-0 pr-2"
+                    className="flex items-center gap-2.5 min-w-0 pr-2"
                   >
                     <FileEntryIcon
                       kind={entry.kind}
@@ -1537,17 +1606,17 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   </div>
 
                   {/* 大小 */}
-                  <div className="col-span-2 text-right pr-4 font-mono text-[0.88em] text-slate-400">
+                  <div className="min-w-0 truncate text-right pr-3 font-mono text-[0.88em] text-slate-400">
                     {entry.isDir ? "--" : formatBytes(entry.size)}
                   </div>
 
                   {/* 副檔名類型 */}
-                  <div className="col-span-1 truncate text-[0.85em] text-slate-400 uppercase">
+                  <div className="min-w-0 truncate pl-1 text-[0.85em] text-slate-400 uppercase">
                     {entry.isDir ? "DIR" : entry.extension || "-"}
                   </div>
 
                   {/* 修改時間 */}
-                  <div className="col-span-3 truncate font-mono text-[0.85em] text-slate-400">
+                  <div className="min-w-0 truncate pl-1 font-mono text-[0.85em] text-slate-400">
                     {formatDateTime(entry.modifiedMs)}
                   </div>
                 </div>
