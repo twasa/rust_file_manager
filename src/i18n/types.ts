@@ -617,8 +617,9 @@ export interface Translations {
       openedExternal: string;
       openFailed: string;
       entriesCount: string;
-      filesPaneTitle: string;
-      selectFileHint: string;
+      openInDualPane: string;
+      browseInCurrentPane: string;
+      archiveSummaryHint: string;
     };
   };
   toasts: {

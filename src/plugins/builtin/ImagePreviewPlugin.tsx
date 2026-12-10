@@ -1,4 +1,5 @@
 import { ImagePreviewComponent } from "../../../plugins/image/ImagePreviewComponent";
+import { isVirtualArchivePath } from "../../../plugins/archive-images/archiveImageUtils";
 import type { PreviewPlugin } from "../types";
 
 export { ImagePreviewComponent };
@@ -12,6 +13,7 @@ export const imagePreviewPlugin: PreviewPlugin = {
   defaultEnabled: true,
   extensions: [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp", ".ico", ".tiff", ".avif"],
   supports: (entry) => {
+    if (isVirtualArchivePath(entry.path)) return false;
     const ext = (entry.extension || "").toLowerCase();
     return (
       entry.kind === "image" ||

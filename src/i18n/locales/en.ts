@@ -724,8 +724,9 @@ export const en: Translations = {
       openedExternal: "Opened archive with system default app",
       openFailed: "Failed to open archive",
       entriesCount: "{count} images",
-      filesPaneTitle: "Archive Files",
-      selectFileHint: "Select an image file above to preview",
+      openInDualPane: "Open Archive in Dual Pane",
+      browseInCurrentPane: "Browse in Current Pane",
+      archiveSummaryHint: "{total} entries scanned ({images} previewable images). Open in Dual Pane (or double-click / Enter) to browse files and preview images here.",
     },
   },
   toasts: {

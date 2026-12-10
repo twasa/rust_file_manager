@@ -10,10 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Archive Image Previewer Plugin (`rfm.preview.archive-images`)** (`plugins/archive-images/`, `src-tauri/src/archive_preview.rs`, `src/utils/previewPolicy.ts`):
-  - Browse and preview images (PNG, JPG, WebP, GIF, SVG, BMP, ICO, AVIF) inside `.zip`, `.cbz`, `.7z`, `.cb7`, `.rar`, `.cbr`, `.tar`, `.tar.gz`, and `.tgz` archives directly in the Preview Panel without extracting to disk.
-  - Added Rust Tauri commands `cmd_list_archive_images` and `cmd_read_archive_image` (using `zip`, `tar`, `flate2`, `sevenz-rust2`, and `unrar`) with natural alphanumeric sorting, `__MACOSX`/`._*` filtering, Zip Slip path validation, entry-count caps (10,000), and bounded per-image streaming (20 MiB default cap).
-  - Automatically opens an archive file-list pane when an archive is selected and lazy-loads the image preview only when a file is clicked, with Prev/Next navigation (buttons + Left/Right/PageUp/PageDown keys), zoom/fit controls, and `bypassSizeLimit` policy support for large archives.
+- **Archive Dual-Pane Browsing & Image Previewer (`rfm.preview.archive-images`)** (`plugins/archive-images/`, `src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src/utils/previewPolicy.ts`):
+  - Browse `.zip`, `.cbz`, `.7z`, `.cb7`, `.rar`, `.cbr`, `.tar`, `.tar.gz`, and `.tgz` archives directly as virtual directories (`<archive>::<inner_path>`) in Dual Pane via double-click, `Enter`, context menu, or the Preview Panel summary card.
+  - Added Rust virtual archive directory listing (`read_archive_directory` in `fs_ops.rs` + `archive_preview.rs`) and `cmd_list_archive_images` / `cmd_read_archive_image` (using `zip`, `tar`, `flate2`, `sevenz-rust2`, and `unrar`) with natural alphanumeric sorting, `__MACOSX`/`._*` filtering, Zip Slip validation, entry-count caps (10,000), and bounded per-image streaming (20 MiB default cap).
+  - Selecting any image inside an archive pane renders a dedicated full-size image viewer (zoom/fit, resolution, LRU cache) in the Preview Panel, with `bypassSizeLimit` policy support for large archives.
 
 ## [0.10.1] - 2026-12-09
 

@@ -133,6 +133,25 @@ pub fn read_directory_cached(
     raw_path: &str,
     force_refresh: bool,
 ) -> Result<DirectoryListing, String> {
+    if let Some((archive_path, inner_dir)) =
+        crate::archive_preview::parse_virtual_archive_path(raw_path)
+    {
+        let cache_key = format!(
+            "{}{}{}",
+            normalize_path_str(Path::new(&archive_path)),
+            crate::archive_preview::ARCHIVE_PATH_SEP,
+            inner_dir
+        );
+        if !force_refresh {
+            if let Some(cached) = cache_state.get(&cache_key) {
+                return Ok(cached);
+            }
+        }
+        let listing = crate::archive_preview::read_archive_directory(&archive_path, &inner_dir)?;
+        cache_state.put(cache_key, listing.clone());
+        return Ok(listing);
+    }
+
     let start = Instant::now();
     let target_path = if raw_path.trim().is_empty() || raw_path == "~" {
         dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))

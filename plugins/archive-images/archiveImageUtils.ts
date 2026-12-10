@@ -1,5 +1,7 @@
 import type { FileEntry } from "../../src/types";
 
+export const ARCHIVE_PATH_SEP = "::";
+
 export const SUPPORTED_ARCHIVE_EXTENSIONS: readonly string[] = [
   ".zip",
   ".cbz",
@@ -23,18 +25,76 @@ const SUPPORTED_SINGLE_EXTENSIONS = new Set([
   "tgz",
 ]);
 
+export const SUPPORTED_ARCHIVE_IMAGE_EXTENSIONS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "svg",
+  "bmp",
+  "ico",
+  "avif",
+]);
+
+export function isSupportedArchivePath(path: string): boolean {
+  const lower = path.trim().toLowerCase();
+  if (lower.endsWith(".tar.gz")) return true;
+  const lastDot = lower.lastIndexOf(".");
+  if (lastDot < 0) return false;
+  return SUPPORTED_SINGLE_EXTENSIONS.has(lower.slice(lastDot + 1));
+}
+
 /**
- * Determine whether a FileEntry is a supported archive container for image previewing.
+ * Determine whether a FileEntry is a supported archive container for browsing/previewing.
  * Carefully matches `.tar.gz` via filename suffix while rejecting standalone `.gz` files.
  */
 export function isSupportedArchiveEntry(entry: FileEntry): boolean {
   if (entry.isDir) return false;
+  if (isVirtualArchivePath(entry.path)) return false;
   const lowerName = (entry.name || "").trim().toLowerCase();
   if (lowerName.endsWith(".tar.gz")) {
     return true;
   }
   const ext = (entry.extension || "").trim().toLowerCase();
   return SUPPORTED_SINGLE_EXTENSIONS.has(ext);
+}
+
+export function toVirtualArchiveRootPath(archivePath: string): string {
+  const clean = archivePath.replace(/\\/g, "/");
+  return clean.includes(ARCHIVE_PATH_SEP) ? clean : `${clean}${ARCHIVE_PATH_SEP}`;
+}
+
+export function parseVirtualArchivePath(
+  rawPath: string
+): { archivePath: string; innerPath: string } | null {
+  const sepIdx = rawPath.indexOf(ARCHIVE_PATH_SEP);
+  if (sepIdx <= 0) return null;
+  const archivePath = rawPath.slice(0, sepIdx).trim();
+  if (!isSupportedArchivePath(archivePath)) return null;
+  const innerPath = rawPath
+    .slice(sepIdx + ARCHIVE_PATH_SEP.length)
+    .replace(/\\/g, "/")
+    .replace(/^\/+|\/+$/g, "");
+  return { archivePath, innerPath };
+}
+
+export function isVirtualArchivePath(rawPath: string): boolean {
+  return parseVirtualArchivePath(rawPath) !== null;
+}
+
+export function isVirtualArchiveImageEntry(entry: FileEntry): boolean {
+  if (entry.isDir) return false;
+  const parsed = parseVirtualArchivePath(entry.path);
+  if (!parsed || !parsed.innerPath) return false;
+  const ext = (entry.extension || "").trim().toLowerCase();
+  return SUPPORTED_ARCHIVE_IMAGE_EXTENSIONS.has(ext);
+}
+
+export function isArchivePluginEnabled(
+  pluginsConfig: Record<string, boolean>
+): boolean {
+  return pluginsConfig["rfm.preview.archive-images"] ?? true;
 }
 
 export function toImageDataUrl(mimeType: string, dataBase64: string): string {

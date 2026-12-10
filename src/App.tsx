@@ -63,6 +63,12 @@ import {
   ContextMenuState,
 } from "./components/ContextMenu";
 import { useTranslation } from "./i18n";
+import {
+  isArchivePluginEnabled,
+  isSupportedArchiveEntry,
+  isVirtualArchivePath,
+  toVirtualArchiveRootPath,
+} from "../plugins/archive-images/archiveImageUtils";
 import { BatchRenameModal } from "./components/BatchRenameModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { ConflictDialogModal } from "./components/ConflictDialogModal";
@@ -921,7 +927,12 @@ export const App: React.FC = () => {
         const item = selectedEntries[0];
         if (item.isDir) {
           navigateTab(activePane, item.path);
-        } else {
+        } else if (
+          isSupportedArchiveEntry(item) &&
+          isArchivePluginEnabled(useAppStore.getState().pluginsConfig)
+        ) {
+          useAppStore.getState().openArchiveInOtherPane(activePane, item.path);
+        } else if (!isVirtualArchivePath(item.path)) {
           apiOpenItem(item.path).catch((err) => notify(String(err)));
         }
         return;
@@ -976,6 +987,21 @@ export const App: React.FC = () => {
             const otherPane: PaneId = pane === "left" ? "right" : "left";
             setDualPaneEnabled(true);
             navigateTab(otherPane, entry.path);
+          }
+          break;
+        case "open_archive_in_other_pane":
+          if (entry) {
+            useAppStore.getState().openArchiveInOtherPane(pane, entry.path);
+          }
+          break;
+        case "open_archive_here":
+          if (entry) {
+            navigateTab(pane, toVirtualArchiveRootPath(entry.path));
+          }
+          break;
+        case "open_archive_in_new_tab":
+          if (entry) {
+            addTab(pane, toVirtualArchiveRootPath(entry.path), "#f59e0b");
           }
           break;
         case "bookmark_dir":

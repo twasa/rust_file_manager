@@ -22,12 +22,18 @@ import {
   Info,
 } from "lucide-react";
 import { useTranslation } from "../i18n";
+import {
+  isSupportedArchiveEntry,
+} from "../../plugins/archive-images/archiveImageUtils";
 import type { FileEntry, PaneId } from "../types";
 
 export type ContextMenuActionId =
   | "open_dir"
   | "open_in_new_tab"
   | "open_in_other_pane"
+  | "open_archive_in_other_pane"
+  | "open_archive_here"
+  | "open_archive_in_new_tab"
   | "bookmark_dir"
   | "bookmark_selected_dirs"
   | "open_terminal_here"
@@ -151,6 +157,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const isDir = entry?.isDir ?? false;
   const selectedDirs = menu.selectedEntries.filter((e) => e.isDir);
   const isArchive = entry?.kind === "archive";
+  const isBrowsableArchive = Boolean(entry && isSupportedArchiveEntry(entry));
   const isExecutableOrScript =
     entry?.kind === "executable" ||
     ["ps1", "sh", "bat", "cmd", "py"].includes(
@@ -275,10 +282,30 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       {/* Single file actions */}
       {entry && !isDir && !isMulti && (
         <>
+          {isBrowsableArchive && (
+            <>
+              <Item
+                icon={<Columns size={14} className="text-emerald-400" />}
+                label={t.contextMenu.openInOtherPane}
+                shortcut="Enter"
+                actionId="open_archive_in_other_pane"
+              />
+              <Item
+                icon={<FolderOpen size={14} className="text-amber-400" />}
+                label={t.contextMenu.open}
+                actionId="open_archive_here"
+              />
+              <Item
+                icon={<FolderPlus size={14} className="text-blue-400" />}
+                label={t.contextMenu.openInNewTab}
+                actionId="open_archive_in_new_tab"
+              />
+            </>
+          )}
           <Item
             icon={<ExternalLink size={14} className="text-blue-400" />}
             label={t.contextMenu.openWithSystem}
-            shortcut="Enter"
+            shortcut={isBrowsableArchive ? undefined : "Enter"}
             actionId="open_system"
           />
           {isArchive && (

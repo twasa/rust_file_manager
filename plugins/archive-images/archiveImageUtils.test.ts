@@ -3,14 +3,23 @@ import type { FileEntry } from "../../src/types";
 import {
   clampImageIndex,
   isSupportedArchiveEntry,
+  isVirtualArchiveImageEntry,
+  isVirtualArchivePath,
+  parseVirtualArchivePath,
   putLruCache,
   stepImageIndex,
   toImageDataUrl,
+  toVirtualArchiveRootPath,
 } from "./archiveImageUtils";
 
-const mockEntry = (name: string, extension: string, isDir = false): FileEntry => ({
+const mockEntry = (
+  name: string,
+  extension: string,
+  isDir = false,
+  pathOverride?: string
+): FileEntry => ({
   name,
-  path: `/archives/${name}`,
+  path: pathOverride ?? `/archives/${name}`,
   isDir,
   isSymlink: false,
   isHidden: false,
@@ -37,6 +46,31 @@ describe("archiveImageUtils", () => {
     expect(isSupportedArchiveEntry(mockEntry("single.gz", "gz"))).toBe(false);
     expect(isSupportedArchiveEntry(mockEntry("notes.txt", "txt"))).toBe(false);
     expect(isSupportedArchiveEntry(mockEntry("folder.zip", "zip", true))).toBe(false);
+  });
+
+  it("parses and detects virtual archive paths and inner image entries", () => {
+    expect(toVirtualArchiveRootPath("D:/comics/vol1.cbz")).toBe(
+      "D:/comics/vol1.cbz::"
+    );
+    expect(parseVirtualArchivePath("D:/comics/vol1.cbz::ch1/page1.png")).toEqual({
+      archivePath: "D:/comics/vol1.cbz",
+      innerPath: "ch1/page1.png",
+    });
+    expect(isVirtualArchivePath("D:/comics/vol1.7z::")).toBe(true);
+    expect(isVirtualArchivePath("D:/comics/regular.png")).toBe(false);
+
+    const innerImg = mockEntry(
+      "page1.png",
+      "png",
+      false,
+      "D:/comics/vol1.rar::ch1/page1.png"
+    );
+    expect(isVirtualArchiveImageEntry(innerImg)).toBe(true);
+    expect(
+      isVirtualArchiveImageEntry(
+        mockEntry("readme.txt", "txt", false, "D:/comics/vol1.rar::readme.txt")
+      )
+    ).toBe(false);
   });
 
   it("wraps navigation indices safely with stepImageIndex and clampImageIndex", () => {

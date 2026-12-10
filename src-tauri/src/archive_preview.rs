@@ -1,12 +1,33 @@
-use crate::models::normalize_path_str;
+use crate::models::{normalize_path_str, DirectoryListing, EntryKind, FileEntry};
 use crate::system_ops::validate_archive_relative_path;
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
+use std::time::Instant;
 use zip::ZipArchive;
+
+/// Virtual path separator between an archive file path and an entry path inside it.
+pub const ARCHIVE_PATH_SEP: &str = "::";
+
+/// Parse a virtual archive path (`<archive_path>::<inner_rel_path>`).
+/// Returns `Some((archive_path, normalized_inner_dir))` only when the left-hand side is a supported archive format.
+pub fn parse_virtual_archive_path(raw_path: &str) -> Option<(String, String)> {
+    let idx = raw_path.find(ARCHIVE_PATH_SEP)?;
+    let archive_part = raw_path[..idx].trim();
+    if archive_part.is_empty() {
+        return None;
+    }
+    ArchiveFormat::from_path(Path::new(archive_part))?;
+    let inner = raw_path[idx + ARCHIVE_PATH_SEP.len()..]
+        .replace('\\', "/")
+        .trim_matches('/')
+        .to_string();
+    Some((archive_part.to_string(), inner))
+}
 
 /// Maximum number of archive entries scanned during image listing (Zip Bomb DoS guard).
 pub const MAX_ARCHIVE_SCAN_ENTRIES: usize = 10_000;
@@ -374,6 +395,302 @@ fn list_rar_images(
     }
 
     Ok((total_entries, images))
+}
+
+struct RawArchiveItem {
+    entry_path: String,
+    is_dir: bool,
+    size: u64,
+}
+
+fn sanitize_raw_archive_item(raw_path: &str, is_dir: bool, size: u64) -> Option<RawArchiveItem> {
+    let normalized = normalize_entry_path(raw_path);
+    let trimmed = normalized.trim_end_matches('/').to_string();
+    if trimmed.is_empty() || is_ignored_metadata_entry(&trimmed) {
+        return None;
+    }
+    validate_archive_relative_path(&trimmed).ok()?;
+    Some(RawArchiveItem {
+        entry_path: trimmed,
+        is_dir: is_dir || normalized.ends_with('/'),
+        size,
+    })
+}
+
+fn list_all_archive_items(
+    archive: &Path,
+    format: ArchiveFormat,
+    max_entries: usize,
+) -> Result<Vec<RawArchiveItem>, String> {
+    let mut items = Vec::new();
+    match format {
+        ArchiveFormat::Zip => {
+            let file =
+                File::open(archive).map_err(|e| format!("Failed to open zip archive: {}", e))?;
+            let mut zip = ZipArchive::new(file)
+                .map_err(|e| format!("Failed to parse zip archive: {}", e))?;
+            if zip.len() > max_entries {
+                return Err(format!(
+                    "Security block: archive contains too many entries ({} > {})",
+                    zip.len(),
+                    max_entries
+                ));
+            }
+            for i in 0..zip.len() {
+                let entry = zip
+                    .by_index_raw(i)
+                    .map_err(|e| format!("Failed to inspect zip entry #{}: {}", i, e))?;
+                if let Some(mode) = entry.unix_mode() {
+                    if (mode & 0o170000) == 0o120000 {
+                        continue;
+                    }
+                }
+                let Ok(raw_name) = entry.name() else {
+                    continue;
+                };
+                if let Some(item) = sanitize_raw_archive_item(&raw_name, entry.is_dir(), entry.size())
+                {
+                    items.push(item);
+                }
+            }
+        }
+        ArchiveFormat::Tar | ArchiveFormat::TarGz => {
+            let file =
+                File::open(archive).map_err(|e| format!("Failed to open tar archive: {}", e))?;
+            let mut count = 0usize;
+            let mut collect = |reader: &mut dyn Read| -> Result<(), String> {
+                let mut tar = tar::Archive::new(reader);
+                let entries = tar
+                    .entries()
+                    .map_err(|e| format!("Failed to read tar archive entries: {}", e))?;
+                for entry_res in entries {
+                    count += 1;
+                    if count > max_entries {
+                        return Err(format!(
+                            "Security block: archive contains too many entries (> {})",
+                            max_entries
+                        ));
+                    }
+                    let entry =
+                        entry_res.map_err(|e| format!("Failed to inspect tar entry: {}", e))?;
+                    let et = entry.header().entry_type();
+                    let is_dir = matches!(et, tar::EntryType::Directory);
+                    let is_file =
+                        matches!(et, tar::EntryType::Regular | tar::EntryType::Continuous);
+                    if !is_dir && !is_file {
+                        continue;
+                    }
+                    let raw_path = entry
+                        .path()
+                        .map_err(|e| format!("Failed to decode tar entry path: {}", e))?
+                        .to_string_lossy()
+                        .to_string();
+                    let size = if is_dir {
+                        0
+                    } else {
+                        entry.header().size().unwrap_or(0)
+                    };
+                    if let Some(item) = sanitize_raw_archive_item(&raw_path, is_dir, size) {
+                        items.push(item);
+                    }
+                }
+                Ok(())
+            };
+            if format == ArchiveFormat::TarGz {
+                let mut dec = GzDecoder::new(file);
+                collect(&mut dec)?;
+            } else {
+                let mut f = file;
+                collect(&mut f)?;
+            }
+        }
+        ArchiveFormat::SevenZip => {
+            let reader =
+                sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+                    .map_err(|e| format!("Failed to open 7z archive: {}", e))?;
+            let files = &reader.archive().files;
+            if files.len() > max_entries {
+                return Err(format!(
+                    "Security block: archive contains too many entries ({} > {})",
+                    files.len(),
+                    max_entries
+                ));
+            }
+            for entry in files {
+                let is_dir = entry.is_directory() || !entry.has_stream();
+                let size = if is_dir { 0 } else { entry.size() };
+                if let Some(item) = sanitize_raw_archive_item(entry.name(), is_dir, size) {
+                    items.push(item);
+                }
+            }
+        }
+        ArchiveFormat::Rar => {
+            let open = unrar::Archive::new(archive)
+                .open_for_listing()
+                .map_err(|e| format!("Failed to open RAR archive: {}", e))?;
+            let mut count = 0usize;
+            for entry_res in open {
+                count += 1;
+                if count > max_entries {
+                    return Err(format!(
+                        "Security block: archive contains too many entries (> {})",
+                        max_entries
+                    ));
+                }
+                let entry =
+                    entry_res.map_err(|e| format!("Failed to inspect RAR entry: {}", e))?;
+                let is_dir = entry.is_directory();
+                let is_file = entry.is_file();
+                if !is_dir && !is_file {
+                    continue;
+                }
+                let raw_path = entry.filename.to_string_lossy().to_string();
+                let size = if is_dir { 0 } else { entry.unpacked_size };
+                if let Some(item) = sanitize_raw_archive_item(&raw_path, is_dir, size) {
+                    items.push(item);
+                }
+            }
+        }
+    }
+    Ok(items)
+}
+
+/// Read immediate children of a virtual directory inside an archive (`<archive>::<inner_dir>`).
+pub fn read_archive_directory(
+    archive_path: &str,
+    inner_dir: &str,
+) -> Result<DirectoryListing, String> {
+    let start = Instant::now();
+    let archive = Path::new(archive_path);
+    if !archive.is_file() {
+        return Err(format!("Archive file does not exist: {}", archive_path));
+    }
+    let format = ArchiveFormat::from_path(archive).ok_or_else(|| {
+        "Unsupported archive format (supported: .zip, .cbz, .7z, .cb7, .rar, .cbr, .tar, .tar.gz, .tgz)"
+            .to_string()
+    })?;
+
+    let norm_archive = normalize_path_str(archive);
+    let clean_inner = inner_dir.replace('\\', "/").trim_matches('/').to_string();
+    let prefix = if clean_inner.is_empty() {
+        String::new()
+    } else {
+        format!("{}/", clean_inner)
+    };
+
+    let items = list_all_archive_items(archive, format, MAX_ARCHIVE_SCAN_ENTRIES)?;
+
+    let mut child_dirs: BTreeSet<String> = BTreeSet::new();
+    let mut child_files: BTreeMap<String, (String, u64)> = BTreeMap::new();
+
+    for item in items {
+        if !item.entry_path.starts_with(&prefix) {
+            continue;
+        }
+        let rest = &item.entry_path[prefix.len()..];
+        if rest.is_empty() {
+            continue;
+        }
+        if let Some(slash_idx) = rest.find('/') {
+            let dir_name = &rest[..slash_idx];
+            if !dir_name.is_empty() {
+                child_dirs.insert(dir_name.to_string());
+            }
+        } else if item.is_dir {
+            child_dirs.insert(rest.to_string());
+        } else {
+            child_files.insert(rest.to_string(), (item.entry_path, item.size));
+        }
+    }
+
+    let archive_mtime_ms = std::fs::metadata(archive)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|st| st.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+
+    let mut dir_entries: Vec<FileEntry> = child_dirs
+        .into_iter()
+        .map(|dir_name| {
+            let dir_inner = if clean_inner.is_empty() {
+                dir_name.clone()
+            } else {
+                format!("{}/{}", clean_inner, dir_name)
+            };
+            FileEntry {
+                is_hidden: dir_name.starts_with('.'),
+                name: dir_name,
+                path: format!("{}{}{}", norm_archive, ARCHIVE_PATH_SEP, dir_inner),
+                is_dir: true,
+                is_symlink: false,
+                is_readonly: true,
+                size: 0,
+                modified_ms: archive_mtime_ms,
+                created_ms: archive_mtime_ms,
+                extension: String::new(),
+                kind: EntryKind::Directory,
+            }
+        })
+        .collect();
+    dir_entries.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+
+    let mut total_size = 0u64;
+    let mut file_entries: Vec<FileEntry> = child_files
+        .into_iter()
+        .map(|(file_name, (full_inner, size))| {
+            total_size = total_size.saturating_add(size);
+            let ext = Path::new(&file_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            let kind = EntryKind::from_extension(&ext, false, false);
+            FileEntry {
+                is_hidden: file_name.starts_with('.'),
+                name: file_name,
+                path: format!("{}{}{}", norm_archive, ARCHIVE_PATH_SEP, full_inner),
+                is_dir: false,
+                is_symlink: false,
+                is_readonly: true,
+                size,
+                modified_ms: archive_mtime_ms,
+                created_ms: archive_mtime_ms,
+                extension: ext,
+                kind,
+            }
+        })
+        .collect();
+    file_entries.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+
+    let total_dirs = dir_entries.len();
+    let total_files = file_entries.len();
+    let mut entries = dir_entries;
+    entries.extend(file_entries);
+
+    let parent_path = if clean_inner.is_empty() {
+        archive.parent().map(normalize_path_str)
+    } else if let Some(last_slash) = clean_inner.rfind('/') {
+        Some(format!(
+            "{}{}{}",
+            norm_archive,
+            ARCHIVE_PATH_SEP,
+            &clean_inner[..last_slash]
+        ))
+    } else {
+        Some(format!("{}{}", norm_archive, ARCHIVE_PATH_SEP))
+    };
+
+    Ok(DirectoryListing {
+        path: format!("{}{}{}", norm_archive, ARCHIVE_PATH_SEP, clean_inner),
+        parent_path,
+        entries,
+        total_files,
+        total_dirs,
+        total_size,
+        from_cache: false,
+        elapsed_ms: start.elapsed().as_millis() as u64,
+    })
 }
 
 /// List all previewable image entries inside a supported archive without extracting to disk.
@@ -806,6 +1123,52 @@ mod tests {
 
         let err = list_archive_images(&rar_path.to_string_lossy()).unwrap_err();
         assert!(!err.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_parse_virtual_archive_path_and_read_archive_directory() {
+        assert_eq!(
+            parse_virtual_archive_path("D:/comics/vol1.cbz::"),
+            Some(("D:/comics/vol1.cbz".to_string(), "".to_string()))
+        );
+        assert_eq!(
+            parse_virtual_archive_path("D:/comics/vol1.cbz::ch1/sub/"),
+            Some(("D:/comics/vol1.cbz".to_string(), "ch1/sub".to_string()))
+        );
+        assert_eq!(parse_virtual_archive_path("D:/regular/folder"), None);
+        assert_eq!(parse_virtual_archive_path("D:/notes.txt::foo"), None);
+
+        let dir = temp_test_dir("vdir");
+        let zip_path = dir.join("album.zip");
+        create_sample_zip(
+            &zip_path,
+            &[
+                ("cover.png", b"png"),
+                ("ch1/page10.jpg", b"jpg10"),
+                ("ch1/page2.jpg", b"jpg2"),
+                ("ch1/notes.txt", b"hello"),
+                ("__MACOSX/._cover.png", b"noise"),
+            ],
+        );
+
+        let root = read_archive_directory(&zip_path.to_string_lossy(), "").unwrap();
+        assert_eq!(root.total_dirs, 1);
+        assert_eq!(root.total_files, 1);
+        assert_eq!(root.entries[0].name, "ch1");
+        assert!(root.entries[0].is_dir);
+        assert_eq!(root.entries[1].name, "cover.png");
+        assert_eq!(root.entries[1].kind, EntryKind::Image);
+        assert_eq!(root.parent_path, Some(normalize_path_str(&dir)));
+
+        let sub = read_archive_directory(&zip_path.to_string_lossy(), "ch1").unwrap();
+        assert_eq!(sub.total_dirs, 0);
+        assert_eq!(sub.total_files, 3);
+        assert_eq!(sub.entries[0].name, "notes.txt");
+        assert_eq!(sub.entries[1].name, "page2.jpg");
+        assert_eq!(sub.entries[2].name, "page10.jpg");
+        assert!(sub.parent_path.as_deref().unwrap().ends_with("album.zip::"));
 
         let _ = fs::remove_dir_all(&dir);
     }
