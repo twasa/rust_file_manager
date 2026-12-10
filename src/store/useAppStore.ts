@@ -187,6 +187,20 @@ export const DEFAULT_KEYBINDINGS: KeybindingItem[] = [
 ];
 
 function getBaseName(p: string): string {
+  const sepIdx = p.indexOf("::");
+  if (sepIdx > 0) {
+    const inner = p
+      .slice(sepIdx + 2)
+      .replace(/\\/g, "/")
+      .replace(/^\/+|\/+$/g, "");
+    if (inner) {
+      const innerParts = inner.split("/");
+      return innerParts[innerParts.length - 1] || inner;
+    }
+    const archivePart = p.slice(0, sepIdx).replace(/\/+$/, "");
+    const archiveParts = archivePart.split("/");
+    return archiveParts[archiveParts.length - 1] || archivePart;
+  }
   const cleaned = p.replace(/\/+$/, "");
   if (!cleaned) return "/";
   const parts = cleaned.split("/");
@@ -387,6 +401,7 @@ interface AppStoreState {
 
   // Tab & Navigation actions
   initDefaultPaths: (defaultPath: string) => void;
+  openArchiveInOtherPane: (sourcePane: PaneId, archivePath: string) => void;
   addTab: (pane: PaneId, path?: string, color?: string, forceNew?: boolean) => void;
   closeTab: (pane: PaneId, tabId: string) => void;
   closeOtherTabs: (pane: PaneId, keepTabId: string) => void;
@@ -744,6 +759,17 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             },
           };
         }),
+
+      openArchiveInOtherPane: (sourcePane, archivePath) => {
+        const otherPane: PaneId = sourcePane === "left" ? "right" : "left";
+        const cleanArchive = normalizeTabPath(archivePath);
+        const virtualRoot = cleanArchive.includes("::")
+          ? cleanArchive
+          : `${cleanArchive}::`;
+        get().setDualPaneEnabled(true);
+        get().navigateTab(otherPane, virtualRoot);
+        get().setActivePane(otherPane);
+      },
 
       addTab: (pane, path, color = "none", forceNew = false) =>
         set((state) => {

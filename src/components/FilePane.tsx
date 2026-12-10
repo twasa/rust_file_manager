@@ -32,6 +32,11 @@ import {
   apiStartNativeDrag,
 } from "../api";
 import { normalizeTabPath, useAppStore } from "../store/useAppStore";
+import {
+  isArchivePluginEnabled,
+  isSupportedArchiveEntry,
+  isVirtualArchivePath,
+} from "../../plugins/archive-images/archiveImageUtils";
 import { useTranslation } from "../i18n";
 import { formatBytes, formatDateTime, keyboardEventToCombo } from "../utils/formatters";
 import { resolvePendingFocus } from "../utils/focusRestoration";
@@ -522,6 +527,14 @@ export const FilePane: React.FC<FilePaneProps> = ({
     navAnchorRef.current = null;
     if (entry.isDir) {
       navigateTab(pane, entry.path);
+    } else if (
+      isSupportedArchiveEntry(entry) &&
+      isArchivePluginEnabled(useAppStore.getState().pluginsConfig)
+    ) {
+      useAppStore.getState().openArchiveInOtherPane(pane, entry.path);
+    } else if (isVirtualArchivePath(entry.path)) {
+      // Entries inside a virtual archive are previewed in PreviewPanel rather than opened via OS shell
+      return;
     } else {
       try {
         await apiOpenItem(entry.path);

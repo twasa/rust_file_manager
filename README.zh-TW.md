@@ -62,9 +62,9 @@
   - 所有預覽模組皆於編譯期靜態打包進主程式，徹底移除執行期 `new Function` / `'unsafe-eval'` 動態外部 JS 外掛載入，大幅縮小 WebView 攻擊面。
   - 使用者仍可在「設定 -> 外掛功能管理」中自由啟用/停用個別內建預覽器並配置檔案大小預覽上限。
 - **六大豐富內建預覽器**：
-  - **壓縮檔圖片預覽器 (`rfm.preview.archive-images`)**：
-    - 免解壓直接瀏覽與預覽 `.zip`、`.cbz`、`.7z`、`.cb7`、`.rar`、`.cbr`、`.tar`、`.tar.gz`、`.tgz` 壓縮檔內的圖片（PNG, JPG, WebP, GIF, SVG, BMP, ICO, AVIF），內建自然數字排序（`page2` 在 `page10` 之前）並自動過濾 `__MACOSX` 與 `._*` 雜訊。
-    - 選取壓縮檔後自動展開專屬檔案清單窗格，點選清單中的圖片才延遲載入預覽（繞過大型壓縮檔體積限制，改以單張 20 MiB 安全上限搭配 Zip Slip / Zip Bomb 防護），並提供 **上一張 / 下一張**（支援方向鍵與 `PageUp`/`PageDown`）與 **縮放 / Fit 自適應**控制列。
+  - **壓縮檔雙欄瀏覽與圖片預覽器 (`rfm.preview.archive-images`)**：
+    - 免解壓直接於**雙欄檔案窗格 (Dual Pane)** 瀏覽 `.zip`、`.cbz`、`.7z`、`.cb7`、`.rar`、`.cbr`、`.tar`、`.tar.gz`、`.tgz` 壓縮檔內的資料夾與檔案（雙擊、按 `Enter`、右鍵選單或預覽卡片按鈕皆可開啟），內建自然數字排序（`page2` 在 `page10` 之前）並自動過濾 `__MACOSX` 與 `._*` 雜訊。
+    - 於壓縮檔窗格點選或用方向鍵瀏覽圖片時，右側**預覽面板**專注呈現完整大圖預覽（支援 PNG, JPG, WebP, GIF, SVG, BMP, ICO, AVIF、縮放 / Fit 自適應、解析度與單張 20 MiB 安全上限搭配 Zip Slip / Zip Bomb 防護）。
   - **PDF 文件預覽器 (`rfm.preview.pdf`)**：
     - 載入前強制驗證 `%PDF-` 檔頭簽章並僅透過隔離 Blob URL 呈現（絕不回退至原始 `assetUrl`），防範偽裝成 `.pdf` 的惡意檔案。
     - 控制列內建 **縮小 / 放大**、**Fit 自適應尺寸**、**順時針 90° 旋轉**、**複製路徑**與**一鍵以系統預設 PDF 閱讀器開啟**。

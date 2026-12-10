@@ -3,6 +3,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import type { FileEntry } from "../../src/types";
+import { useAppStore } from "../../src/store/useAppStore";
 import { ArchiveImagePreviewComponent } from "./ArchiveImagePreviewComponent";
 
 vi.mock("../../src/api", () => ({
@@ -19,118 +20,105 @@ import {
 const mockList = vi.mocked(apiListArchiveImages);
 const mockRead = vi.mocked(apiReadArchiveImage);
 
-const createArchiveEntry = (name = "comic.cbz"): FileEntry => ({
+const createEntry = (
+  name: string,
+  path: string,
+  extension: string,
+  kind: FileEntry["kind"]
+): FileEntry => ({
   name,
-  path: `/test/${name}`,
+  path,
   isDir: false,
   isSymlink: false,
   isHidden: false,
   isReadonly: false,
-  size: 120 * 1024 * 1024,
+  size: 2048,
   modifiedMs: Date.now(),
   createdMs: Date.now(),
-  extension: name.split(".").pop() || "cbz",
-  kind: "archive",
+  extension,
+  kind,
 });
 
 describe("ArchiveImagePreviewComponent integration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useAppStore.getState().setDualPaneEnabled(false);
+    useAppStore.getState().setActivePane("left");
   });
 
   afterEach(() => {
     cleanup();
   });
 
-  it("shows file list pane automatically without loading images until clicked, then previews and navigates", async () => {
-    mockList.mockResolvedValue({
+  it("renders full-size image preview when a virtual archive image entry is selected", async () => {
+    mockRead.mockResolvedValue({
       archivePath: "/test/comic.cbz",
-      format: "zip",
-      totalEntries: 3,
-      images: [
-        {
-          entryPath: "ch1/page1.png",
-          name: "page1.png",
-          size: 1024,
-          extension: "png",
-          mimeType: "image/png",
-        },
-        {
-          entryPath: "ch1/page2.jpg",
-          name: "page2.jpg",
-          size: 2048,
-          extension: "jpg",
-          mimeType: "image/jpeg",
-        },
-      ],
-    });
-    mockRead.mockImplementation(async (_archive, entryPath) => ({
-      archivePath: "/test/comic.cbz",
-      entryPath,
-      name: entryPath.split("/").pop() || entryPath,
-      mimeType: entryPath.endsWith(".png") ? "image/png" : "image/jpeg",
-      size: 1024,
+      entryPath: "ch1/page1.png",
+      name: "page1.png",
+      mimeType: "image/png",
+      size: 2048,
       dataBase64: "AAAA",
-    }));
-
-    const onNotify = vi.fn();
-    render(
-      <ArchiveImagePreviewComponent
-        entry={createArchiveEntry()}
-        previewData={null}
-        onNotify={onNotify}
-      />
-    );
-
-    // File list pane renders automatically; no image is read until user clicks
-    await waitFor(() => {
-      expect(screen.getByText("page1.png")).toBeTruthy();
-      expect(screen.getByText("page2.jpg")).toBeTruthy();
-      expect(
-        screen.getByText(/Select an image file above to preview/i)
-      ).toBeTruthy();
-    });
-    expect(mockRead).not.toHaveBeenCalled();
-
-    // Clicking first file loads and previews it
-    fireEvent.click(screen.getByText("page1.png"));
-    await waitFor(() => {
-      expect(screen.getByText("1 / 2")).toBeTruthy();
-      expect(screen.getByAltText("page1.png")).toBeTruthy();
-    });
-    expect(mockRead).toHaveBeenCalledTimes(1);
-
-    // Navigate to next image
-    const nextBtn = screen.getByRole("button", { name: /next image/i });
-    fireEvent.click(nextBtn);
-
-    await waitFor(() => {
-      expect(screen.getByText("2 / 2")).toBeTruthy();
-      expect(screen.getByAltText("page2.jpg")).toBeTruthy();
-    });
-  });
-
-  it("renders empty state when archive has no previewable images", async () => {
-    mockList.mockResolvedValue({
-      archivePath: "/test/docs.7z",
-      format: "7z",
-      totalEntries: 4,
-      images: [],
     });
 
     render(
       <ArchiveImagePreviewComponent
-        entry={createArchiveEntry("docs.7z")}
+        entry={createEntry(
+          "page1.png",
+          "/test/comic.cbz::ch1/page1.png",
+          "png",
+          "image"
+        )}
         previewData={null}
         onNotify={vi.fn()}
       />
     );
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/No previewable images in this archive/i)
-      ).toBeTruthy();
+      const img = screen.getByAltText("page1.png") as HTMLImageElement;
+      expect(img).toBeTruthy();
+      expect(img.src).toBe("data:image/png;base64,AAAA");
     });
+    expect(mockList).not.toHaveBeenCalled();
+    expect(mockRead).toHaveBeenCalledWith("/test/comic.cbz", "ch1/page1.png");
+  });
+
+  it("renders archive summary card and opens archive file list in Dual Pane on click", async () => {
+    mockList.mockResolvedValue({
+      archivePath: "/test/comic.7z",
+      format: "7z",
+      totalEntries: 5,
+      images: [
+        {
+          entryPath: "page1.png",
+          name: "page1.png",
+          size: 1024,
+          extension: "png",
+          mimeType: "image/png",
+        },
+      ],
+    });
+
+    render(
+      <ArchiveImagePreviewComponent
+        entry={createEntry("comic.7z", "/test/comic.7z", "7z", "archive")}
+        previewData={null}
+        onNotify={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Open Archive in Dual Pane/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText(/Open Archive in Dual Pane/i));
+
+    const state = useAppStore.getState();
+    expect(state.dualPaneEnabled).toBe(true);
+    expect(state.activePane).toBe("right");
+    const rightActiveTab = state.panes.right.tabs.find(
+      (t) => t.id === state.panes.right.activeTabId
+    );
+    expect(rightActiveTab?.path).toBe("/test/comic.7z::");
   });
 
   it("renders error state when archive listing fails", async () => {
@@ -138,7 +126,7 @@ describe("ArchiveImagePreviewComponent integration", () => {
 
     render(
       <ArchiveImagePreviewComponent
-        entry={createArchiveEntry("broken.rar")}
+        entry={createEntry("broken.rar", "/test/broken.rar", "rar", "archive")}
         previewData={null}
         onNotify={vi.fn()}
       />

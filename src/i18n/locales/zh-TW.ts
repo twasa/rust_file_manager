@@ -724,8 +724,9 @@ export const zhTW: Translations = {
       openedExternal: "已使用系統預設程式開啟壓縮檔",
       openFailed: "無法開啟此壓縮檔",
       entriesCount: "共 {count} 張圖片",
-      filesPaneTitle: "壓縮檔內檔案清單",
-      selectFileHint: "點選上方清單中的圖片即可預覽",
+      openInDualPane: "於雙欄開啟壓縮檔清單",
+      browseInCurrentPane: "於目前窗格瀏覽內容",
+      archiveSummaryHint: "共掃描 {total} 個項目（含 {images} 張可預覽圖片）。雙擊、按 Enter 或點擊下方按鈕即可於雙欄瀏覽壓縮檔內檔案，並於此處直接檢視大圖。",
     },
   },
   toasts: {

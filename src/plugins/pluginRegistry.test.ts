@@ -83,6 +83,15 @@ describe("Plugin Registry & Preview Plugins", () => {
     expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("single.gz", "gz", "archive"), {})
     ).toBeNull();
+
+    // Virtual image entries inside archives route to archive-images plugin rather than builtin.image
+    const innerImg: FileEntry = {
+      ...createMockEntry("page1.png", "png", "image"),
+      path: "/test/manga.cbr::ch1/page1.png",
+    };
+    expect(pluginRegistry.findMatchingPlugin(innerImg, {})?.id).toBe(
+      "rfm.preview.archive-images"
+    );
   });
 
   it("correctly matches source code entries to code plugin", () => {
