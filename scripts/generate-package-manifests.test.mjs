@@ -8,12 +8,12 @@ import {
 } from "./generate-package-manifests.mjs";
 
 const SAMPLE_CHECKSUMS_TEXT = [
-  "1111111111111111111111111111111111111111111111111111111111111111  Rust.File.Manager_0.8.1_aarch64.dmg",
-  "2222222222222222222222222222222222222222222222222222222222222222  Rust.File.Manager_0.8.1_amd64.AppImage",
-  "3333333333333333333333333333333333333333333333333333333333333333  Rust.File.Manager_0.8.1_amd64.deb",
-  "4444444444444444444444444444444444444444444444444444444444444444  Rust.File.Manager_0.8.1_x64.dmg",
-  "5555555555555555555555555555555555555555555555555555555555555555  Rust.File.Manager_0.8.1_x64.msi",
-  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  Rust.File.Manager_0.8.1_x64_portable.zip",
+  "1111111111111111111111111111111111111111111111111111111111111111  Rust.File.Manager_0.8.1_macos_aarch64.dmg",
+  "2222222222222222222222222222222222222222222222222222222222222222  Rust.File.Manager_0.8.1_linux_amd64.AppImage",
+  "3333333333333333333333333333333333333333333333333333333333333333  Rust.File.Manager_0.8.1_linux_amd64.deb",
+  "4444444444444444444444444444444444444444444444444444444444444444  Rust.File.Manager_0.8.1_macos_x64.dmg",
+  "5555555555555555555555555555555555555555555555555555555555555555  Rust.File.Manager_0.8.1_win_x64.msi",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  Rust.File.Manager_0.8.1_win_x64_portable.zip",
 ].join("\n");
 
 describe("generate-package-manifests", () => {
@@ -26,8 +26,8 @@ describe("generate-package-manifests", () => {
   it("parses SHA256SUMS.txt accurately", () => {
     const map = parseChecksums(SAMPLE_CHECKSUMS_TEXT);
     expect(map.size).toBe(6);
-    expect(map.get("Rust.File.Manager_0.8.1_x64.msi")).toBe("5".repeat(64));
-    expect(map.get("Rust.File.Manager_0.8.1_x64_portable.zip")).toBe("a".repeat(64));
+    expect(map.get("Rust.File.Manager_0.8.1_win_x64.msi")).toBe("5".repeat(64));
+    expect(map.get("Rust.File.Manager_0.8.1_win_x64_portable.zip")).toBe("a".repeat(64));
   });
 
   it("generates a valid Scoop manifest with persist, rfm shim, shortcut, and autoupdate", () => {
@@ -38,7 +38,7 @@ describe("generate-package-manifests", () => {
     expect(parsed.version).toBe("0.8.1");
     expect(parsed.license).toBe("MIT");
     expect(parsed.architecture["64bit"].url).toBe(
-      "https://github.com/twasa/rust_file_manager/releases/download/v0.8.1/Rust.File.Manager_0.8.1_x64_portable.zip"
+      "https://github.com/twasa/rust_file_manager/releases/download/v0.8.1/Rust.File.Manager_0.8.1_win_x64_portable.zip"
     );
     expect(parsed.architecture["64bit"].hash).toBe("a".repeat(64));
     expect(parsed.bin).toEqual([["rust-file-manager.exe", "rfm"]]);

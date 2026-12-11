@@ -172,7 +172,7 @@ jobs:
           # 1. Locate & normalize Windows MSI filename directly before upload
           $msiSource = Get-ChildItem -Path "$targetDir/bundle/msi" -Filter "*.msi" -File | Select-Object -First 1
           if (-not $msiSource) { throw "Built MSI installer not found under $targetDir/bundle/msi" }
-          $normalizedMsi = Join-Path $outDir "Rust.File.Manager_${ver}_x64.msi"
+          $normalizedMsi = Join-Path $outDir "Rust.File.Manager_${ver}_win_x64.msi"
           Copy-Item -LiteralPath $msiSource.FullName -Destination $normalizedMsi -Force
 
           # 2. Package Windows Portable ZIP (rust-file-manager.exe + portable.flag + LICENSE)
@@ -185,7 +185,7 @@ jobs:
           if (Test-Path -LiteralPath "LICENSE") {
             Copy-Item -LiteralPath "LICENSE" -Destination (Join-Path $portableStage "LICENSE") -Force
           }
-          $portableZip = Join-Path $outDir "Rust.File.Manager_${ver}_x64_portable.zip"
+          $portableZip = Join-Path $outDir "Rust.File.Manager_${ver}_win_x64_portable.zip"
           Compress-Archive -Path "$portableStage/*" -DestinationPath $portableZip -Force
 
           # 3. Smoke Test A: Verify Portable ZIP structure (including portable.flag) & valid PE MZ header
@@ -261,12 +261,12 @@ jobs:
           [[ -n "$APPIMAGE" && -f "$APPIMAGE" ]] || { echo "Missing .AppImage bundle"; exit 1; }
           [[ -n "$DEB" && -f "$DEB" ]] || { echo "Missing .deb bundle"; exit 1; }
 
-          cp "$APPIMAGE" "$OUT_DIR/Rust.File.Manager_${VER}_amd64.AppImage"
-          cp "$DEB" "$OUT_DIR/Rust.File.Manager_${VER}_amd64.deb"
+          cp "$APPIMAGE" "$OUT_DIR/Rust.File.Manager_${VER}_linux_amd64.AppImage"
+          cp "$DEB" "$OUT_DIR/Rust.File.Manager_${VER}_linux_amd64.deb"
 
           gh release upload "$TAG" \
-            "$OUT_DIR/Rust.File.Manager_${VER}_amd64.AppImage" \
-            "$OUT_DIR/Rust.File.Manager_${VER}_amd64.deb" \
+            "$OUT_DIR/Rust.File.Manager_${VER}_linux_amd64.AppImage" \
+            "$OUT_DIR/Rust.File.Manager_${VER}_linux_amd64.deb" \
             --repo "${{ github.repository }}" --clobber
 
       - name: Upload macOS disk image (.dmg)
@@ -289,7 +289,7 @@ jobs:
           DMG="$(find "$BUNDLE_DIR" -maxdepth 1 -name '*.dmg' | head -n 1)"
           [[ -n "$DMG" && -f "$DMG" ]] || { echo "Missing .dmg bundle under $BUNDLE_DIR"; exit 1; }
 
-          TARGET_DMG="$OUT_DIR/Rust.File.Manager_${VER}_${ARCH_SUFFIX}.dmg"
+          TARGET_DMG="$OUT_DIR/Rust.File.Manager_${VER}_macos_${ARCH_SUFFIX}.dmg"
           cp "$DMG" "$TARGET_DMG"
           gh release upload "$TAG" "$TARGET_DMG" --repo "${{ github.repository }}" --clobber
 
@@ -312,12 +312,12 @@ jobs:
           rm -f "$work_dir/SHA256SUMS.txt"
 
           expected=(
-            "Rust.File.Manager_${RELEASE_VERSION}_x64.msi"
-            "Rust.File.Manager_${RELEASE_VERSION}_x64_portable.zip"
-            "Rust.File.Manager_${RELEASE_VERSION}_amd64.AppImage"
-            "Rust.File.Manager_${RELEASE_VERSION}_amd64.deb"
-            "Rust.File.Manager_${RELEASE_VERSION}_aarch64.dmg"
-            "Rust.File.Manager_${RELEASE_VERSION}_x64.dmg"
+            "Rust.File.Manager_${RELEASE_VERSION}_win_x64.msi"
+            "Rust.File.Manager_${RELEASE_VERSION}_win_x64_portable.zip"
+            "Rust.File.Manager_${RELEASE_VERSION}_linux_amd64.AppImage"
+            "Rust.File.Manager_${RELEASE_VERSION}_linux_amd64.deb"
+            "Rust.File.Manager_${RELEASE_VERSION}_macos_aarch64.dmg"
+            "Rust.File.Manager_${RELEASE_VERSION}_macos_x64.dmg"
           )
 
           for file in "${expected[@]}"; do

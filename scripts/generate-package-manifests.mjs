@@ -42,7 +42,7 @@ export function findChecksum(checksums, expectedFilename) {
  */
 export function generateScoopManifest({ version, checksums, repo = DEFAULT_REPO }) {
   const ver = normalizeVersion(version);
-  const zipName = `Rust.File.Manager_${ver}_x64_portable.zip`;
+  const zipName = `Rust.File.Manager_${ver}_win_x64_portable.zip`;
   const hash = findChecksum(checksums, zipName);
 
   const manifest = {
@@ -74,7 +74,7 @@ export function generateScoopManifest({ version, checksums, repo = DEFAULT_REPO 
     autoupdate: {
       architecture: {
         "64bit": {
-          url: `https://github.com/${repo}/releases/download/v$version/Rust.File.Manager_$version_x64_portable.zip`,
+          url: `https://github.com/${repo}/releases/download/v$version/Rust.File.Manager_$version_win_x64_portable.zip`,
         },
       },
       hash: {
@@ -91,8 +91,8 @@ export function generateScoopManifest({ version, checksums, repo = DEFAULT_REPO 
  */
 export function generateHomebrewCask({ version, checksums, repo = DEFAULT_REPO }) {
   const ver = normalizeVersion(version);
-  const armSha = findChecksum(checksums, `Rust.File.Manager_${ver}_aarch64.dmg`);
-  const intelSha = findChecksum(checksums, `Rust.File.Manager_${ver}_x64.dmg`);
+  const armSha = findChecksum(checksums, `Rust.File.Manager_${ver}_macos_aarch64.dmg`);
+  const intelSha = findChecksum(checksums, `Rust.File.Manager_${ver}_macos_x64.dmg`);
 
   return `cask "rust-file-manager" do
   arch arm: "aarch64", intel: "x64"
@@ -101,7 +101,7 @@ export function generateHomebrewCask({ version, checksums, repo = DEFAULT_REPO }
   sha256 arm:   "${armSha}",
          intel: "${intelSha}"
 
-  url "https://github.com/${repo}/releases/download/v#{version}/Rust.File.Manager_#{version}_#{arch}.dmg"
+  url "https://github.com/${repo}/releases/download/v#{version}/Rust.File.Manager_#{version}_macos_#{arch}.dmg"
   name "Rust File Manager"
   desc "Cross-platform high-performance file manager built with Rust and Tauri 2"
   homepage "https://github.com/${repo}"
@@ -142,7 +142,7 @@ export function generateWingetManifests({
   packageId = "twasa.RustFileManager",
 }) {
   const ver = normalizeVersion(version);
-  const msiName = `Rust.File.Manager_${ver}_x64.msi`;
+  const msiName = `Rust.File.Manager_${ver}_win_x64.msi`;
   const sha256Upper = findChecksum(checksums, msiName).toUpperCase();
   const normalizedProductCode = String(productCode || "").trim();
   if (!/^\{[0-9A-Fa-f-]{36}\}$/.test(normalizedProductCode)) {

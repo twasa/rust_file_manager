@@ -21,7 +21,7 @@ scoop bucket add twasa https://github.com/twasa/scoop-bucket
 scoop install twasa/rust-file-manager
 ```
 
-You can also download the standalone `.msi` installer or portable `.zip` (`Rust.File.Manager_<version>_x64_portable.zip`) directly from [GitHub Releases](https://github.com/twasa/rust_file_manager/releases/latest) and verify its checksum against `SHA256SUMS.txt`.
+You can also download the standalone `.msi` installer (`Rust.File.Manager_<version>_win_x64.msi`) or portable `.zip` (`Rust.File.Manager_<version>_win_x64_portable.zip`) directly from [GitHub Releases](https://github.com/twasa/rust_file_manager/releases/latest) and verify its checksum against `SHA256SUMS.txt`.
 
 ### macOS
 
