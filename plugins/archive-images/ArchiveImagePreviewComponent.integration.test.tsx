@@ -108,6 +108,96 @@ describe("ArchiveImagePreviewComponent integration", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("uses solid opaque black backdrop and stays mounted while loading uncached images on rapid ArrowUp repeats", async () => {
+    let resolveSecond!: (value: {
+      archivePath: string;
+      entryPath: string;
+      name: string;
+      mimeType: string;
+      size: number;
+      dataBase64: string;
+    }) => void;
+    const secondPromise = new Promise<{
+      archivePath: string;
+      entryPath: string;
+      name: string;
+      mimeType: string;
+      size: number;
+      dataBase64: string;
+    }>((res) => {
+      resolveSecond = res;
+    });
+
+    mockRead
+      .mockResolvedValueOnce({
+        archivePath: "/test/comic2.cbz",
+        entryPath: "page2.png",
+        name: "page2.png",
+        mimeType: "image/png",
+        size: 2048,
+        dataBase64: "BBBB",
+      })
+      .mockReturnValueOnce(secondPromise);
+
+    const onNavigate = vi.fn();
+    const { rerender } = render(
+      <ArchiveImagePreviewComponent
+        entry={createEntry("page2.png", "/test/comic2.cbz::page2.png", "png", "image")}
+        previewData={null}
+        onNotify={vi.fn()}
+        onNavigatePreview={onNavigate}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByAltText("page2.png")).toBeTruthy();
+    });
+
+    // Open fullscreen and verify solid opaque black backdrop (not translucent bg-black/95)
+    fireEvent.click(screen.getByRole("button", { name: /fullscreen/i }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("bg-black");
+    expect(dialog.className).not.toContain("bg-black/");
+
+    // Simulate switching to an uncached image while holding ArrowUp
+    rerender(
+      <ArchiveImagePreviewComponent
+        entry={createEntry("page1.png", "/test/comic2.cbz::page1.png", "png", "image")}
+        previewData={null}
+        onNotify={vi.fn()}
+        onNavigatePreview={onNavigate}
+      />
+    );
+
+    // Dialog MUST stay mounted while loading, and repeated ArrowUp must still be captured
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    const leakedListener = vi.fn();
+    window.addEventListener("keydown", leakedListener);
+    fireEvent.keyDown(window, { key: "ArrowUp", repeat: true });
+    window.removeEventListener("keydown", leakedListener);
+
+    expect(onNavigate).toHaveBeenCalledWith(-1);
+    expect(leakedListener).not.toHaveBeenCalled();
+
+    // Resolve async image load
+    resolveSecond({
+      archivePath: "/test/comic2.cbz",
+      entryPath: "page1.png",
+      name: "page1.png",
+      mimeType: "image/png",
+      size: 2048,
+      dataBase64: "AAAA",
+    });
+
+    await waitFor(() => {
+      const imgs = screen.getAllByAltText("page1.png") as HTMLImageElement[];
+      expect(imgs.length).toBe(2);
+      expect(imgs.every((img) => img.src === "data:image/png;base64,AAAA")).toBe(
+        true
+      );
+    });
+  });
+
   it("opens archive file list in archiveInspector without overwriting main pane", async () => {
     mockList.mockResolvedValue({
       archivePath: "/test/comic.7z",

@@ -248,17 +248,17 @@ const VirtualArchiveImageViewer: React.FC<{
         ) : null}
       </div>
 
-      {src && (
-        <ImageFullscreenModal
-          visible={fullscreen && !loading && !loadError}
-          src={src}
-          alt={name}
-          size={size}
-          dimensions={dimensions}
-          onNavigate={onNavigatePreview}
-          onClose={() => setFullscreen(false)}
-        />
-      )}
+      <ImageFullscreenModal
+        visible={fullscreen}
+        src={src}
+        alt={name}
+        size={size}
+        dimensions={dimensions}
+        loading={loading}
+        error={loadError}
+        onNavigate={onNavigatePreview}
+        onClose={() => setFullscreen(false)}
+      />
     </div>
   );
 };

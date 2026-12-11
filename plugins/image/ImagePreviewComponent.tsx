@@ -169,11 +169,12 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
       </div>
 
       <ImageFullscreenModal
-        visible={fullscreen && !loadError}
-        src={imgSrc}
+        visible={fullscreen}
+        src={loadError ? null : imgSrc}
         alt={entry.name}
         size={entry.size}
         dimensions={dimensions}
+        error={loadError ? t.plugins.image.loadFailed : null}
         onNavigate={onNavigatePreview}
         onClose={() => setFullscreen(false)}
       />

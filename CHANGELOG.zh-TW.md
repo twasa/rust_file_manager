@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 舊版 `settings.json` 若包含 `dualPaneEnabled` 或 `panes.right` 欄位，匯入時仍會安全相容且不報錯。
 
 ### Fixed
+- **全螢幕圖片預覽不透明背景與長按方向鍵外洩修正** (`src/components/ImageFullscreenModal.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`, `plugins/image/ImagePreviewComponent.tsx`):
+  - 將全螢幕燈箱背景與頂部控制列改為 100% 不透明實色（`bg-black` / `bg-slate-950`），不再透出底層主視窗。
+  - 非同步載入壓縮檔下一張圖片時維持 `ImageFullscreenModal` 掛載並於內層顯示載入／錯誤狀態，同時對方向鍵與導覽鍵呼叫 `stopImmediatePropagation()`，修正長按 `ArrowUp` / `ArrowDown` 時事件外洩至主檔案列表而跳出全螢幕與關閉壓縮檔面板的問題。
 - **關閉壓縮檔清單後側邊欄導航失效** (`src/components/ArchivePane.tsx`, `src/store/useAppStore.ts`):
   - 修正點選壓縮檔面板上一層目錄（`↑`）關閉後，焦點殘留於隱藏右側面板，導致點擊左側快速存取、書籤與磁碟機時主面板毫無反應、僅預覽面板顯示 `No file selected` 的問題。
   - 於壓縮檔根目錄點選 `↑` 或 `×` 關閉面板後，會記憶目前選取狀態不再自動重彈；主面板切換目錄時亦會自動收起壓縮檔面板。

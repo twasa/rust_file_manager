@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Legacy `settings.json` files containing `dualPaneEnabled` or `panes.right` remain safely importable without errors.
 
 ### Fixed
+- **Fullscreen Image Preview Backdrop & Key-Repeat Navigation Leak** (`src/components/ImageFullscreenModal.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`, `plugins/image/ImagePreviewComponent.tsx`):
+  - Changed the fullscreen lightbox backdrop and top bar to 100% opaque solid colors (`bg-black` / `bg-slate-950`) so the underlying file manager UI no longer bleeds through.
+  - Kept `ImageFullscreenModal` mounted while async archive images load (displaying an in-modal loading/error state) and stopped immediate propagation for navigation keys, preventing held `ArrowUp` / `ArrowDown` key repeats from leaking into the main file list and exiting fullscreen / closing the Archive Pane.
 - **Sidebar Navigation Lockout After Closing Archive List** (`src/components/ArchivePane.tsx`, `src/store/useAppStore.ts`):
   - Fixed a focus bug where closing an archive pane via Parent Directory (`↑`) left focus stuck on a hidden right pane, causing Sidebar Quick Access, Bookmarks, and Drives clicks to navigate the hidden pane instead of the visible main pane.
   - Closing the Archive Pane via `×` or Parent Directory (`↑`) at archive root now remembers dismissal for the current selection so it never auto-reopens unexpectedly, and navigating the main pane automatically closes the Archive Pane.
