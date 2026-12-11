@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
 ### Added
 - **壓縮檔雙欄瀏覽與圖片預覽外掛 (`rfm.preview.archive-images`)** (`plugins/archive-images/`, `src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src/utils/previewPolicy.ts`):
   - 選取或開啟 `.zip`、`.cbz`、`.7z`、`.cb7`、`.rar`、`.cbr`、`.tar`、`.tar.gz`、`.tgz` 壓縮檔時，一律自動於右側副窗格開啟其虛擬檔案清單（`<archive>::<inner_path>`），左側主窗格永遠維持一般檔案瀏覽；於壓縮檔根目錄按上一層（`↑` 或 `Backspace`）會自動關閉該壓縮檔分頁／窗格。

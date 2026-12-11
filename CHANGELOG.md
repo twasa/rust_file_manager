@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
 ### Added
 - **Archive Dual-Pane Browsing & Image Previewer (`rfm.preview.archive-images`)** (`plugins/archive-images/`, `src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src/utils/previewPolicy.ts`):
   - Selecting or opening `.zip`, `.cbz`, `.7z`, `.cb7`, `.rar`, `.cbr`, `.tar`, `.tar.gz`, and `.tgz` archives automatically opens their virtual file list (`<archive>::<inner_path>`) in the right sub-pane, while keeping the left main pane permanently as the regular file pane. Pressing Go Up (`↑` or `Backspace`) at an archive root automatically closes the archive tab/pane.
