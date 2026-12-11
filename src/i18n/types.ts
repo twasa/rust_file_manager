@@ -46,8 +46,6 @@ export interface Translations {
     fontSizeTooltip: string;
     hiddenFiles: string;
     hiddenFilesTooltip: string;
-    dualPane: string;
-    dualPaneTooltip: string;
     previewPanel: string;
     previewPanelTooltip: string;
     queueLabel: string;
@@ -147,10 +145,19 @@ export interface Translations {
     statusSelected: string;
     statusTotalSize: string;
   };
+  archivePane: {
+    upTooltip: string;
+    closeTooltip: string;
+    filterPlaceholder: string;
+    loading: string;
+    empty: string;
+    loadFailed: string;
+    itemsCount: string;
+  };
   contextMenu: {
     open: string;
     openInNewTab: string;
-    openInOtherPane: string;
+    openArchiveInspector: string;
     openWithSystem: string;
     extractHere: string;
     openTerminalDir: string;
@@ -619,7 +626,6 @@ export interface Translations {
       openedExternal: string;
       openFailed: string;
       entriesCount: string;
-      openInDualPane: string;
       archiveSummaryHint: string;
     };
   };

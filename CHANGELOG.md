@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Single-Pane Main View & Dedicated Read-Only Archive Pane** (`src/components/ArchivePane.tsx`, `src/App.tsx`, `src/store/useAppStore.ts`, `src/components/ContextMenu.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`):
+  - Removed general-purpose Dual-Pane mode (`F6`, toolbar toggle, right-click "Open in Other Pane") in favor of a focused single main pane with tabs, sidebar shortcuts, and a dedicated read-only **Archive Pane** between the main file list and Preview Panel.
+  - Legacy `settings.json` files containing `dualPaneEnabled` or `panes.right` remain safely importable without errors.
+
+### Fixed
+- **Sidebar Navigation Lockout After Closing Archive List** (`src/components/ArchivePane.tsx`, `src/store/useAppStore.ts`):
+  - Fixed a focus bug where closing an archive pane via Parent Directory (`↑`) left focus stuck on a hidden right pane, causing Sidebar Quick Access, Bookmarks, and Drives clicks to navigate the hidden pane instead of the visible main pane.
+  - Closing the Archive Pane via `×` or Parent Directory (`↑`) at archive root now remembers dismissal for the current selection so it never auto-reopens unexpectedly, and navigating the main pane automatically closes the Archive Pane.
+
 ## [0.11.0] - 2026-12-11
 
 ### Added

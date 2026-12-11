@@ -281,10 +281,9 @@ const ArchiveContainerCard: React.FC<{
   const [totalEntries, setTotalEntries] = useState<number>(0);
   const [imageCount, setImageCount] = useState<number>(0);
 
-  // Automatically open the archive's file list in Dual Pane when selected
+  // Automatically open the archive's file list in the Archive Pane when selected
   useEffect(() => {
-    const currentPane = useAppStore.getState().activePane;
-    useAppStore.getState().openArchiveInOtherPane(currentPane, archivePath, false);
+    useAppStore.getState().openArchiveInspector(archivePath, { auto: true });
   }, [archivePath]);
 
   useEffect(() => {

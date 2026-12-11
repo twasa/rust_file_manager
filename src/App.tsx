@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
-  Columns,
   Eye,
   EyeOff,
   PanelRight,
@@ -54,6 +53,7 @@ import {
 } from "./utils/systemLocations";
 import { Sidebar } from "./components/Sidebar";
 import { FilePane } from "./components/FilePane";
+import { ArchivePane } from "./components/ArchivePane";
 import { PreviewPanel } from "./components/PreviewPanel";
 import "./plugins/builtin";
 import { QueueDrawer } from "./components/QueueDrawer";
@@ -90,8 +90,8 @@ export const App: React.FC = () => {
 
   const activePane = useAppStore((s) => s.activePane);
   const panes = useAppStore((s) => s.panes);
-  const dualPaneEnabled = useAppStore((s) => s.dualPaneEnabled);
-  const setDualPaneEnabled = useAppStore((s) => s.setDualPaneEnabled);
+  const archiveInspector = useAppStore((s) => s.archiveInspector);
+  const selectArchiveEntry = useAppStore((s) => s.selectArchiveEntry);
   const showHiddenFiles = useAppStore((s) => s.showHiddenFiles);
   const setShowHiddenFiles = useAppStore((s) => s.setShowHiddenFiles);
   const showPreviewPanel = useAppStore((s) => s.showPreviewPanel);
@@ -143,6 +143,7 @@ export const App: React.FC = () => {
     left: [],
     right: [],
   });
+  const [archiveEntries, setArchiveEntries] = useState<FileEntry[]>([]);
   const [inlineRenameTargetPath, setInlineRenameTargetPath] = useState<
     string | null
   >(null);
@@ -174,7 +175,6 @@ export const App: React.FC = () => {
   });
 
   const leftSearchRef = useRef<HTMLInputElement>(null);
-  const rightSearchRef = useRef<HTMLInputElement>(null);
 
   const notify = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -385,18 +385,51 @@ export const App: React.FC = () => {
     []
   );
 
-  // 取得目前焦點面板與分頁
-  const currentPaneState = panes[activePane];
+  const handleArchiveEntriesLoaded = useCallback((entries: FileEntry[]) => {
+    setArchiveEntries(entries);
+  }, []);
+
+  // 取得目前焦點面板與分頁（單欄主面板）
+  const currentPaneState = panes.left;
   const currentTab =
     currentPaneState.tabs.find((t) => t.id === currentPaneState.activeTabId) ||
     currentPaneState.tabs[0];
-  const currentEntries = paneEntriesMap[activePane] || [];
+  const currentEntries = paneEntriesMap.left || [];
   const selectedEntries = currentEntries.filter((e) =>
     currentTab?.selectedPaths.includes(e.path)
   );
+  const selectedArchiveEntry = archiveInspector?.selectedEntryPath
+    ? archiveEntries.find((e) => e.path === archiveInspector.selectedEntryPath) ||
+      null
+    : null;
+  const previewSelectedEntries = selectedArchiveEntry
+    ? [selectedArchiveEntry]
+    : selectedEntries;
 
   const handleNavigatePreviewImage = useCallback(
     (action: PreviewNavigationAction) => {
+      if (selectedArchiveEntry && archiveInspector) {
+        const imageEntries = archiveEntries.filter(
+          (e) => !e.isDir && e.kind === "image"
+        );
+        if (imageEntries.length === 0) return;
+        let nextIdx: number;
+        if (action === "first") {
+          nextIdx = 0;
+        } else if (action === "last") {
+          nextIdx = imageEntries.length - 1;
+        } else {
+          if (imageEntries.length <= 1) return;
+          const idx = imageEntries.findIndex(
+            (e) => e.path === selectedArchiveEntry.path
+          );
+          if (idx < 0) return;
+          nextIdx = (idx + action + imageEntries.length) % imageEntries.length;
+        }
+        selectArchiveEntry(imageEntries[nextIdx].path);
+        return;
+      }
+
       if (selectedEntries.length !== 1) return;
       const current = selectedEntries[0];
       const imageEntries = currentEntries.filter(
@@ -415,9 +448,17 @@ export const App: React.FC = () => {
         nextIdx = (idx + action + imageEntries.length) % imageEntries.length;
       }
       const nextPath = imageEntries[nextIdx].path;
-      setTabSelection(activePane, [nextPath], nextPath);
+      setTabSelection("left", [nextPath], nextPath);
     },
-    [activePane, currentEntries, selectedEntries, setTabSelection]
+    [
+      archiveEntries,
+      archiveInspector,
+      currentEntries,
+      selectArchiveEntry,
+      selectedArchiveEntry,
+      selectedEntries,
+      setTabSelection,
+    ]
   );
 
   // 執行佇列貼上（優先讀取系統剪貼簿，若衝突策略為 ask 且有同名檔案，先彈出互動詢問對話框）
@@ -825,28 +866,10 @@ export const App: React.FC = () => {
           break;
         }
         case "focus_search": {
-          if (activePane === "left") leftSearchRef.current?.focus();
-          else rightSearchRef.current?.focus();
+          leftSearchRef.current?.focus();
           break;
         }
         case "go_up": {
-          const virtualParts = parseVirtualArchivePath(currentTab.path);
-          if (virtualParts) {
-            if (!virtualParts.innerPath) {
-              useAppStore
-                .getState()
-                .closeArchiveTabAndExit(activePane, currentTab.id);
-            } else {
-              const lastSlash = virtualParts.innerPath.lastIndexOf("/");
-              const parentInner =
-                lastSlash >= 0 ? virtualParts.innerPath.slice(0, lastSlash) : "";
-              navigateTab(
-                activePane,
-                `${virtualParts.archivePath}::${parentInner}`
-              );
-            }
-            break;
-          }
           const parts = currentTab.path.replace(/\/+$/, "").split("/");
           if (parts.length > 1) {
             parts.pop();
@@ -856,12 +879,8 @@ export const App: React.FC = () => {
                 : parts.length === 1 && parts[0] === ""
                 ? "/"
                 : parts.join("/");
-            navigateTab(activePane, parent);
+            navigateTab("left", parent);
           }
-          break;
-        }
-        case "toggle_dual_pane": {
-          setDualPaneEnabled(!dualPaneEnabled);
           break;
         }
         case "toggle_queue": {
@@ -894,7 +913,6 @@ export const App: React.FC = () => {
       conflictStrategy,
       confirmDelete,
       setPendingDeletePrompt,
-      dualPaneEnabled,
       showQueueDrawer,
       showHiddenFiles,
       addTab,
@@ -903,7 +921,6 @@ export const App: React.FC = () => {
       triggerRefresh,
       setTabSelection,
       navigateTab,
-      setDualPaneEnabled,
       setShowHiddenFiles,
       setClipboard,
       setShowQueueDrawer,
@@ -974,7 +991,7 @@ export const App: React.FC = () => {
           isSupportedArchiveEntry(item) &&
           isArchivePluginEnabled(useAppStore.getState().pluginsConfig)
         ) {
-          useAppStore.getState().openArchiveInOtherPane(activePane, item.path);
+          useAppStore.getState().openArchiveInspector(item.path);
         } else if (!isVirtualArchivePath(item.path)) {
           apiOpenItem(item.path).catch((err) => notify(String(err)));
         }
@@ -1025,16 +1042,9 @@ export const App: React.FC = () => {
         case "open_in_new_tab":
           if (entry) addTab(pane, entry.path, "#3b82f6");
           break;
-        case "open_in_other_pane":
+        case "open_archive_inspector":
           if (entry) {
-            const otherPane: PaneId = pane === "left" ? "right" : "left";
-            setDualPaneEnabled(true);
-            navigateTab(otherPane, entry.path);
-          }
-          break;
-        case "open_archive_in_other_pane":
-          if (entry) {
-            useAppStore.getState().openArchiveInOtherPane(pane, entry.path, true);
+            useAppStore.getState().openArchiveInspector(entry.path);
           }
           break;
         case "bookmark_dir":
@@ -1383,20 +1393,6 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setDualPaneEnabled(!dualPaneEnabled)}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded border transition-colors ${
-              dualPaneEnabled
-                ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-300"
-                : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
-            }`}
-            title={t.toolbar.dualPaneTooltip}
-          >
-            <Columns size={13} />
-            <span>{t.toolbar.dualPane}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setShowPreviewPanel(!showPreviewPanel)}
             className={`flex items-center gap-1 px-2 py-1 rounded border transition-colors ${
               showPreviewPanel
@@ -1525,43 +1521,14 @@ export const App: React.FC = () => {
             onNotify={notify}
           />
 
-          {dualPaneEnabled && (
-            <FilePane
-              pane="right"
-              searchInputRef={rightSearchRef}
-              inlineRenameTargetPath={
-                activePane === "right" ? inlineRenameTargetPath : null
-              }
-              onSetInlineRenameTarget={setInlineRenameTargetPath}
-              onOpenContextMenu={async (e, p, entry, sel, dirPath) => {
-                try {
-                  const sys = await apiGetSystemClipboardFiles();
-                  if (sys && sys.paths.length > 0) {
-                    setClipboard({
-                      mode: sys.is_cut ? "cut" : "copy",
-                      paths: sys.paths,
-                    });
-                  }
-                } catch {}
-                setContextMenu({
-                  visible: true,
-                  x: e.clientX,
-                  y: e.clientY,
-                  pane: p,
-                  targetEntry: entry,
-                  selectedEntries: sel,
-                  currentDirPath: dirPath,
-                });
-              }}
-              onEntriesLoaded={handleEntriesLoaded}
-              onNotify={notify}
-            />
+          {archiveInspector && (
+            <ArchivePane onEntriesLoaded={handleArchiveEntriesLoaded} />
           )}
         </main>
 
         {showPreviewPanel && (
           <PreviewPanel
-            selectedEntries={selectedEntries}
+            selectedEntries={previewSelectedEntries}
             currentDirPath={currentTab?.path || ""}
             onNotify={notify}
             onNavigatePreview={handleNavigatePreviewImage}

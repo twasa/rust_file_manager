@@ -42,9 +42,7 @@ const createEntry = (
 describe("ArchiveImagePreviewComponent integration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useAppStore.getState().initDefaultPaths("D:/main");
-    useAppStore.getState().setDualPaneEnabled(false);
-    useAppStore.getState().setActivePane("left");
+    useAppStore.getState().resetToFactoryDefaults("D:/main");
   });
 
   afterEach(() => {
@@ -110,7 +108,7 @@ describe("ArchiveImagePreviewComponent integration", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("always opens archive file list in right sub-pane and never overwrites left main pane", async () => {
+  it("opens archive file list in archiveInspector without overwriting main pane", async () => {
     mockList.mockResolvedValue({
       archivePath: "/test/comic.7z",
       format: "7z",
@@ -126,11 +124,6 @@ describe("ArchiveImagePreviewComponent integration", () => {
       ],
     });
 
-    // Even if user was browsing inside right pane after clicking Up,
-    // left main pane must NEVER be replaced with an archive file list.
-    useAppStore.getState().setDualPaneEnabled(true);
-    useAppStore.getState().setActivePane("right");
-
     render(
       <ArchiveImagePreviewComponent
         entry={createEntry("comic.7z", "/test/comic.7z", "7z", "archive")}
@@ -141,25 +134,21 @@ describe("ArchiveImagePreviewComponent integration", () => {
 
     await waitFor(() => {
       const state = useAppStore.getState();
-      expect(state.dualPaneEnabled).toBe(true);
       const leftActiveTab = state.panes.left.tabs.find(
         (t) => t.id === state.panes.left.activeTabId
       );
-      const rightActiveTab = state.panes.right.tabs.find(
-        (t) => t.id === state.panes.right.activeTabId
-      );
       expect(leftActiveTab?.path).toBe("D:/main");
-      expect(rightActiveTab?.path).toBe("/test/comic.7z::");
+      expect(state.archiveInspector?.archivePath).toBe("/test/comic.7z");
+      expect(state.archiveInspector?.currentPath).toBe("/test/comic.7z::");
     });
 
     // No redundant Focus/Browse buttons in preview card
     expect(screen.queryByText(/Focus Archive in Dual Pane/i)).toBeNull();
     expect(screen.queryByText(/Browse in Current Pane/i)).toBeNull();
 
-    // Going up from archive root automatically closes the archive pane/tab and returns focus to left pane
-    const rightActiveTabId = useAppStore.getState().panes.right.activeTabId;
-    useAppStore.getState().closeArchiveTabAndExit("right", rightActiveTabId);
-    expect(useAppStore.getState().dualPaneEnabled).toBe(false);
+    // Closing archive inspector keeps main pane focused and prevents auto-reopen
+    useAppStore.getState().closeArchiveInspector();
+    expect(useAppStore.getState().archiveInspector).toBeNull();
     expect(useAppStore.getState().activePane).toBe("left");
   });
 

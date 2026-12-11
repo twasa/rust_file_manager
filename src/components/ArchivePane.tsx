@@ -1,0 +1,339 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowUp,
+  FolderArchive,
+  Loader2,
+  Search,
+  X,
+  AlertCircle,
+} from "lucide-react";
+import { apiReadDirectory } from "../api";
+import { useAppStore } from "../store/useAppStore";
+import { useTranslation } from "../i18n";
+import { formatBytes } from "../utils/formatters";
+import { FileEntryIcon } from "./FileEntryIcon";
+import { parseVirtualArchivePath } from "../../plugins/archive-images/archiveImageUtils";
+import type { FileEntry } from "../types";
+
+interface ArchivePaneProps {
+  onEntriesLoaded: (entries: FileEntry[]) => void;
+}
+
+function getArchiveDisplayName(archivePath: string): string {
+  const cleaned = archivePath.replace(/\\/g, "/").replace(/\/+$/, "");
+  const parts = cleaned.split("/");
+  return parts[parts.length - 1] || cleaned;
+}
+
+export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => {
+  const { t, format } = useTranslation();
+  const archiveInspector = useAppStore((s) => s.archiveInspector);
+  const navigateArchiveInspector = useAppStore((s) => s.navigateArchiveInspector);
+  const selectArchiveEntry = useAppStore((s) => s.selectArchiveEntry);
+  const closeArchiveInspector = useAppStore((s) => s.closeArchiveInspector);
+  const fontSettings = useAppStore((s) => s.fontSettings);
+
+  const [entries, setEntries] = useState<FileEntry[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [filterQuery, setFilterQuery] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const currentPath = archiveInspector?.currentPath || "";
+  const archivePath = archiveInspector?.archivePath || "";
+  const selectedEntryPath = archiveInspector?.selectedEntryPath || null;
+
+  useEffect(() => {
+    setFilterQuery("");
+  }, [currentPath]);
+
+  useEffect(() => {
+    if (!currentPath) {
+      setEntries([]);
+      onEntriesLoaded([]);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    apiReadDirectory(currentPath, false)
+      .then((listing) => {
+        if (cancelled) return;
+        const sorted = [...listing.entries].sort((a, b) => {
+          if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+          return a.name.localeCompare(b.name, undefined, {
+            numeric: true,
+            sensitivity: "base",
+          });
+        });
+        setEntries(sorted);
+        onEntriesLoaded(sorted);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setEntries([]);
+        onEntriesLoaded([]);
+        setError(String(err));
+        setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPath, onEntriesLoaded]);
+
+  useEffect(() => {
+    return () => {
+      onEntriesLoaded([]);
+    };
+  }, [onEntriesLoaded]);
+
+  const filteredEntries = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return entries;
+    return entries.filter((e) => e.name.toLowerCase().includes(q));
+  }, [entries, filterQuery]);
+
+  const handleGoUp = useCallback(() => {
+    if (!archiveInspector) return;
+    const virtualParts = parseVirtualArchivePath(archiveInspector.currentPath);
+    if (!virtualParts || !virtualParts.innerPath) {
+      closeArchiveInspector();
+      return;
+    }
+    const lastSlash = virtualParts.innerPath.lastIndexOf("/");
+    const parentInner =
+      lastSlash >= 0 ? virtualParts.innerPath.slice(0, lastSlash) : "";
+    navigateArchiveInspector(`${virtualParts.archivePath}::${parentInner}`);
+  }, [archiveInspector, closeArchiveInspector, navigateArchiveInspector]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target && target.tagName === "INPUT") {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setFilterQuery("");
+        listRef.current?.focus();
+      }
+      return;
+    }
+
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeArchiveInspector();
+      return;
+    }
+
+    if (e.key === "Backspace") {
+      e.preventDefault();
+      e.stopPropagation();
+      handleGoUp();
+      return;
+    }
+
+    if (filteredEntries.length === 0) return;
+
+    const currentIdx = selectedEntryPath
+      ? filteredEntries.findIndex((item) => item.path === selectedEntryPath)
+      : -1;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopPropagation();
+      const nextIdx =
+        currentIdx < 0
+          ? 0
+          : Math.min(filteredEntries.length - 1, currentIdx + 1);
+      selectArchiveEntry(filteredEntries[nextIdx].path);
+      return;
+    }
+
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      e.stopPropagation();
+      const nextIdx = currentIdx <= 0 ? 0 : currentIdx - 1;
+      selectArchiveEntry(filteredEntries[nextIdx].path);
+      return;
+    }
+
+    if (e.key === "Home") {
+      e.preventDefault();
+      e.stopPropagation();
+      selectArchiveEntry(filteredEntries[0].path);
+      return;
+    }
+
+    if (e.key === "End") {
+      e.preventDefault();
+      e.stopPropagation();
+      selectArchiveEntry(filteredEntries[filteredEntries.length - 1].path);
+      return;
+    }
+
+    if (e.key === "Enter" && currentIdx >= 0) {
+      const active = filteredEntries[currentIdx];
+      if (active.isDir) {
+        e.preventDefault();
+        e.stopPropagation();
+        navigateArchiveInspector(active.path);
+      }
+    }
+  };
+
+  if (!archiveInspector) return null;
+
+  const virtualParts = parseVirtualArchivePath(currentPath);
+  const archiveName = getArchiveDisplayName(archivePath);
+  const innerPath = virtualParts?.innerPath || "";
+
+  return (
+    <section
+      data-testid="archive-pane"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      className="w-80 xl:w-96 shrink-0 flex flex-col h-full min-h-0 overflow-hidden border-r border-slate-800 bg-slate-950/90 focus:outline-none select-none"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 bg-slate-900/95 border-b border-slate-800 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            data-testid="archive-pane-up"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleGoUp();
+            }}
+            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white transition-colors shrink-0"
+            title={t.archivePane.upTooltip}
+            aria-label={t.archivePane.upTooltip}
+          >
+            <ArrowUp size={14} />
+          </button>
+          <FolderArchive size={14} className="text-amber-400 shrink-0" />
+          <div className="min-w-0">
+            <div
+              className="text-xs font-semibold text-slate-100 truncate"
+              title={archivePath}
+            >
+              {archiveName}
+            </div>
+            {innerPath && (
+              <div
+                className="text-[10px] text-slate-400 font-mono truncate"
+                title={innerPath}
+              >
+                /{innerPath}
+              </div>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          data-testid="archive-pane-close"
+          onClick={(e) => {
+            e.stopPropagation();
+            closeArchiveInspector();
+          }}
+          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white transition-colors shrink-0"
+          title={t.archivePane.closeTooltip}
+          aria-label={t.archivePane.closeTooltip}
+        >
+          <X size={14} />
+        </button>
+      </div>
+
+      {/* Quick Filter */}
+      <div className="px-2.5 py-1.5 bg-slate-900/60 border-b border-slate-800/80 shrink-0">
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-950 border border-slate-800 focus-within:border-blue-500/60">
+          <Search size={12} className="text-slate-500 shrink-0" />
+          <input
+            type="text"
+            value={filterQuery}
+            onChange={(e) => setFilterQuery(e.target.value)}
+            placeholder={t.archivePane.filterPlaceholder}
+            className="w-full bg-transparent text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
+          />
+          {filterQuery && (
+            <button
+              type="button"
+              onClick={() => setFilterQuery("")}
+              className="text-slate-500 hover:text-slate-200"
+            >
+              <X size={11} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Entry List */}
+      <div
+        ref={listRef}
+        className="flex-1 overflow-y-auto min-h-0 py-1"
+        style={{ fontSize: `${fontSettings.fontSizePx}px` }}
+      >
+        {loading ? (
+          <div className="h-full flex flex-col items-center justify-center gap-2 text-xs text-slate-400 p-4">
+            <Loader2 size={16} className="animate-spin text-cyan-400" />
+            <span>{t.archivePane.loading}</span>
+          </div>
+        ) : error ? (
+          <div className="m-3 p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-amber-400 font-medium">
+              <AlertCircle size={14} />
+              <span>{t.archivePane.loadFailed}</span>
+            </div>
+            <div className="text-[11px] text-slate-400 break-all">{error}</div>
+          </div>
+        ) : filteredEntries.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-xs text-slate-500 p-4 text-center">
+            {t.archivePane.empty}
+          </div>
+        ) : (
+          filteredEntries.map((entry) => {
+            const isSelected = selectedEntryPath === entry.path;
+            return (
+              <div
+                key={entry.path}
+                role="button"
+                tabIndex={-1}
+                onClick={() => selectArchiveEntry(entry.path)}
+                onDoubleClick={() => {
+                  if (entry.isDir) {
+                    navigateArchiveInspector(entry.path);
+                  }
+                }}
+                style={{ minHeight: `${Math.max(28, fontSettings.rowHeightPx)}px` }}
+                className={`flex items-center justify-between gap-2 px-2.5 py-1 cursor-pointer transition-colors ${
+                  isSelected
+                    ? "bg-blue-600/30 text-white"
+                    : "text-slate-300 hover:bg-slate-800/70"
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <FileEntryIcon kind={entry.kind} size={15} />
+                  <span className="truncate">{entry.name}</span>
+                </div>
+                {!entry.isDir && (
+                  <span className="text-[11px] text-slate-400 font-mono shrink-0">
+                    {formatBytes(entry.size)}
+                  </span>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Footer Status */}
+      <div className="px-2.5 py-1 bg-slate-900/80 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between shrink-0">
+        <span>
+          {format(t.archivePane.itemsCount, { count: filteredEntries.length })}
+        </span>
+      </div>
+    </section>
+  );
+};

@@ -6,6 +6,7 @@ import {
 } from "../utils/previewPolicy";
 import type { AppLanguage } from "../i18n/types";
 import type {
+  ArchiveInspectorState,
   ConflictStrategy,
   DetailsColumnWidths,
   DragPayload,
@@ -171,13 +172,6 @@ export const DEFAULT_KEYBINDINGS: KeybindingItem[] = [
     description: "Show or hide the floating background transfer queue widget",
     keyCombo: "Ctrl+Q",
     defaultCombo: "Ctrl+Q",
-  },
-  {
-    id: "toggle_dual_pane",
-    label: "Toggle Dual-Pane Mode",
-    description: "Switch between single-pane and side-by-side commander layout",
-    keyCombo: "F6",
-    defaultCombo: "F6",
   },
   {
     id: "toggle_hidden",
@@ -357,7 +351,8 @@ export interface PendingConflictPrompt {
 interface AppStoreState {
   language: AppLanguage;
   activePane: PaneId;
-  dualPaneEnabled: boolean;
+  archiveInspector: ArchiveInspectorState | null;
+  dismissedArchivePath: string | null;
   showHiddenFiles: boolean;
   showPreviewPanel: boolean;
   previewPanelWidth: number;
@@ -387,7 +382,6 @@ interface AppStoreState {
   // Actions
   setLanguage: (lang: AppLanguage) => void;
   setActivePane: (pane: PaneId) => void;
-  setDualPaneEnabled: (enabled: boolean) => void;
   setShowHiddenFiles: (show: boolean) => void;
   setShowPreviewPanel: (show: boolean) => void;
   setPreviewPanelWidth: (width: number) => void;
@@ -420,12 +414,13 @@ interface AppStoreState {
 
   // Tab & Navigation actions
   initDefaultPaths: (defaultPath: string) => void;
-  openArchiveInOtherPane: (
-    sourcePane: PaneId,
+  openArchiveInspector: (
     archivePath: string,
-    focusOtherPane?: boolean
+    options?: { auto?: boolean }
   ) => void;
-  closeArchiveTabAndExit: (pane: PaneId, tabId: string) => void;
+  navigateArchiveInspector: (virtualPath: string) => void;
+  selectArchiveEntry: (entryPath: string | null) => void;
+  closeArchiveInspector: (options?: { rememberDismissal?: boolean }) => void;
   addTab: (pane: PaneId, path?: string, color?: string, forceNew?: boolean) => void;
   closeTab: (pane: PaneId, tabId: string) => void;
   closeOtherTabs: (pane: PaneId, keepTabId: string) => void;
@@ -461,7 +456,8 @@ interface AppStoreState {
 export const useAppStore = create<AppStoreState>()((set, get) => ({
   language: "auto",
   activePane: "left",
-  dualPaneEnabled: false,
+  archiveInspector: null,
+  dismissedArchivePath: null,
   showHiddenFiles: false,
   showPreviewPanel: true,
   previewPanelWidth: 360,
@@ -501,12 +497,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
     set({ language: lang });
     scheduleAutoSave();
   },
-  setActivePane: (pane) => set({ activePane: pane }),
-      setDualPaneEnabled: (enabled) =>
-        set((state) => ({
-          dualPaneEnabled: enabled,
-          activePane: enabled ? state.activePane : "left",
-        })),
+  setActivePane: () => set({ activePane: "left" }),
       setShowHiddenFiles: (show) => set({ showHiddenFiles: show }),
       setShowPreviewPanel: (show) => set({ showPreviewPanel: show }),
       setPreviewPanelWidth: (width) =>
@@ -638,7 +629,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
 
       resetAllSettings: () =>
         set((state) => ({
-          dualPaneEnabled: false,
+          activePane: "left",
+          archiveInspector: null,
+          dismissedArchivePath: null,
           showHiddenFiles: false,
           showPreviewPanel: true,
           previewPanelWidth: 360,
@@ -676,7 +669,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           } catch {}
         }
         set((state) => ({
-          dualPaneEnabled: false,
+          archiveInspector: null,
+          dismissedArchivePath: null,
           showHiddenFiles: false,
           showPreviewPanel: true,
           previewPanelWidth: 360,
@@ -800,47 +794,77 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           };
         }),
 
-      openArchiveInOtherPane: (
-        sourcePane,
-        archivePath,
-        focusOtherPane = true
-      ) => {
-        // Main pane ("left") always remains a regular file pane;
-        // archive file lists always open in the right sub-pane ("right").
-        const targetPane: PaneId = "right";
-        const cleanArchive = normalizeTabPath(archivePath);
-        const virtualRoot = cleanArchive.includes("::")
-          ? cleanArchive
-          : `${cleanArchive}::`;
-        get().setDualPaneEnabled(true);
-        get().navigateTab(targetPane, virtualRoot);
-        if (focusOtherPane) {
-          get().setActivePane(targetPane);
-        } else {
-          get().setActivePane(sourcePane);
-        }
-      },
-
-      closeArchiveTabAndExit: (pane, tabId) => {
-        const state = get();
-        const paneState = state.panes[pane];
-        if (paneState.tabs.length > 1) {
-          get().closeTab(pane, tabId);
-          return;
-        }
-        // Only tab in this pane: reset path to left pane's path, close Dual Pane, and return focus to left main pane.
-        const leftPane = state.panes.left;
-        const leftActive =
-          leftPane.tabs.find((t) => t.id === leftPane.activeTabId) ||
-          leftPane.tabs[0];
-        if (pane === "right") {
-          if (leftActive?.path) {
-            get().navigateTab("right", leftActive.path);
+      openArchiveInspector: (archivePath, options) =>
+        set((state) => {
+          const rawNormalized = normalizeTabPath(archivePath);
+          if (!rawNormalized) return state;
+          const sepIdx = rawNormalized.indexOf("::");
+          const cleanArchive =
+            sepIdx > 0 ? rawNormalized.slice(0, sepIdx) : rawNormalized;
+          const isAuto = Boolean(options?.auto);
+          if (
+            isAuto &&
+            state.dismissedArchivePath &&
+            state.dismissedArchivePath.toLowerCase() ===
+              cleanArchive.toLowerCase()
+          ) {
+            return state;
           }
-          get().setDualPaneEnabled(false);
-          get().setActivePane("left");
-        }
-      },
+          if (
+            state.archiveInspector &&
+            state.archiveInspector.archivePath.toLowerCase() ===
+              cleanArchive.toLowerCase()
+          ) {
+            return {
+              dismissedArchivePath: null,
+            };
+          }
+          return {
+            archiveInspector: {
+              archivePath: cleanArchive,
+              currentPath: `${cleanArchive}::`,
+              selectedEntryPath: null,
+            },
+            dismissedArchivePath: null,
+          };
+        }),
+
+      navigateArchiveInspector: (virtualPath) =>
+        set((state) => {
+          if (!state.archiveInspector) return state;
+          const normalized = normalizeTabPath(virtualPath);
+          if (!normalized) return state;
+          return {
+            archiveInspector: {
+              ...state.archiveInspector,
+              currentPath: normalized,
+              selectedEntryPath: null,
+            },
+          };
+        }),
+
+      selectArchiveEntry: (entryPath) =>
+        set((state) => {
+          if (!state.archiveInspector) return state;
+          return {
+            archiveInspector: {
+              ...state.archiveInspector,
+              selectedEntryPath: entryPath,
+            },
+          };
+        }),
+
+      closeArchiveInspector: (options) =>
+        set((state) => {
+          const rememberDismissal = options?.rememberDismissal ?? true;
+          return {
+            archiveInspector: null,
+            dismissedArchivePath:
+              rememberDismissal && state.archiveInspector
+                ? state.archiveInspector.archivePath
+                : null,
+          };
+        }),
 
       addTab: (pane, path, color = "none", forceNew = false) =>
         set((state) => {
@@ -859,7 +883,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             );
             if (existingTab) {
               return {
-                activePane: pane,
+                activePane: "left",
+                archiveInspector: null,
+                dismissedArchivePath: null,
                 panes: {
                   ...state.panes,
                   [pane]: {
@@ -871,7 +897,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             }
             const newTab = createNewTab(normalized, color);
             return {
-              activePane: pane,
+              activePane: "left",
+              archiveInspector: null,
+              dismissedArchivePath: null,
               panes: {
                 ...state.panes,
                 [pane]: {
@@ -887,7 +915,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             : currentActive?.path || "D:/";
           const newTab = createNewTab(targetPath, color);
           return {
-            activePane: pane,
+            activePane: "left",
+            archiveInspector: null,
+            dismissedArchivePath: null,
             panes: {
               ...state.panes,
               [pane]: {
@@ -963,7 +993,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
 
       setActiveTab: (pane, tabId) =>
         set((state) => ({
-          activePane: pane,
+          activePane: "left",
+          archiveInspector: null,
+          dismissedArchivePath: null,
           panes: {
             ...state.panes,
             [pane]: {
@@ -1061,7 +1093,11 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
               normalizeTabPath(currentActive.path).toLowerCase() ===
               path.toLowerCase()
             ) {
-              return { activePane: pane };
+              return {
+                activePane: "left",
+                archiveInspector: null,
+                dismissedArchivePath: null,
+              };
             }
 
             // 檢查該面板是否已有相同路徑的分頁（避免產生大量相同路徑的分頁）
@@ -1073,7 +1109,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             if (existingTab) {
               // 直接切換至該既有分頁
               return {
-                activePane: pane,
+                activePane: "left",
+                archiveInspector: null,
+                dismissedArchivePath: null,
                 panes: {
                   ...state.panes,
                   [pane]: {
@@ -1107,7 +1145,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             }
 
             return {
-              activePane: pane,
+              activePane: "left",
+              archiveInspector: null,
+              dismissedArchivePath: null,
               panes: {
                 ...state.panes,
                 [pane]: {
@@ -1130,7 +1170,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           if (otherTabWithSamePath) {
             // 切換至已開啟該路徑之分頁
             return {
-              activePane: pane,
+              activePane: "left",
+              archiveInspector: null,
+              dismissedArchivePath: null,
               panes: {
                 ...state.panes,
                 [pane]: {
@@ -1148,7 +1190,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
 
           // 未鎖定分頁在原地正常導覽
           return {
-            activePane: pane,
+            activePane: "left",
+            archiveInspector: null,
+            dismissedArchivePath: null,
             panes: {
               ...state.panes,
               [pane]: {
@@ -1209,6 +1253,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           const nextPath = activeTab.history[nextIndex];
           const pendingFocus = findDirectChildPath(nextPath, activeTab.path);
           return {
+            archiveInspector: null,
+            dismissedArchivePath: null,
             panes: {
               ...state.panes,
               [pane]: {
@@ -1247,6 +1293,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           const nextIndex = activeTab.historyIndex + 1;
           const nextPath = activeTab.history[nextIndex];
           return {
+            archiveInspector: null,
+            dismissedArchivePath: null,
             panes: {
               ...state.panes,
               [pane]: {
@@ -1368,8 +1416,25 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
       setTabSelection: (pane, selectedPaths, lastSelectedPath = null) =>
         set((state) => {
           const paneState = state.panes[pane];
+          const normalizedSelected = new Set(
+            selectedPaths.map((p) => normalizeTabPath(p).toLowerCase())
+          );
+          const nextArchiveInspector =
+            state.archiveInspector &&
+            normalizedSelected.has(
+              state.archiveInspector.archivePath.toLowerCase()
+            )
+              ? state.archiveInspector
+              : null;
+          const nextDismissedArchivePath =
+            state.dismissedArchivePath &&
+            normalizedSelected.has(state.dismissedArchivePath.toLowerCase())
+              ? state.dismissedArchivePath
+              : null;
           return {
-            activePane: pane,
+            activePane: "left",
+            archiveInspector: nextArchiveInspector,
+            dismissedArchivePath: nextDismissedArchivePath,
             panes: {
               ...state.panes,
               [pane]: {
@@ -1406,7 +1471,6 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           exportedAt: new Date().toISOString(),
           settings: {
             language: state.language,
-            dualPaneEnabled: state.dualPaneEnabled,
             showHiddenFiles: state.showHiddenFiles,
             showPreviewPanel: state.showPreviewPanel,
             previewPanelWidth: state.previewPanelWidth,
@@ -1507,10 +1571,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             cfg.language === "zh-TW" || cfg.language === "en" || cfg.language === "auto"
               ? cfg.language
               : state.language,
-          dualPaneEnabled:
-            typeof cfg.dualPaneEnabled === "boolean"
-              ? cfg.dualPaneEnabled
-              : state.dualPaneEnabled,
+          activePane: "left",
+          archiveInspector: null,
+          dismissedArchivePath: null,
           showHiddenFiles:
             typeof cfg.showHiddenFiles === "boolean"
               ? cfg.showHiddenFiles

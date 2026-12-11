@@ -224,6 +224,12 @@ export interface TabItem {
 
 export type PaneId = "left" | "right";
 
+export interface ArchiveInspectorState {
+  archivePath: string;
+  currentPath: string;
+  selectedEntryPath: string | null;
+}
+
 export type ShortcutActionId =
   | "rename_selected"
   | "batch_rename"
@@ -240,7 +246,6 @@ export type ShortcutActionId =
   | "select_all"
   | "focus_search"
   | "go_up"
-  | "toggle_dual_pane"
   | "toggle_queue"
   | "toggle_hidden"
   | "open_terminal"
