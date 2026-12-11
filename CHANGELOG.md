@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Details view columns (Name, Size, Type, Date Modified) now support drag-resizing via column border handles (double-click divider to reset) with persisted widths in `settings.json`.
   - Added a fullscreen lightbox modal (button or double-click image; arrow keys + `Home`/`End` to jump between images while staying fullscreen, non-passive wheel/keyboard zoom without simultaneous scrolling, `Esc` to close) for both regular images and archive images.
 
+### Changed
+- **OS-Tagged Release Asset Filenames** (`.github/workflows/release.yml`, `scripts/generate-package-manifests.mjs`):
+  - Standardized all GitHub Release artifact filenames to include explicit OS identifiers (`win`, `macos`, `linux`): `Rust.File.Manager_<ver>_win_x64.msi`, `Rust.File.Manager_<ver>_win_x64_portable.zip`, `Rust.File.Manager_<ver>_macos_aarch64.dmg`, `Rust.File.Manager_<ver>_macos_x64.dmg`, `Rust.File.Manager_<ver>_linux_amd64.AppImage`, and `Rust.File.Manager_<ver>_linux_amd64.deb`, with Scoop / Homebrew / WinGet manifest generators updated to match.
+
 ## [0.10.1] - 2026-12-09
 
 ### Security

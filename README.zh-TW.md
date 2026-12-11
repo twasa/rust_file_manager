@@ -303,9 +303,9 @@ Tauri 2.x 會將前端所有靜態資源（HTML / CSS / JS）直接嵌入編譯�
 #### 支援產出的格式一覽
 | 目標作業系統 | 免安裝單一執行檔 (Portable) | 系統原生安裝包 (Installer) |
 | :--- | :--- | :--- |
-| **Microsoft Windows** | `Rust.File.Manager_<ver>_x64_portable.zip`（內含 `rust-file-manager.exe` + `LICENSE`，支援 Scoop） | Windows Installer `*.msi`（支援靜默安裝與 WinGet） |
-| **Linux** | `*.AppImage`（單一檔案免安裝，基於 Ubuntu 22.04 建置確保 glibc 相容性） | Debian/Ubuntu `*.deb` |
-| **macOS** | — | Apple Silicon (`aarch64.dmg`) 與 Intel (`x64.dmg`) |
+| **Microsoft Windows** | `Rust.File.Manager_<ver>_win_x64_portable.zip`（內含 `rust-file-manager.exe` + `LICENSE`，支援 Scoop） | `Rust.File.Manager_<ver>_win_x64.msi`（支援靜默安裝與 WinGet） |
+| **Linux** | `Rust.File.Manager_<ver>_linux_amd64.AppImage`（單一檔案免安裝，基於 Ubuntu 22.04 建置確保 glibc 相容性） | `Rust.File.Manager_<ver>_linux_amd64.deb` |
+| **macOS** | — | Apple Silicon (`Rust.File.Manager_<ver>_macos_aarch64.dmg`) 與 Intel (`Rust.File.Manager_<ver>_macos_x64.dmg`) |
 
 #### 套件管理器一鍵安裝
 

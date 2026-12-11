@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 詳細列表模式（名稱、大小、類型、修改時間）新增類似 Windows 檔案總管的拖曳調整欄寬手把（雙擊分隔線重設預設值），並自動持久化儲存至 `settings.json`。
   - 一般圖片與壓縮檔內圖片預覽皆新增全螢幕燈箱檢視模式（點擊全螢幕按鈕或雙擊圖片開啟，全螢幕下支援方向鍵與 `Home`/`End` 切換圖片、非被動滾輪縮放不觸發捲動與 `Esc` 離開）。
 
+### Changed
+- **發行產物檔名加入明確作業系統識別碼** (`.github/workflows/release.yml`, `scripts/generate-package-manifests.mjs`):
+  - 統一所有 GitHub Release 產物檔名加上 `win` / `macos` / `linux` 標記（`Rust.File.Manager_<ver>_win_x64.msi`、`Rust.File.Manager_<ver>_win_x64_portable.zip`、`Rust.File.Manager_<ver>_macos_aarch64.dmg`、`Rust.File.Manager_<ver>_macos_x64.dmg`、`Rust.File.Manager_<ver>_linux_amd64.AppImage`、`Rust.File.Manager_<ver>_linux_amd64.deb`），並同步更新 Scoop / Homebrew / WinGet 套件清單產生器。
+
 ## [0.10.1] - 2026-12-09
 
 ### Security
