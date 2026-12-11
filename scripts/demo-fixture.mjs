@@ -301,7 +301,6 @@ export function createDemoSettings(paths, language = "en") {
 
   return {
     language,
-    dualPaneEnabled: false,
     showHiddenFiles: false,
     showPreviewPanel: true,
     previewPanelWidth: 420,

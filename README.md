@@ -4,7 +4,7 @@
 
 A cross-platform, high-performance desktop file manager built with **Rust**, **Tauri 2.x**, **React 18**, **TypeScript**, and **Tailwind CSS** for Windows, Linux, and macOS.
 
-Designed for fast navigation of massive directories, Rust File Manager combines parallel Rust filesystem scanning, virtualized rendering, LRU directory caching with live filesystem watchers, background chunked transfer queues, dual-pane commander mode, customizable lockable tabs, batch renaming, and a modular preview plugin system — running **100% locally with zero telemetry**.
+Designed for fast navigation of massive directories, Rust File Manager combines parallel Rust filesystem scanning, virtualized rendering, LRU directory caching with live filesystem watchers, background chunked transfer queues, customizable lockable tabs, a dedicated read-only archive inspector pane, batch renaming, and a modular preview plugin system — running **100% locally with zero telemetry**.
 
 ---
 
@@ -51,15 +51,15 @@ Download the `.AppImage` (portable) or `.deb` package (Debian/Ubuntu) from [GitH
 - **Delete Confirmation Guardrails**: Safe recycle-bin deletion (`Delete`) and permanent deletion (`Shift+Delete`) with confirmation dialogs and keyboard shortcuts (`Enter` / `Esc`).
 - **Floating Queue Popover**: Draggable status widget showing transfer throughput (MB/s), progress, conflict badges, and configurable history retention.
 
-### Tabs, Dual-Pane & Navigation
-- **Dual-Pane Commander Mode (`F6`)**: Side-by-side browsing with drag-and-drop and quick cross-pane actions.
+### Tabs, Archive Inspector & Navigation
+- **Single-Pane Layout with Dedicated Archive Inspector**: Keeps the main file list clean and focused alongside Quick Access, Bookmarks, Drives, and multi-tab navigation, while opening a lightweight read-only Archive Pane next to the Preview Panel whenever an archive is inspected.
 - **Color-Coded & Lockable Tabs (`Ctrl+L`)**: Assign tab colors, drag to reorder, and lock tabs to freeze their path (opening subfolders automatically in new deduplicated tabs).
 - **Keyboard-First Navigation**: Arrow-key cursor movement, `Shift` range selection, `Home`/`End`/`PageUp`/`PageDown`, type-to-select quick jump, marquee rubber-band selection, and parent cursor memory when navigating up (`Backspace`).
-- **System-Native Drag & Drop**: Drag files between panes/tabs/bookmarks, drag files in from Windows Explorer / macOS Finder / Linux file managers, and drag files out to external apps (media players, browsers, editors).
+- **System-Native Drag & Drop**: Drag files between tabs/bookmarks/drives, drag files in from Windows Explorer / macOS Finder / Linux file managers, and drag files out to external apps (media players, browsers, editors).
 
 ### Rich Preview Plugins & Batch Tools
 - **Modular Built-in Preview Architecture (`plugins/`, `src/plugins/`, `src/utils/previewPolicy.ts`)**:
-  - Compile-time bundled previewers for **PDF** (magic-header `%PDF-` validation, zoom, rotate, password-protected PDFs), **Archive Image Previewer & Dual-Pane Archive Browsing** (selecting or opening `.zip`, `.cbz`, `.7z`, `.cb7`, `.rar`, `.cbr`, `.tar`, `.tar.gz`, and `.tgz` archives automatically opens their virtual file list in Dual Pane, while Preview Panel renders full-size image previews with fullscreen lightbox, zoom/fit, natural sorting, and Zip Slip/Zip Bomb guards), **Images/SVG** (with fullscreen lightbox & zoom/fit), **Audio/Video**, **Markdown** (rendered & raw), and **Source Code & Text** (explicit text/code extensions plus common extensionless files such as `Dockerfile`, `Makefile`, `LICENSE`, `.gitignore`, `.env`, with syntax highlighting & line numbers).
+  - Compile-time bundled previewers for **PDF** (magic-header `%PDF-` validation, zoom, rotate, password-protected PDFs), **Archive Image Previewer & Read-Only Archive Pane** (selecting or opening `.zip`, `.cbz`, `.7z`, `.cb7`, `.rar`, `.cbr`, `.tar`, `.tar.gz`, and `.tgz` archives opens their virtual file list in a dedicated read-only Archive Pane beside the main file list, while Preview Panel renders full-size image previews with fullscreen lightbox, zoom/fit, natural sorting, and Zip Slip/Zip Bomb guards), **Images/SVG** (with fullscreen lightbox & zoom/fit), **Audio/Video**, **Markdown** (rendered & raw), and **Source Code & Text** (explicit text/code extensions plus common extensionless files such as `Dockerfile`, `Makefile`, `LICENSE`, `.gitignore`, `.env`, with syntax highlighting & line numbers).
   - **Extension Gating & Zero-Freeze Large Text Streaming**: Auto-previews only enabled plugins and user-defined **Additional Allowed Extensions**, while **Excluded Extensions** override all plugins and skip reading automatically. Unknown extensions (such as `.efu`) never auto-read or freeze the UI and instead offer one-click **Preview as Plain Text (first 64 KB)** (with binary header guardrails) or quick allow/unexclude shortcuts.
   - **Safe 64 KB Chunked Text Loading & Debounce**: All text previews stream in UTF-8 boundary-safe **64 KB** chunks (`Load More +64 KB`), debounce rapid selection changes (`100 ms`), skip backend byte reads for Image/Audio/Video/PDF plugins, and enforce the configurable `maxPreviewSizeBytes` gate (default 5 MB) before any disk I/O — zero runtime `eval` or untrusted third-party JS plugin execution.
 - **Properties / Details Dialog (`Alt+Enter`)**: Recursive folder size statistics, symlink targets, file attributes, and one-click **MD5 / SHA-256 / CRC32** checksum calculation.
@@ -89,7 +89,6 @@ All shortcuts are customizable in Settings.
 | New Folder | `Ctrl+Shift+N` |
 | Toggle Transfer Queue | `Ctrl+Q` |
 | Refresh (Bypass Cache) | `F5` |
-| Toggle Dual-Pane Mode | `F6` |
 | Toggle Hidden Files | `Ctrl+H` |
 | Filter Current Directory | `Ctrl+F` |
 | Navigate to Parent Directory | `Backspace` |

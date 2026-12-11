@@ -1,0 +1,155 @@
+// @vitest-environment happy-dom
+import React from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  cleanup,
+} from "@testing-library/react";
+import { useAppStore } from "../store/useAppStore";
+import { ArchivePane } from "./ArchivePane";
+import { Sidebar } from "./Sidebar";
+import type { DirectoryListing, FileEntry, SystemLocations } from "../types";
+
+vi.mock("../api", () => ({
+  apiReadDirectory: vi.fn(),
+  apiSaveConfigFile: vi.fn().mockResolvedValue(""),
+}));
+
+import { apiReadDirectory } from "../api";
+const mockReadDirectory = vi.mocked(apiReadDirectory);
+
+const makeEntry = (
+  name: string,
+  path: string,
+  isDir: boolean,
+  kind: FileEntry["kind"] = isDir ? "directory" : "image",
+  extension = isDir ? "" : "jpg"
+): FileEntry => ({
+  name,
+  path,
+  isDir,
+  isSymlink: false,
+  isHidden: false,
+  isReadonly: false,
+  size: isDir ? 0 : 1024,
+  modifiedMs: Date.now(),
+  createdMs: Date.now(),
+  extension,
+  kind,
+});
+
+const systemLocations: SystemLocations = {
+  osPlatform: "windows",
+  homeDir: "C:/Users/tester",
+  specialLocations: [
+    { id: "downloads", label: "Downloads", path: "C:/Users/tester/Downloads", icon: "download" },
+  ],
+  volumes: [
+    {
+      name: "D: (Local Disk)",
+      mountPoint: "D:/",
+      fileSystem: "NTFS",
+      totalSpace: 1000,
+      availableSpace: 500,
+      isRemovable: false,
+    },
+  ],
+};
+
+describe("ArchivePane integration", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAppStore.getState().resetToFactoryDefaults("D:/comics");
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("lists archive entries, enters inner folder, navigates up, and closes at root without breaking Sidebar navigation", async () => {
+    const rootListing: DirectoryListing = {
+      path: "D:/comics/vol1.cbz::",
+      parentPath: null,
+      entries: [
+        makeEntry("ch01", "D:/comics/vol1.cbz::ch01", true),
+        makeEntry("cover.jpg", "D:/comics/vol1.cbz::cover.jpg", false),
+      ],
+      totalFiles: 1,
+      totalDirs: 1,
+      totalSize: 1024,
+      fromCache: false,
+      elapsedMs: 2,
+    };
+    const ch01Listing: DirectoryListing = {
+      path: "D:/comics/vol1.cbz::ch01",
+      parentPath: "D:/comics/vol1.cbz::",
+      entries: [
+        makeEntry("001.jpg", "D:/comics/vol1.cbz::ch01/001.jpg", false),
+      ],
+      totalFiles: 1,
+      totalDirs: 0,
+      totalSize: 1024,
+      fromCache: false,
+      elapsedMs: 2,
+    };
+
+    mockReadDirectory.mockImplementation(async (p) =>
+      p === "D:/comics/vol1.cbz::ch01" ? ch01Listing : rootListing
+    );
+
+    useAppStore.getState().openArchiveInspector("D:/comics/vol1.cbz");
+
+    const onEntriesLoaded = vi.fn();
+    render(
+      <div>
+        <Sidebar
+          systemLocations={systemLocations}
+          onDropFilesToDir={vi.fn()}
+        />
+        <ArchivePane onEntriesLoaded={onEntriesLoaded} />
+      </div>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("cover.jpg")).toBeTruthy();
+      expect(screen.getByText("ch01")).toBeTruthy();
+    });
+
+    // Click image selects it inside archiveInspector
+    fireEvent.click(screen.getByText("cover.jpg"));
+    expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+      "D:/comics/vol1.cbz::cover.jpg"
+    );
+
+    // Double-click folder enters ch01
+    fireEvent.doubleClick(screen.getByText("ch01"));
+    await waitFor(() => {
+      expect(screen.getByText("001.jpg")).toBeTruthy();
+    });
+    expect(useAppStore.getState().archiveInspector?.currentPath).toBe(
+      "D:/comics/vol1.cbz::ch01"
+    );
+
+    // Click Parent Directory inside ch01 returns to archive root
+    const upBtn = screen.getByTestId("archive-pane-up");
+    fireEvent.click(upBtn);
+    await waitFor(() => {
+      expect(useAppStore.getState().archiveInspector?.currentPath).toBe(
+        "D:/comics/vol1.cbz::"
+      );
+    });
+
+    // Click Parent Directory at archive root closes ArchivePane
+    fireEvent.click(upBtn);
+    expect(useAppStore.getState().archiveInspector).toBeNull();
+    expect(useAppStore.getState().activePane).toBe("left");
+
+    // Regression check: clicking Sidebar Quick Access MUST navigate the main pane immediately
+    fireEvent.click(screen.getByText("Downloads"));
+    const mainTab = useAppStore.getState().panes.left.tabs[0];
+    expect(mainTab.path).toBe("C:/Users/tester/Downloads");
+  });
+});

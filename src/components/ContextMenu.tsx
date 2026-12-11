@@ -18,7 +18,6 @@ import {
   FilePlus,
   RefreshCw,
   CopyCheck,
-  Columns,
   Info,
 } from "lucide-react";
 import { useTranslation } from "../i18n";
@@ -30,8 +29,7 @@ import type { FileEntry, PaneId } from "../types";
 export type ContextMenuActionId =
   | "open_dir"
   | "open_in_new_tab"
-  | "open_in_other_pane"
-  | "open_archive_in_other_pane"
+  | "open_archive_inspector"
   | "bookmark_dir"
   | "bookmark_selected_dirs"
   | "open_terminal_here"
@@ -258,11 +256,6 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             actionId="open_in_new_tab"
           />
           <Item
-            icon={<Columns size={14} className="text-emerald-400" />}
-            label={t.contextMenu.openInOtherPane}
-            actionId="open_in_other_pane"
-          />
-          <Item
             icon={<BookmarkPlus size={14} className="text-purple-400" />}
             label={t.contextMenu.bookmarkDir}
             actionId="bookmark_dir"
@@ -282,10 +275,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         <>
           {isBrowsableArchive && (
             <Item
-              icon={<Columns size={14} className="text-emerald-400" />}
-              label={t.contextMenu.openInOtherPane}
+              icon={<Archive size={14} className="text-amber-400" />}
+              label={t.contextMenu.openArchiveInspector}
               shortcut="Enter"
-              actionId="open_archive_in_other_pane"
+              actionId="open_archive_inspector"
             />
           )}
           <Item

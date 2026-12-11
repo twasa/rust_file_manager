@@ -565,7 +565,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
       isSupportedArchiveEntry(entry) &&
       isArchivePluginEnabled(useAppStore.getState().pluginsConfig)
     ) {
-      useAppStore.getState().openArchiveInOtherPane(pane, entry.path);
+      useAppStore.getState().openArchiveInspector(entry.path);
     } else if (isVirtualArchivePath(entry.path)) {
       // Entries inside a virtual archive are previewed in PreviewPanel rather than opened via OS shell
       return;
@@ -1076,17 +1076,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
         </button>
         <button
           type="button"
-          disabled={!listing?.parentPath && !parseVirtualArchivePath(activeTab?.path || "")}
-          onClick={() => {
-            const virtualParts = activeTab
-              ? parseVirtualArchivePath(activeTab.path)
-              : null;
-            if (virtualParts && !virtualParts.innerPath && activeTab) {
-              useAppStore
-                .getState()
-                .closeArchiveTabAndExit(pane, activeTab.id);
-              return;
-            }
+          disabled={!listing?.parentPath}
+          onClick={(e) => {
+            e.stopPropagation();
             if (listing?.parentPath) navigateTab(pane, listing.parentPath);
           }}
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30"

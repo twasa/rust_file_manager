@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **單欄主視圖與獨立唯讀壓縮檔清單面板** (`src/components/ArchivePane.tsx`, `src/App.tsx`, `src/store/useAppStore.ts`, `src/components/ContextMenu.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`):
+  - 移除一般用途雙欄並排模式（`F6`、工具列雙欄切換與右鍵「在另一側面板開啟」），改為專注的單一主面板搭配分頁、側邊欄捷徑，並於主檔案清單與預覽面板之間提供獨立的唯讀 **壓縮檔清單面板 (`ArchivePane`)**。
+  - 舊版 `settings.json` 若包含 `dualPaneEnabled` 或 `panes.right` 欄位，匯入時仍會安全相容且不報錯。
+
+### Fixed
+- **關閉壓縮檔清單後側邊欄導航失效** (`src/components/ArchivePane.tsx`, `src/store/useAppStore.ts`):
+  - 修正點選壓縮檔面板上一層目錄（`↑`）關閉後，焦點殘留於隱藏右側面板，導致點擊左側快速存取、書籤與磁碟機時主面板毫無反應、僅預覽面板顯示 `No file selected` 的問題。
+  - 於壓縮檔根目錄點選 `↑` 或 `×` 關閉面板後，會記憶目前選取狀態不再自動重彈；主面板切換目錄時亦會自動收起壓縮檔面板。
+
 ## [0.11.0] - 2026-12-11
 
 ### Added

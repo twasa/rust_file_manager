@@ -238,16 +238,16 @@ describe("useAppStore delete confirmation and settings", () => {
     // 模擬操作產生多個歷史與非預設設定
     useAppStore.getState().navigateTab("left", "/dir/custom1");
     useAppStore.getState().navigateTab("left", "/dir/custom2");
-    useAppStore.getState().setDualPaneEnabled(true);
+    useAppStore.getState().openArchiveInspector("/dir/custom2/test.zip");
     useAppStore.getState().setShowHiddenFiles(true);
     expect(useAppStore.getState().panes.left.tabs[0].history.length).toBe(3);
-    expect(useAppStore.getState().dualPaneEnabled).toBe(true);
+    expect(useAppStore.getState().archiveInspector).not.toBeNull();
 
     // 執行徹底出廠重置
     useAppStore.getState().resetToFactoryDefaults("/factory/home");
 
     const state = useAppStore.getState();
-    expect(state.dualPaneEnabled).toBe(false);
+    expect(state.archiveInspector).toBeNull();
     expect(state.showHiddenFiles).toBe(false);
     expect(state.panes.left.tabs.length).toBe(1);
     expect(state.panes.left.tabs[0].path).toBe("/factory/home");
@@ -540,6 +540,114 @@ describe("useAppStore delete confirmation and settings", () => {
         "D:/folder1",
         "D:/folder2",
       ]);
+    });
+  });
+
+  describe("Single-Pane & Archive Inspector Lifecycle", () => {
+    it("opens, navigates, selects, and closes archiveInspector without touching main pane", () => {
+      useAppStore.getState().initDefaultPaths("D:/comics");
+
+      useAppStore.getState().openArchiveInspector("D:/comics/vol1.cbz");
+      let state = useAppStore.getState();
+      expect(state.archiveInspector).toEqual({
+        archivePath: "D:/comics/vol1.cbz",
+        currentPath: "D:/comics/vol1.cbz::",
+        selectedEntryPath: null,
+      });
+      expect(state.panes.left.tabs[0].path).toBe("D:/comics");
+
+      useAppStore
+        .getState()
+        .navigateArchiveInspector("D:/comics/vol1.cbz::ch01");
+      state = useAppStore.getState();
+      expect(state.archiveInspector?.currentPath).toBe(
+        "D:/comics/vol1.cbz::ch01"
+      );
+      expect(state.archiveInspector?.selectedEntryPath).toBeNull();
+
+      useAppStore
+        .getState()
+        .selectArchiveEntry("D:/comics/vol1.cbz::ch01/001.jpg");
+      expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+        "D:/comics/vol1.cbz::ch01/001.jpg"
+      );
+
+      // Closing records dismissal so auto-open for the same archive does not re-pop it
+      useAppStore.getState().closeArchiveInspector();
+      expect(useAppStore.getState().archiveInspector).toBeNull();
+
+      useAppStore
+        .getState()
+        .openArchiveInspector("D:/comics/vol1.cbz", { auto: true });
+      expect(useAppStore.getState().archiveInspector).toBeNull();
+
+      // Explicit open (e.g., Enter / double-click) or selecting a different archive opens normally
+      useAppStore.getState().openArchiveInspector("D:/comics/vol1.cbz");
+      expect(useAppStore.getState().archiveInspector?.archivePath).toBe(
+        "D:/comics/vol1.cbz"
+      );
+
+      useAppStore.getState().closeArchiveInspector();
+      useAppStore
+        .getState()
+        .openArchiveInspector("D:/comics/vol2.cbz", { auto: true });
+      expect(useAppStore.getState().archiveInspector?.archivePath).toBe(
+        "D:/comics/vol2.cbz"
+      );
+    });
+
+    it("automatically closes archiveInspector when main pane navigates to another directory", () => {
+      useAppStore.getState().initDefaultPaths("D:/comics");
+      useAppStore.getState().openArchiveInspector("D:/comics/vol1.cbz");
+      expect(useAppStore.getState().archiveInspector).not.toBeNull();
+
+      useAppStore.getState().navigateTab("left", "D:/documents");
+      expect(useAppStore.getState().archiveInspector).toBeNull();
+      expect(useAppStore.getState().panes.left.tabs[0].path).toBe(
+        "D:/documents"
+      );
+    });
+
+    it("safely imports legacy settings containing dualPaneEnabled and right pane", () => {
+      useAppStore.getState().importConfigJson(
+        JSON.stringify({
+          settings: {
+            dualPaneEnabled: true,
+            showHiddenFiles: true,
+            panes: {
+              left: {
+                activeTabId: "tab_l",
+                tabs: [
+                  {
+                    id: "tab_l",
+                    title: "Main",
+                    path: "D:/main",
+                    history: ["D:/main"],
+                    historyIndex: 0,
+                  },
+                ],
+              },
+              right: {
+                activeTabId: "tab_r",
+                tabs: [
+                  {
+                    id: "tab_r",
+                    title: "LegacyRight",
+                    path: "D:/legacy_right",
+                    history: ["D:/legacy_right"],
+                    historyIndex: 0,
+                  },
+                ],
+              },
+            },
+          },
+        })
+      );
+
+      const state = useAppStore.getState();
+      expect(state.showHiddenFiles).toBe(true);
+      expect(state.panes.left.tabs[0].path).toBe("D:/main");
+      expect(state.activePane).toBe("left");
     });
   });
 });
