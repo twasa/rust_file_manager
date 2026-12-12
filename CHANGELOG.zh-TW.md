@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-12
+
 ### Changed
 - **單欄主視圖與獨立唯讀壓縮檔清單面板** (`src/components/ArchivePane.tsx`, `src/App.tsx`, `src/store/useAppStore.ts`, `src/components/ContextMenu.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`):
   - 移除一般用途雙欄並排模式（`F6`、工具列雙欄切換與右鍵「在另一側面板開啟」），改為專注的單一主面板搭配分頁、側邊欄捷徑，並於主檔案清單與預覽面板之間提供獨立的唯讀 **壓縮檔清單面板 (`ArchivePane`)**。
