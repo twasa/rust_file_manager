@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-12
+
 ### Changed
 - **Single-Pane Main View & Dedicated Read-Only Archive Pane** (`src/components/ArchivePane.tsx`, `src/App.tsx`, `src/store/useAppStore.ts`, `src/components/ContextMenu.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`):
   - Removed general-purpose Dual-Pane mode (`F6`, toolbar toggle, right-click "Open in Other Pane") in favor of a focused single main pane with tabs, sidebar shortcuts, and a dedicated read-only **Archive Pane** between the main file list and Preview Panel.
