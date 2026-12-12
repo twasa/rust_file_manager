@@ -13,6 +13,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 vi.mock("../api", () => ({
+  apiGetAppVersion: vi.fn().mockResolvedValue("0.12.0"),
   apiGetSystemLocations: () => mockGetSystemLocations(),
   apiReadDirectory: (...args: [string, boolean?]) => mockReadDirectory(...args),
   apiReadFilePreview: vi.fn().mockResolvedValue(null),

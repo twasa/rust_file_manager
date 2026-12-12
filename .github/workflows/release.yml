@@ -5,6 +5,11 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.13.0). Defaults to latest git tag."
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -15,7 +20,7 @@ concurrency:
 
 jobs:
   prepare-release:
-    name: Prepare Draft Release & Validate Versions
+    name: Prepare Draft Release from Git Tag
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -24,46 +29,42 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Setup Node.js LTS
-        uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          fetch-depth: 0
 
-      - name: Validate tag matches package.json, Cargo.toml, and tauri.conf.json
+      - name: Resolve release version from tag
         id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          TAG="${{ github.ref_name }}"
-          if [[ "$TAG" != v* ]]; then
-            PKG_VER="$(node -p "require('./package.json').version")"
-            TAG="v${PKG_VER}"
+          if [[ -n "$INPUT_VERSION" ]]; then
+            VER="${INPUT_VERSION#v}"
+            TAG="v${VER}"
+          elif [[ "${{ github.ref_name }}" == v* ]]; then
+            TAG="${{ github.ref_name }}"
+            VER="${TAG#v}"
+          else
+            LATEST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+            if [[ -z "$LATEST_TAG" ]]; then
+              echo "::error::No git tag found and no version input provided."
+              exit 1
+            fi
+            TAG="$LATEST_TAG"
+            VER="${TAG#v}"
           fi
-          VER="${TAG#v}"
 
-          PKG_VER="$(node -p "require('./package.json').version")"
-          TAURI_VER="$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          CARGO_VER="$(sed -n 's/^version = "\([^"]*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)"
-
-          echo "Tag version   : $VER"
-          echo "package.json  : $PKG_VER"
-          echo "tauri.conf    : $TAURI_VER"
-          echo "Cargo.toml    : $CARGO_VER"
-
-          if [[ "$VER" != "$PKG_VER" || "$VER" != "$TAURI_VER" || "$VER" != "$CARGO_VER" ]]; then
-            echo "::error::Version mismatch! Tag=$VER, package.json=$PKG_VER, tauri.conf.json=$TAURI_VER, Cargo.toml=$CARGO_VER"
+          if [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid SemVer version '$VER' (expected X.Y.Z, e.g. 0.13.0)."
             exit 1
           fi
 
+          echo "Resolved release tag     : $TAG"
+          echo "Resolved release version : $VER"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
 
-      - name: Extract release notes from CHANGELOG.md
-        run: |
-          node scripts/extract-changelog.mjs "${{ steps.meta.outputs.tag }}" > release_notes.md
-          cat release_notes.md
-
-      - name: Create or update Draft GitHub Release
+      - name: Create or update Draft GitHub Release (auto-generated notes)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
@@ -73,13 +74,12 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release edit "$TAG" --repo "$REPO" \
-              --title "Rust File Manager v${VER}" \
-              --notes-file release_notes.md
+              --title "Rust File Manager v${VER}"
           else
             gh release create "$TAG" --repo "$REPO" \
               --draft \
               --title "Rust File Manager v${VER}" \
-              --notes-file release_notes.md
+              --generate-notes
           fi
 
   build-tauri:
@@ -154,7 +154,9 @@ jobs:
           certificate-password: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
       - name: Build Tauri application (${{ matrix.rust_target }})
-        run: npm run tauri -- build --target ${{ matrix.rust_target }}
+        run: |
+          node -e "const fs=require('fs'),path=require('path'); fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'tauri-version.json'), JSON.stringify({ version: process.env.RELEASE_VERSION }));"
+          npm run tauri -- build --target ${{ matrix.rust_target }} --config "${{ runner.temp }}/tauri-version.json"
 
       - name: Package Windows MSI + Portable ZIP & run install/uninstall smoke tests
         if: matrix.platform == 'windows-latest'
