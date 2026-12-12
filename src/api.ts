@@ -310,6 +310,13 @@ export async function apiClearCache(): Promise<void> {
   return invoke<void>("cmd_clear_cache");
 }
 
+export async function apiGetAppVersion(): Promise<string> {
+  if (!isTauriRuntime()) {
+    return "";
+  }
+  return invoke<string>("cmd_get_app_version");
+}
+
 export async function apiGetDefaultConfigPath(): Promise<string> {
   if (!isTauriRuntime()) {
     return "D:/devops_workspace/private/rust_file_manager/settings.json";

@@ -24,6 +24,7 @@ import {
   apiCreateFile,
   apiEnqueueTransfer,
   apiExtractArchive,
+  apiGetAppVersion,
   apiGetSystemLocations,
   apiGetSystemClipboardFiles,
   apiSetSystemClipboardFiles,
@@ -135,6 +136,7 @@ export const App: React.FC = () => {
 
   const [systemLocations, setSystemLocations] =
     useState<SystemLocations | null>(null);
+  const [appVersion, setAppVersion] = useState<string>("");
   const [refreshingDrives, setRefreshingDrives] = useState(false);
   const isFetchingLocationsRef = useRef(false);
   const [paneEntriesMap, setPaneEntriesMap] = useState<
@@ -196,6 +198,14 @@ export const App: React.FC = () => {
     document.documentElement.style.fontFamily = fontSettings.fontFamily;
     document.body.style.fontFamily = fontSettings.fontFamily;
   }, [fontSettings.fontFamily, fontSettings.uiFontSizePx]);
+
+  useEffect(() => {
+    apiGetAppVersion()
+      .then((ver) => {
+        if (ver) setAppVersion(ver);
+      })
+      .catch(() => {});
+  }, []);
 
   // 初次掛載時自動從磁碟載入 settings.json (若存在) 並啟動自動儲存同步
   useEffect(() => {
@@ -1242,6 +1252,11 @@ export const App: React.FC = () => {
           <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-blue-600/15 border border-blue-500/30 text-blue-400 font-semibold">
             <FolderKanban size={16} />
             <span>Rust File Manager</span>
+            {appVersion && (
+              <span className="text-[10px] font-mono text-blue-300/80 font-normal">
+                v{appVersion.replace(/^v/, "")}
+              </span>
+            )}
           </div>
 
           <div className="h-4 w-px bg-slate-800 mx-1" />

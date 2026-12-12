@@ -726,6 +726,22 @@ fn cmd_write_frontend_log(
         .log(&level, &target, &event, &message, context);
 }
 
+pub const APP_VERSION: &str = env!("RFM_APP_VERSION");
+
+pub fn format_window_title(version: &str) -> String {
+    let clean = version.trim().trim_start_matches('v');
+    if clean.is_empty() {
+        "Rust File Manager".to_string()
+    } else {
+        format!("Rust File Manager v{clean}")
+    }
+}
+
+#[tauri::command]
+fn cmd_get_app_version() -> String {
+    APP_VERSION.to_string()
+}
+
 #[tauri::command]
 async fn cmd_get_system_clipboard_files() -> Result<Option<ClipboardFilesResult>, String> {
     tokio::task::spawn_blocking(get_system_clipboard_files)
@@ -797,9 +813,13 @@ pub fn run() {
         .setup(move |app| {
             let state = app.state::<AppState>();
             state.queue.set_app_handle(app.handle().clone());
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_title(&format_window_title(APP_VERSION));
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cmd_get_app_version,
             cmd_get_system_locations,
             cmd_read_directory,
             cmd_read_file_preview,
@@ -855,6 +875,18 @@ mod tests {
         let p = resolve_default_config_file();
         let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
         assert!(fname == "settings.json" || fname == "rfm-settings.json");
+    }
+
+    #[test]
+    fn test_format_window_title_and_app_version() {
+        assert!(!APP_VERSION.trim().is_empty());
+        assert_eq!(format_window_title("0.12.0"), "Rust File Manager v0.12.0");
+        assert_eq!(format_window_title("v0.12.0"), "Rust File Manager v0.12.0");
+        assert_eq!(
+            format_window_title("0.12.0-2-gabc1234"),
+            "Rust File Manager v0.12.0-2-gabc1234"
+        );
+        assert_eq!(format_window_title(""), "Rust File Manager");
     }
 
     #[test]
