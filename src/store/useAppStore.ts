@@ -21,6 +21,7 @@ import type {
   SortDirection,
   SortField,
   TabItem,
+  ThemeMode,
   TransferJobSnapshot,
   ViewMode,
 } from "../types";
@@ -350,6 +351,7 @@ export interface PendingConflictPrompt {
 
 interface AppStoreState {
   language: AppLanguage;
+  theme: ThemeMode;
   activePane: PaneId;
   archiveInspector: ArchiveInspectorState | null;
   dismissedArchivePath: string | null;
@@ -381,6 +383,7 @@ interface AppStoreState {
 
   // Actions
   setLanguage: (lang: AppLanguage) => void;
+  setTheme: (theme: ThemeMode) => void;
   setActivePane: (pane: PaneId) => void;
   setShowHiddenFiles: (show: boolean) => void;
   setShowPreviewPanel: (show: boolean) => void;
@@ -455,6 +458,7 @@ interface AppStoreState {
 
 export const useAppStore = create<AppStoreState>()((set, get) => ({
   language: "auto",
+  theme: "dark",
   activePane: "left",
   archiveInspector: null,
   dismissedArchivePath: null,
@@ -495,6 +499,10 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
 
   setLanguage: (lang) => {
     set({ language: lang });
+    scheduleAutoSave();
+  },
+  setTheme: (theme) => {
+    set({ theme });
     scheduleAutoSave();
   },
   setActivePane: () => set({ activePane: "left" }),
@@ -629,6 +637,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
 
       resetAllSettings: () =>
         set((state) => ({
+          theme: "dark",
           activePane: "left",
           archiveInspector: null,
           dismissedArchivePath: null,
@@ -669,6 +678,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           } catch {}
         }
         set((state) => ({
+          theme: "dark",
           archiveInspector: null,
           dismissedArchivePath: null,
           showHiddenFiles: false,
@@ -1471,6 +1481,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           exportedAt: new Date().toISOString(),
           settings: {
             language: state.language,
+            theme: state.theme,
             showHiddenFiles: state.showHiddenFiles,
             showPreviewPanel: state.showPreviewPanel,
             previewPanelWidth: state.previewPanelWidth,
@@ -1571,6 +1582,10 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             cfg.language === "zh-TW" || cfg.language === "en" || cfg.language === "auto"
               ? cfg.language
               : state.language,
+          theme:
+            cfg.theme === "dark" || cfg.theme === "light"
+              ? cfg.theme
+              : state.theme,
           activePane: "left",
           archiveInspector: null,
           dismissedArchivePath: null,

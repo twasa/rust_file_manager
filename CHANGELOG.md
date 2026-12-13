@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### Added
+- **Light & Dark Theme Switching** (`src/types.ts`, `src/store/useAppStore.ts`, `tailwind.config.js`, `src/index.css`, `src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/ImageFullscreenModal.tsx`):
+  - Added a Light (white background) theme alongside the default Dark theme using CSS variable-backed Tailwind neutral tokens (`html.light` / `html.dark`) with high-contrast text/accent adjustments and light scrollbars, while keeping the fullscreen image lightbox permanently dark (`data-rfm-always-dark="true"`).
+  - Added a one-click Sun/Moon theme toggle button in the top toolbar (`data-testid="toolbar-theme-toggle"`) and a Color Theme selector in **Settings -> Appearance**, persisted automatically in `settings.json` with full export/import and factory reset support (`en` and `zh-TW` localized).
+
+### Changed
+- **High-Visibility File List Column Dividers & Resize Handles** (`src/components/FilePane.tsx`, `src/i18n/`):
+  - Added always-visible vertical separator lines and wider `12px` drag hit targets on the Details view header columns (Name, Size, Type, Date Modified) with hover/drag blue guide highlights, `col-resize` cursor locking while dragging, localized drag/double-click reset tooltips, and aligned vertical column borders on file rows.
+
 ## [0.12.0] - 2026-12-12
 
 ### Changed

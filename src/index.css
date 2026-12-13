@@ -2,6 +2,88 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme surface & neutral palette (Dark default + Light mode) */
+:root,
+html.dark,
+[data-rfm-always-dark="true"] {
+  --rfm-slate-50: 248 250 252;
+  --rfm-slate-100: 241 245 249;
+  --rfm-slate-200: 226 232 240;
+  --rfm-slate-300: 203 213 225;
+  --rfm-slate-400: 148 163 184;
+  --rfm-slate-500: 100 116 139;
+  --rfm-slate-600: 71 85 105;
+  --rfm-slate-700: 51 65 85;
+  --rfm-slate-800: 30 41 59;
+  --rfm-slate-900: 15 23 42;
+  --rfm-slate-950: 2 6 23;
+  color-scheme: dark;
+}
+
+html.light {
+  --rfm-slate-50: 2 6 23;
+  --rfm-slate-100: 15 23 42;
+  --rfm-slate-200: 30 41 59;
+  --rfm-slate-300: 51 65 85;
+  --rfm-slate-400: 71 85 105;
+  --rfm-slate-500: 100 116 139;
+  --rfm-slate-600: 148 163 184;
+  --rfm-slate-700: 203 213 225;
+  --rfm-slate-800: 226 232 240;
+  --rfm-slate-900: 241 245 249;
+  --rfm-slate-950: 255 255 255;
+  color-scheme: light;
+}
+
+/* Light mode foreground & accent contrast adjustments (preserve solid colored buttons & always-dark overlays) */
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-white:not(.bg-blue-600):not(.bg-blue-500):not(.bg-rose-600):not(.bg-red-600):not(.bg-emerald-600):not(.bg-purple-600):not(.bg-amber-600):not(.bg-cyan-600),
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).hover\:text-white:hover:not(.bg-blue-600):not(.bg-blue-500):not(.bg-rose-600):not(.bg-red-600):not(.bg-emerald-600):not(.bg-purple-600):not(.bg-amber-600):not(.bg-cyan-600) {
+  color: #0f172a;
+}
+
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-blue-300 {
+  color: #1d4ed8;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-blue-400 {
+  color: #2563eb;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-emerald-300 {
+  color: #047857;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-emerald-400 {
+  color: #059669;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-amber-300 {
+  color: #b45309;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-amber-400 {
+  color: #d97706;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-rose-300 {
+  color: #be123c;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-rose-400 {
+  color: #e11d48;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-purple-300 {
+  color: #7e22ce;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-purple-400 {
+  color: #9333ea;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-cyan-300 {
+  color: #0e7490;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-cyan-400 {
+  color: #0891b2;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-sky-400 {
+  color: #0284c7;
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).bg-blue-950\/40 {
+  background-color: rgba(219, 234, 254, 0.75);
+}
+
 /* 隱藏分頁列水平捲軸但保留平滑捲動 */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -28,4 +110,18 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.9);
+}
+
+/* 淺色模式細緻捲軸 */
+html.light ::-webkit-scrollbar-track {
+  background: rgba(241, 245, 249, 0.9);
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.7);
+  border-radius: 4px;
+}
+
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.85);
 }

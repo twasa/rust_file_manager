@@ -136,6 +136,7 @@ export const ImageFullscreenModal: React.FC<ImageFullscreenModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={alt}
+      data-rfm-always-dark="true"
       className="fixed inset-0 z-50 bg-black flex flex-col select-none"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

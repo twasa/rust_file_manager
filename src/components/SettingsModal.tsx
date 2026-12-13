@@ -15,6 +15,8 @@ import {
   Trash2,
   Boxes,
   History,
+  Sun,
+  Moon,
 } from "lucide-react";
 import {
   apiClearLogs,
@@ -111,6 +113,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const fontSettings = useAppStore((s) => s.fontSettings);
   const updateFontSettings = useAppStore((s) => s.updateFontSettings);
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
   const keybindings = useAppStore((s) => s.keybindings);
   const updateKeybinding = useAppStore((s) => s.updateKeybinding);
   const resetKeybindings = useAppStore((s) => s.resetKeybindings);
@@ -387,6 +391,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 text-xs">
           {activeTab === "appearance" && (
             <div className="space-y-6">
+              <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-slate-200 font-medium">
+                    {t.settings.theme.label}
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-400 mb-3">
+                  {t.settings.theme.hint}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { id: "dark", label: t.settings.theme.dark, icon: Moon },
+                      { id: "light", label: t.settings.theme.light, icon: Sun },
+                    ] as const
+                  ).map((item) => {
+                    const isSelected = theme === item.id;
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-testid={`theme-option-${item.id}`}
+                        onClick={() => setTheme(item.id)}
+                        className={`flex items-center justify-between p-2.5 rounded-lg border text-xs font-medium transition-all ${
+                          isSelected
+                            ? "bg-blue-600/20 border-blue-500 text-white shadow-sm"
+                            : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Icon size={14} className="shrink-0" />
+                          <span>{item.label}</span>
+                        </span>
+                        {isSelected && (
+                          <Check size={14} className="text-blue-400 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-slate-200 font-medium">
