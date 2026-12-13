@@ -48,6 +48,8 @@ export const zhTW: Translations = {
     queueLabel: "佇列 ({count})",
     queueTooltip: "開啟 / 關閉背景傳輸佇列懸浮視窗 (Ctrl+Q)",
     openTerminalTooltip: "在目前目錄開啟終端機 (Ctrl+`)",
+    themeSwitchToLightTooltip: "切換為淺色（白底）主題",
+    themeSwitchToDarkTooltip: "切換為深色（黑底）主題",
     settings: "設定",
     settingsTooltip: "開啟偏好設定",
   },
@@ -115,6 +117,7 @@ export const zhTW: Translations = {
     type: "類型",
     folder: "資料夾",
     file: "檔案",
+    resizeColumnTooltip: "拖曳調整欄寬；雙擊還原預設寬度",
   },
   filePane: {
     backLockedTooltip: "分頁已鎖定，路徑固定",
@@ -424,6 +427,12 @@ export const zhTW: Translations = {
       zhTW: "繁體中文 (Traditional Chinese)",
       en: "English",
       hint: "切換介面顯示語言，即時生效無需重啟程式。",
+    },
+    theme: {
+      label: "介面主題 (Theme)",
+      dark: "深色模式（黑底）",
+      light: "淺色模式（白底）",
+      hint: "在深色（黑底）與淺色（白底）之間切換，即時生效無需重啟程式。",
     },
     font: {
       family: "主要字體系列",

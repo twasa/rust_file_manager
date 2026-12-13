@@ -143,6 +143,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const [newEntryName, setNewEntryName] = useState("");
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
   const [dragOverPaneBg, setDragOverPaneBg] = useState(false);
+  const [resizingColumn, setResizingColumn] = useState<
+    "name" | "size" | "extension" | "modifiedMs" | null
+  >(null);
 
   const parentRef = useRef<HTMLDivElement>(null);
   const headerScrollRef = useRef<HTMLDivElement>(null);
@@ -162,10 +165,15 @@ export const FilePane: React.FC<FilePaneProps> = ({
     e.stopPropagation();
     const startX = e.clientX;
     const startWidth = detailsColumnWidths[field];
+    setResizingColumn(field);
+    const prevCursor = document.body.style.cursor;
+    document.body.style.cursor = "col-resize";
     const onMouseMove = (moveEvent: MouseEvent) => {
       setDetailsColumnWidth(field, startWidth + (moveEvent.clientX - startX));
     };
     const onMouseUp = () => {
+      setResizingColumn(null);
+      document.body.style.cursor = prevCursor;
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };
@@ -1277,73 +1285,88 @@ export const FilePane: React.FC<FilePaneProps> = ({
       {activeTab?.viewMode !== "grid" && (
         <div
           ref={headerScrollRef}
-          className="overflow-hidden bg-slate-900/60 border-b border-slate-800 select-none shrink-0"
+          className="overflow-hidden bg-slate-900/90 border-b border-slate-700/80 select-none shrink-0"
         >
           <div
             style={{
               gridTemplateColumns: detailsGridTemplate,
               minWidth: `${detailsMinWidth}px`,
             }}
-            className="grid px-3 py-1.5 text-[11px] font-medium text-slate-400"
+            className="grid px-3 text-[11px] font-semibold text-slate-300"
           >
             {(
               [
-                { field: "name", label: t.fileTable.name, align: "" },
+                { field: "name", label: t.fileTable.name, align: "pr-3" },
                 {
                   field: "size",
                   label: t.fileTable.size,
-                  align: "justify-end pr-3",
+                  align: "justify-end px-3",
                 },
                 {
                   field: "extension",
                   label: t.fileTable.type,
-                  align: "pl-1",
+                  align: "px-3",
                 },
                 {
                   field: "modifiedMs",
                   label: t.fileTable.dateModified,
-                  align: "pl-1",
+                  align: "px-3",
                 },
               ] as {
                 field: "name" | "size" | "extension" | "modifiedMs";
                 label: string;
                 align: string;
               }[]
-            ).map((col) => (
-              <div
-                key={col.field}
-                onClick={() => setTabSort(pane, col.field)}
-                className={`relative flex items-center gap-1 min-w-0 pr-2 cursor-pointer hover:text-slate-200 ${col.align}`}
-              >
-                <span className="truncate">{col.label}</span>
-                {activeTab?.sortField === col.field && (
-                  <ArrowUpDown
-                    size={11}
-                    className={`shrink-0 ${
-                      activeTab.sortDirection === "asc"
-                        ? "text-blue-400"
-                        : "text-amber-400"
-                    }`}
-                  />
-                )}
+            ).map((col) => {
+              const isResizing = resizingColumn === col.field;
+              return (
                 <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={col.label}
-                  data-col-resize={col.field}
-                  onMouseDown={(e) => handleColumnResizeStart(e, col.field)}
-                  onClick={(e) => e.stopPropagation()}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    setDetailsColumnWidth(
-                      col.field,
-                      DEFAULT_DETAILS_COLUMN_WIDTHS[col.field]
-                    );
-                  }}
-                  className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-500/70 active:bg-blue-400 transition-colors"
-                />
-              </div>
-            ))}
+                  key={col.field}
+                  onClick={() => setTabSort(pane, col.field)}
+                  className={`relative flex items-center gap-1 min-w-0 py-2 cursor-pointer hover:text-slate-100 hover:bg-slate-800/50 transition-colors ${col.align}`}
+                >
+                  <span className="truncate">{col.label}</span>
+                  {activeTab?.sortField === col.field && (
+                    <ArrowUpDown
+                      size={11}
+                      className={`shrink-0 ${
+                        activeTab.sortDirection === "asc"
+                          ? "text-blue-400"
+                          : "text-amber-400"
+                      }`}
+                    />
+                  )}
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={col.label}
+                    title={t.fileTable.resizeColumnTooltip}
+                    data-col-resize={col.field}
+                    data-resizing={isResizing ? "true" : "false"}
+                    onMouseDown={(e) => handleColumnResizeStart(e, col.field)}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setDetailsColumnWidth(
+                        col.field,
+                        DEFAULT_DETAILS_COLUMN_WIDTHS[col.field]
+                      );
+                    }}
+                    className={`group/resizer absolute -right-1.5 top-0 bottom-0 w-3 z-10 flex items-center justify-center cursor-col-resize transition-colors ${
+                      isResizing ? "bg-blue-500/20" : "hover:bg-blue-500/15"
+                    }`}
+                  >
+                    <span
+                      className={`block rounded-full transition-all pointer-events-none ${
+                        isResizing
+                          ? "w-[3px] h-full bg-blue-500"
+                          : "w-[2px] h-4 bg-slate-500/90 group-hover/resizer:w-[3px] group-hover/resizer:h-full group-hover/resizer:bg-blue-400"
+                      }`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -1585,7 +1608,11 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   {/* 名稱與圖示 */}
                   <div
                     data-file-body="true"
-                    className="flex items-center gap-2.5 min-w-0 pr-2"
+                    className={`flex items-center gap-2.5 min-w-0 h-full pr-3 border-r transition-colors ${
+                      resizingColumn === "name"
+                        ? "border-blue-500/70"
+                        : "border-slate-800/80"
+                    }`}
                   >
                     <FileEntryIcon
                       kind={entry.kind}
@@ -1608,18 +1635,42 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   </div>
 
                   {/* 大小 */}
-                  <div className="min-w-0 truncate text-right pr-3 font-mono text-[0.88em] text-slate-400">
-                    {entry.isDir ? "--" : formatBytes(entry.size)}
+                  <div
+                    className={`min-w-0 h-full flex items-center justify-end px-3 font-mono text-[0.88em] text-slate-400 border-r transition-colors ${
+                      resizingColumn === "size"
+                        ? "border-blue-500/70"
+                        : "border-slate-800/80"
+                    }`}
+                  >
+                    <span className="truncate">
+                      {entry.isDir ? "--" : formatBytes(entry.size)}
+                    </span>
                   </div>
 
                   {/* 副檔名類型 */}
-                  <div className="min-w-0 truncate pl-1 text-[0.85em] text-slate-400 uppercase">
-                    {entry.isDir ? "DIR" : entry.extension || "-"}
+                  <div
+                    className={`min-w-0 h-full flex items-center px-3 text-[0.85em] text-slate-400 uppercase border-r transition-colors ${
+                      resizingColumn === "extension"
+                        ? "border-blue-500/70"
+                        : "border-slate-800/80"
+                    }`}
+                  >
+                    <span className="truncate">
+                      {entry.isDir ? "DIR" : entry.extension || "-"}
+                    </span>
                   </div>
 
                   {/* 修改時間 */}
-                  <div className="min-w-0 truncate pl-1 font-mono text-[0.85em] text-slate-400">
-                    {formatDateTime(entry.modifiedMs)}
+                  <div
+                    className={`min-w-0 h-full flex items-center px-3 font-mono text-[0.85em] text-slate-400 border-r transition-colors ${
+                      resizingColumn === "modifiedMs"
+                        ? "border-blue-500/70"
+                        : "border-slate-800/80"
+                    }`}
+                  >
+                    <span className="truncate">
+                      {formatDateTime(entry.modifiedMs)}
+                    </span>
                   </div>
                 </div>
               );

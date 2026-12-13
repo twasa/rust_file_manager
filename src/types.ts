@@ -204,6 +204,7 @@ export interface DirStats {
 export type SortField = "name" | "size" | "modifiedMs" | "extension";
 export type SortDirection = "asc" | "desc";
 export type ViewMode = "details" | "grid";
+export type ThemeMode = "dark" | "light";
 
 export interface TabItem {
   id: string;

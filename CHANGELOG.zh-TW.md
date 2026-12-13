@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### Added
+- **深色／淺色（白底）主題即時切換** (`src/types.ts`, `src/store/useAppStore.ts`, `tailwind.config.js`, `src/index.css`, `src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/ImageFullscreenModal.tsx`):
+  - 在預設深色（黑底）主題之外新增淺色（白底）主題，透過 CSS 變數驅動 Tailwind 中性色階（`html.light` / `html.dark`），搭配高對比文字／強調色與淺色捲軸，同時保留全螢幕圖片檢視器為深色背景（`data-rfm-always-dark="true"`）。
+  - 於頂部工具列右側新增一鍵主題切換按鈕（太陽／月亮圖示）並於「設定 → 外觀與偏好」新增介面主題選擇器，變更自動持久化寫入 `settings.json` 並支援匯出／匯入與出廠重置（完整支援 `en` 與 `zh-TW` 雙語）。
+
+### Changed
+- **檔案列表欄位分隔線與拖拉把手視覺強化** (`src/components/FilePane.tsx`, `src/i18n/`):
+  - 詳細列表標題列（名稱、大小、類型、修改日期）新增常駐可見的垂直分隔線與加寬至 `12px` 的拖拉熱區；滑鼠移入或拖曳時高亮藍色導引線並鎖定 `col-resize` 游標、提供拖曳／雙擊還原寬度提示，且列表各欄同步顯示垂直對齊格線。
+
 ## [0.12.0] - 2026-12-12
 
 ### Changed

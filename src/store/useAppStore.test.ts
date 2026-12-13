@@ -650,4 +650,32 @@ describe("useAppStore delete confirmation and settings", () => {
       expect(state.activePane).toBe("left");
     });
   });
+
+  describe("Theme Persistence & Defaults", () => {
+    it("defaults to dark theme, switches to light, persists in export/import, and resets cleanly", () => {
+      expect(useAppStore.getState().theme).toBe("dark");
+
+      useAppStore.getState().setTheme("light");
+      expect(useAppStore.getState().theme).toBe("light");
+
+      const exported = useAppStore.getState().exportConfigJson();
+      const parsed = JSON.parse(exported);
+      expect(parsed.settings.theme).toBe("light");
+
+      useAppStore.getState().resetToFactoryDefaults();
+      expect(useAppStore.getState().theme).toBe("dark");
+
+      useAppStore.getState().importConfigJson(exported);
+      expect(useAppStore.getState().theme).toBe("light");
+
+      // Invalid theme values fall back to existing state
+      useAppStore.getState().importConfigJson(
+        JSON.stringify({ settings: { theme: "neon" } })
+      );
+      expect(useAppStore.getState().theme).toBe("light");
+
+      useAppStore.getState().resetAllSettings();
+      expect(useAppStore.getState().theme).toBe("dark");
+    });
+  });
 });

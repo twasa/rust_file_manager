@@ -15,6 +15,8 @@ import {
   ClipboardPaste,
   Trash2,
   FolderKanban,
+  Sun,
+  Moon,
 } from "lucide-react";
 import {
   apiCheckTransferConflicts,
@@ -90,6 +92,8 @@ export const App: React.FC = () => {
   i18nRef.current = { t, format };
 
   const activePane = useAppStore((s) => s.activePane);
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
   const panes = useAppStore((s) => s.panes);
   const archiveInspector = useAppStore((s) => s.archiveInspector);
   const selectArchiveEntry = useAppStore((s) => s.selectArchiveEntry);
@@ -187,6 +191,18 @@ export const App: React.FC = () => {
     const t = setTimeout(() => setToastMsg(null), 3600);
     return () => clearTimeout(t);
   }, [toastMsg]);
+
+  // 同步深色 / 淺色主題 class 至 <html> 根節點
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "light") {
+      root.classList.remove("dark");
+      root.classList.add("light");
+    } else {
+      root.classList.remove("light");
+      root.classList.add("dark");
+    }
+  }, [theme]);
 
   // 將字形家族 (fontFamily) 與全域 UI 介面字體縮放 (uiFontSizePx) 同步套用至根節點 (<html> & <body>)
   useEffect(() => {
@@ -1436,6 +1452,20 @@ export const App: React.FC = () => {
             <span>
               {format(t.toolbar.queueLabel, { count: transferJobs.length })}
             </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="toolbar-theme-toggle"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            className="p-1.5 rounded bg-slate-950 border border-slate-800 hover:border-slate-700 text-amber-400 transition-colors"
+            title={
+              theme === "dark"
+                ? t.toolbar.themeSwitchToLightTooltip
+                : t.toolbar.themeSwitchToDarkTooltip
+            }
+          >
+            {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
           </button>
 
           <button

@@ -320,4 +320,47 @@ describe("FilePane React integration tests", () => {
     fireEvent.click(toggleBtn);
     expect(useAppStore.getState().panes.left.tabs[0].viewMode).toBe("details");
   });
+
+  it("renders visible column resize handles that drag-resize and double-click reset", async () => {
+    mockApiReadDirectory.mockResolvedValue(
+      makeListing("D:/Docs", [
+        makeEntry({ name: "report.pdf", path: "D:/Docs/report.pdf", extension: "pdf", kind: "document" }),
+      ])
+    );
+    useAppStore.getState().initDefaultPaths("D:/Docs");
+
+    const { container } = render(
+      <FilePane
+        pane="left"
+        inlineRenameTargetPath={null}
+        onSetInlineRenameTarget={vi.fn()}
+        onOpenContextMenu={vi.fn()}
+        onNotify={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText("report.pdf")).toBeInTheDocument();
+
+    const nameSeparator = container.querySelector(
+      "[data-col-resize='name']"
+    ) as HTMLElement | null;
+    expect(nameSeparator).not.toBeNull();
+    expect(nameSeparator?.getAttribute("data-resizing")).toBe("false");
+    expect(nameSeparator?.querySelector("span")).not.toBeNull();
+
+    const initialWidth = useAppStore.getState().detailsColumnWidths.name;
+    fireEvent.mouseDown(nameSeparator!, { clientX: 200 });
+    expect(nameSeparator?.getAttribute("data-resizing")).toBe("true");
+
+    fireEvent.mouseMove(window, { clientX: 280 });
+    expect(useAppStore.getState().detailsColumnWidths.name).toBe(
+      initialWidth + 80
+    );
+
+    fireEvent.mouseUp(window);
+    expect(nameSeparator?.getAttribute("data-resizing")).toBe("false");
+
+    fireEvent.doubleClick(nameSeparator!);
+    expect(useAppStore.getState().detailsColumnWidths.name).toBe(initialWidth);
+  });
 });

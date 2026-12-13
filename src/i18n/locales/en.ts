@@ -48,6 +48,8 @@ export const en: Translations = {
     queueLabel: "Queue ({count})",
     queueTooltip: "Toggle background transfer queue drawer (Ctrl+Q)",
     openTerminalTooltip: "Open terminal in current directory (Ctrl+`)",
+    themeSwitchToLightTooltip: "Switch to Light theme",
+    themeSwitchToDarkTooltip: "Switch to Dark theme",
     settings: "Settings",
     settingsTooltip: "Open preferences",
   },
@@ -115,6 +117,7 @@ export const en: Translations = {
     type: "Type",
     folder: "Folder",
     file: "File",
+    resizeColumnTooltip: "Drag to resize column; double-click to reset",
   },
   filePane: {
     backLockedTooltip: "Tab is locked (path frozen)",
@@ -424,6 +427,12 @@ export const en: Translations = {
       zhTW: "繁體中文 (Traditional Chinese)",
       en: "English",
       hint: "Select UI display language; applies immediately without restart.",
+    },
+    theme: {
+      label: "Color Theme",
+      dark: "Dark",
+      light: "Light",
+      hint: "Switch between dark and light backgrounds; applies immediately.",
     },
     font: {
       family: "Main Font Family",

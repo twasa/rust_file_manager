@@ -51,6 +51,8 @@ export interface Translations {
     queueLabel: string;
     queueTooltip: string;
     openTerminalTooltip: string;
+    themeSwitchToLightTooltip: string;
+    themeSwitchToDarkTooltip: string;
     settings: string;
     settingsTooltip: string;
   };
@@ -118,6 +120,7 @@ export interface Translations {
     type: string;
     folder: string;
     file: string;
+    resizeColumnTooltip: string;
   };
   filePane: {
     backLockedTooltip: string;
@@ -415,6 +418,12 @@ export interface Translations {
       auto: string;
       zhTW: string;
       en: string;
+      hint: string;
+    };
+    theme: {
+      label: string;
+      dark: string;
+      light: string;
       hint: string;
     };
     font: {
