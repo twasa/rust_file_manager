@@ -71,6 +71,7 @@ import {
   isArchivePluginEnabled,
   isSupportedArchiveEntry,
   isVirtualArchivePath,
+  normalizeArchivePasswordKey,
   parseVirtualArchivePath,
 } from "../plugins/archive-images/archiveImageUtils";
 import type { PreviewNavigationAction } from "./plugins/types";
@@ -1108,7 +1109,11 @@ export const App: React.FC = () => {
         case "extract_archive":
           if (entry) {
             notify(format(t.toasts.extracting, { name: entry.name }));
-            const outDir = await apiExtractArchive(entry.path);
+            const pw =
+              useAppStore.getState().archivePasswords[
+                normalizeArchivePasswordKey(entry.path)
+              ];
+            const outDir = await apiExtractArchive(entry.path, undefined, pw);
             triggerRefresh();
             notify(format(t.toasts.extractedTo, { dir: outDir }));
           }

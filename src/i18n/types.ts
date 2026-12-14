@@ -156,6 +156,11 @@ export interface Translations {
     empty: string;
     loadFailed: string;
     itemsCount: string;
+    passwordRequiredTitle: string;
+    passwordRequiredHint: string;
+    passwordInvalidHint: string;
+    passwordPlaceholder: string;
+    unlockBtn: string;
   };
   contextMenu: {
     open: string;

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **支援受密碼保護的壓縮檔瀏覽、圖片預覽與解壓縮** (`src-tauri/Cargo.toml`, `src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src-tauri/src/system_ops.rs`, `src-tauri/src/lib.rs`, `src/components/ArchivePasswordPrompt.tsx`, `src/components/ArchivePane.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`):
+  - 啟用 `zip` crate 的 `aes-crypto` 功能，完整支援加密 `.zip` / `.cbz`（包含 ZipCrypto 與 WinZip AES-128/256），並同步支援加密 `.7z` / `.cb7` 與 `.rar` / `.cbr` 壓縮檔。
+  - 為壓縮檔虛擬目錄讀取、圖片預覽與解壓縮指令加入選用 `password` 參數與標準化 `ARCHIVE_PASSWORD_REQUIRED` / `ARCHIVE_INVALID_PASSWORD` 錯誤碼。
+  - 於「壓縮檔清單面板」與「壓縮檔圖片預覽」加入內嵌密碼解鎖表單，解鎖後的密碼僅暫存於本次記憶體中（絕不寫入 `settings.json`），同一壓縮檔內切換圖片或解壓縮皆自動套用。
+
 ## [0.15.0] - 2026-12-14
 
 ### Added
