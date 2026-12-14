@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-14
+
 ### Added
 - **Sandboxed External Plugin Host (`rfm-plugin/v1`)** (`src-tauri/src/external_plugins.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `src/plugins/ExternalPluginFrame.tsx`, `src/plugins/externalHost.ts`, `src/plugins/registry.ts`, `src/components/PreviewPanel.tsx`, `src/components/SettingsModal.tsx`):
   - Added Rust external plugin discovery (`<app_dir>/plugins/<dir>/plugin.json`, overrideable via `RFM_PLUGINS_DIR`) with manifest validation (`apiVersion: 1`, `builtin.*` ID protection, extension normalization, and canonical path-traversal guards) plus a dedicated `rfm-plugin` Tauri custom URI scheme protocol serving self-contained plugin assets with strict per-iframe CSP and zero external network/IPC access.

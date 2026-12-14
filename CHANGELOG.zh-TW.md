@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-14
+
 ### Added
 - **沙盒化外部外掛宿主 (`rfm-plugin/v1`)** (`src-tauri/src/external_plugins.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `src/plugins/ExternalPluginFrame.tsx`, `src/plugins/externalHost.ts`, `src/plugins/registry.ts`, `src/components/PreviewPanel.tsx`, `src/components/SettingsModal.tsx`):
   - 新增 Rust 外部外掛探索引擎（掃描 `<app_dir>/plugins/<dir>/plugin.json`，支援 `RFM_PLUGINS_DIR` 環境變數覆寫）與 `plugin.json` 安全驗證（`apiVersion: 1`、`builtin.*` ID 防冒用、副檔名正規化、路徑穿越防護），並註冊專屬 `rfm-plugin` 自訂協定提供外掛靜態資源與嚴格的 iframe CSP（禁止網路存取與 Tauri IPC）。
