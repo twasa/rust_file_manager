@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-14
+
 ### Added
 - **設定介面一鍵從 ZIP 安裝與解除安裝外部外掛** (`src-tauri/src/external_plugins.rs`, `src-tauri/src/lib.rs`, `src/plugins/externalHost.ts`, `src/components/SettingsModal.tsx`, `src/i18n/`):
   - 新增 `cmd_install_external_plugin_with_dialog` 與 `cmd_uninstall_external_plugin` 指令，內建 Zip Slip 路徑穿越防護、Zip Bomb／容量上限防護（壓縮檔 50 MiB、解壓上限 100 MiB、最多 500 項目）、暫存區先驗證 `plugin.json` 與入口檔再原子替換升級，以及內建外掛 ID 防冒用檢查。

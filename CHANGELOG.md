@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-14
+
 ### Added
 - **One-Click External Plugin Installation from ZIP & Uninstall** (`src-tauri/src/external_plugins.rs`, `src-tauri/src/lib.rs`, `src/plugins/externalHost.ts`, `src/components/SettingsModal.tsx`, `src/i18n/`):
   - Added `cmd_install_external_plugin_with_dialog` and `cmd_uninstall_external_plugin` with Zip Slip validation, Zip Bomb / archive size limits (50 MiB compressed / 100 MiB extracted / 500 entries), staged manifest & entry verification before replacing live plugins, and built-in ID collision protection.
