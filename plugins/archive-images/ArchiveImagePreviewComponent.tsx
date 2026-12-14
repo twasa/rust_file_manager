@@ -16,6 +16,7 @@ import {
   apiOpenItem,
 } from "../../src/api";
 import { ImageFullscreenModal } from "../../src/components/ImageFullscreenModal";
+import { ArchivePasswordPrompt } from "../../src/components/ArchivePasswordPrompt";
 import { useAppStore } from "../../src/store/useAppStore";
 import { formatBytes } from "../../src/utils/formatters";
 import { useTranslation } from "../../src/i18n";
@@ -24,6 +25,8 @@ import type {
   PreviewPluginProps,
 } from "../../src/plugins/types";
 import {
+  classifyArchivePasswordError,
+  normalizeArchivePasswordKey,
   parseVirtualArchivePath,
   putLruCache,
   toImageDataUrl,
@@ -56,6 +59,11 @@ const VirtualArchiveImageViewer: React.FC<{
   onNavigatePreview,
 }) => {
   const { t } = useTranslation();
+  const archivePasswords = useAppStore((s) => s.archivePasswords);
+  const setArchivePassword = useAppStore((s) => s.setArchivePassword);
+  const savedPassword =
+    archivePasswords[normalizeArchivePasswordKey(archivePath)];
+
   const [src, setSrc] = useState<string | null>(() =>
     sharedArchiveImageCache.get(entryPath) ?? null
   );
@@ -89,7 +97,10 @@ const VirtualArchiveImageViewer: React.FC<{
     setLoadError(null);
     setLoading(true);
 
-    apiReadArchiveImage(archivePath, innerPath)
+    (savedPassword
+      ? apiReadArchiveImage(archivePath, innerPath, undefined, savedPassword)
+      : apiReadArchiveImage(archivePath, innerPath)
+    )
       .then((data) => {
         if (cancelled) return;
         const dataUrl = toImageDataUrl(data.mimeType, data.dataBase64);
@@ -111,7 +122,7 @@ const VirtualArchiveImageViewer: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [entryPath, archivePath, innerPath]);
+  }, [entryPath, archivePath, innerPath, savedPassword]);
 
   const handleZoomIn = () => {
     setFit(false);
@@ -207,15 +218,28 @@ const VirtualArchiveImageViewer: React.FC<{
             <span>{t.plugins.archiveImages.loadingImage}</span>
           </div>
         ) : loadError ? (
-          <div className="flex flex-col items-center justify-center text-center p-6 max-w-md bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-2.5">
-            <AlertCircle size={28} className="text-amber-400" />
-            <div className="text-xs font-semibold text-slate-200">
-              {t.plugins.archiveImages.imageLoadFailed}
-            </div>
-            <div className="text-[11px] text-slate-400 break-all leading-relaxed">
-              {loadError}
-            </div>
-          </div>
+          (() => {
+            const pwErr = classifyArchivePasswordError(loadError);
+            if (pwErr) {
+              return (
+                <ArchivePasswordPrompt
+                  invalid={pwErr === "invalid"}
+                  onUnlock={(pw) => setArchivePassword(archivePath, pw)}
+                />
+              );
+            }
+            return (
+              <div className="flex flex-col items-center justify-center text-center p-6 max-w-md bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-2.5">
+                <AlertCircle size={28} className="text-amber-400" />
+                <div className="text-xs font-semibold text-slate-200">
+                  {t.plugins.archiveImages.imageLoadFailed}
+                </div>
+                <div className="text-[11px] text-slate-400 break-all leading-relaxed">
+                  {loadError}
+                </div>
+              </div>
+            );
+          })()
         ) : src ? (
           <div
             className="relative transition-transform duration-100 ease-out flex items-center justify-center"
@@ -274,6 +298,10 @@ const ArchiveContainerCard: React.FC<{
   onNotify: (msg: string) => void;
 }> = ({ archivePath, extension, onNotify }) => {
   const { t, format } = useTranslation();
+  const archivePasswords = useAppStore((s) => s.archivePasswords);
+  const setArchivePassword = useAppStore((s) => s.setArchivePassword);
+  const savedPassword =
+    archivePasswords[normalizeArchivePasswordKey(archivePath)];
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -294,7 +322,10 @@ const ArchiveContainerCard: React.FC<{
     setTotalEntries(0);
     setImageCount(0);
 
-    apiListArchiveImages(archivePath)
+    (savedPassword
+      ? apiListArchiveImages(archivePath, savedPassword)
+      : apiListArchiveImages(archivePath)
+    )
       .then((res) => {
         if (cancelled) return;
         setArchiveFormat(res.format);
@@ -311,7 +342,7 @@ const ArchiveContainerCard: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [archivePath]);
+  }, [archivePath, savedPassword]);
 
   const handleOpenExternal = async () => {
     try {
@@ -332,6 +363,17 @@ const ArchiveContainerCard: React.FC<{
   }
 
   if (error) {
+    const pwErr = classifyArchivePasswordError(error);
+    if (pwErr) {
+      return (
+        <div className="flex-1 flex items-center justify-center p-4 bg-slate-950/70">
+          <ArchivePasswordPrompt
+            invalid={pwErr === "invalid"}
+            onUnlock={(pw) => setArchivePassword(archivePath, pw)}
+          />
+        </div>
+      );
+    }
     return (
       <div className="flex-1 flex items-center justify-center p-4 bg-slate-950/70">
         <div className="flex flex-col items-center text-center p-5 max-w-md bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-2.5">

@@ -153,6 +153,11 @@ export const zhTW: Translations = {
     empty: "此壓縮檔目錄沒有項目",
     loadFailed: "無法讀取壓縮檔內容",
     itemsCount: "共 {count} 項",
+    passwordRequiredTitle: "受密碼保護的壓縮檔",
+    passwordRequiredHint: "請輸入壓縮檔密碼以解鎖檢視與預覽（僅暫存於本次記憶體中，不會寫入設定檔）。",
+    passwordInvalidHint: "密碼錯誤，請重新輸入。",
+    passwordPlaceholder: "輸入壓縮檔密碼...",
+    unlockBtn: "解鎖",
   },
   contextMenu: {
     open: "進入此目錄",

@@ -354,6 +354,7 @@ interface AppStoreState {
   theme: ThemeMode;
   activePane: PaneId;
   archiveInspector: ArchiveInspectorState | null;
+  archivePasswords: Record<string, string>;
   dismissedArchivePath: string | null;
   showHiddenFiles: boolean;
   showPreviewPanel: boolean;
@@ -424,6 +425,8 @@ interface AppStoreState {
   navigateArchiveInspector: (virtualPath: string) => void;
   selectArchiveEntry: (entryPath: string | null) => void;
   closeArchiveInspector: (options?: { rememberDismissal?: boolean }) => void;
+  setArchivePassword: (archivePath: string, password: string) => void;
+  clearArchivePassword: (archivePath: string) => void;
   addTab: (pane: PaneId, path?: string, color?: string, forceNew?: boolean) => void;
   closeTab: (pane: PaneId, tabId: string) => void;
   closeOtherTabs: (pane: PaneId, keepTabId: string) => void;
@@ -461,6 +464,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   theme: "dark",
   activePane: "left",
   archiveInspector: null,
+  archivePasswords: {},
   dismissedArchivePath: null,
   showHiddenFiles: false,
   showPreviewPanel: true,
@@ -874,6 +878,26 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
                 ? state.archiveInspector.archivePath
                 : null,
           };
+        }),
+
+      setArchivePassword: (archivePath, password) =>
+        set((state) => {
+          const key = archivePath.replace(/\\/g, "/").trim().toLowerCase();
+          return {
+            archivePasswords: {
+              ...state.archivePasswords,
+              [key]: password,
+            },
+          };
+        }),
+
+      clearArchivePassword: (archivePath) =>
+        set((state) => {
+          const key = archivePath.replace(/\\/g, "/").trim().toLowerCase();
+          if (!(key in state.archivePasswords)) return state;
+          const next = { ...state.archivePasswords };
+          delete next[key];
+          return { archivePasswords: next };
         }),
 
       addTab: (pane, path, color = "none", forceNew = false) =>

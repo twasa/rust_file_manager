@@ -9,7 +9,8 @@ pub mod queue;
 pub mod system_ops;
 
 use archive_preview::{
-    list_archive_images, read_archive_image, ArchiveImageData, ArchiveImageListResult,
+    list_archive_images_with_password, read_archive_image_with_password, ArchiveImageData,
+    ArchiveImageListResult,
 };
 use batch_rename::{execute_batch_rename, preview_batch_rename, undo_batch_rename};
 use clipboard_ops::{get_system_clipboard_files, set_system_clipboard_files, ClipboardFilesResult};
@@ -19,7 +20,7 @@ use external_plugins::{
 };
 use fs_ops::{
     calculate_dir_stats, calculate_multi_item_stats, get_item_detailed_info, get_system_locations,
-    read_directory_cached, read_file_chunk, read_file_preview, FsCacheState,
+    read_directory_cached_with_password, read_file_chunk, read_file_preview, FsCacheState,
 };
 use logger::{
     diagnose_config_value, resolve_app_directory, resolve_log_directory, AppLogger, LogFormat,
@@ -37,8 +38,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use system_ops::{
-    compress_items_to_zip, compute_file_checksums, extract_archive_to_dir, open_terminal_in_dir,
-    open_with_system_default, reveal_in_os_shell, validate_safe_entry_name,
+    compress_items_to_zip, compute_file_checksums, extract_archive_to_dir_with_password,
+    open_terminal_in_dir, open_with_system_default, reveal_in_os_shell, validate_safe_entry_name,
 };
 use tauri::{Manager, State};
 
@@ -61,12 +62,15 @@ async fn cmd_read_directory(
     state: State<'_, AppState>,
     path: String,
     force_refresh: Option<bool>,
+    password: Option<String>,
 ) -> Result<DirectoryListing, String> {
     let cache = Arc::clone(&state.cache);
     let force = force_refresh.unwrap_or(false);
-    tokio::task::spawn_blocking(move || read_directory_cached(&cache, &path, force))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        read_directory_cached_with_password(&cache, &path, force, password.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -309,10 +313,15 @@ fn cmd_reveal_in_shell(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn cmd_list_archive_images(archive_path: String) -> Result<ArchiveImageListResult, String> {
-    tokio::task::spawn_blocking(move || list_archive_images(&archive_path))
-        .await
-        .map_err(|e| e.to_string())?
+async fn cmd_list_archive_images(
+    archive_path: String,
+    password: Option<String>,
+) -> Result<ArchiveImageListResult, String> {
+    tokio::task::spawn_blocking(move || {
+        list_archive_images_with_password(&archive_path, password.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -320,10 +329,13 @@ async fn cmd_read_archive_image(
     archive_path: String,
     entry_path: String,
     max_bytes: Option<u64>,
+    password: Option<String>,
 ) -> Result<ArchiveImageData, String> {
-    tokio::task::spawn_blocking(move || read_archive_image(&archive_path, &entry_path, max_bytes))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        read_archive_image_with_password(&archive_path, &entry_path, max_bytes, password.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -331,12 +343,15 @@ async fn cmd_extract_archive(
     state: State<'_, AppState>,
     archive_path: String,
     dest_dir: Option<String>,
+    password: Option<String>,
 ) -> Result<String, String> {
     let cache = Arc::clone(&state.cache);
     let archive_clone = archive_path.clone();
-    let out = tokio::task::spawn_blocking(move || extract_archive_to_dir(&archive_clone, dest_dir))
-        .await
-        .map_err(|e| e.to_string())??;
+    let out = tokio::task::spawn_blocking(move || {
+        extract_archive_to_dir_with_password(&archive_clone, dest_dir, password.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     if let Some(parent) = Path::new(&archive_path).parent() {
         cache.invalidate_path(parent);
     }

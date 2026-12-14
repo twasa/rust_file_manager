@@ -13,6 +13,37 @@ use zip::ZipArchive;
 /// Virtual path separator between an archive file path and an entry path inside it.
 pub const ARCHIVE_PATH_SEP: &str = "::";
 
+pub const ERR_ARCHIVE_PASSWORD_REQUIRED: &str = "ARCHIVE_PASSWORD_REQUIRED";
+pub const ERR_ARCHIVE_INVALID_PASSWORD: &str = "ARCHIVE_INVALID_PASSWORD";
+
+pub fn format_archive_password_error(has_password: bool, detail: &str) -> String {
+    if has_password {
+        format!(
+            "{}: Incorrect archive password ({})",
+            ERR_ARCHIVE_INVALID_PASSWORD, detail
+        )
+    } else {
+        format!(
+            "{}: Archive is password-protected ({})",
+            ERR_ARCHIVE_PASSWORD_REQUIRED, detail
+        )
+    }
+}
+
+fn normalize_password(password: Option<&str>) -> Option<&str> {
+    password.filter(|p| !p.is_empty())
+}
+
+fn is_password_error_message(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("password")
+        || lower.contains("encrypt")
+        || lower.contains("missingpassword")
+        || lower.contains("badpassword")
+        || lower.contains("wrong key")
+        || lower.contains("decrypt")
+}
+
 /// Parse a virtual archive path (`<archive_path>::<inner_rel_path>`).
 /// Returns `Some((archive_path, normalized_inner_dir))` only when the left-hand side is a supported archive format.
 pub fn parse_virtual_archive_path(raw_path: &str) -> Option<(String, String)> {
@@ -339,9 +370,21 @@ fn list_tar_images<R: Read>(
 fn list_7z_images(
     archive: &Path,
     max_entries: usize,
+    password: Option<&str>,
 ) -> Result<(usize, Vec<ArchiveImageEntry>), String> {
-    let reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
-        .map_err(|e| format!("Failed to open 7z archive: {}", e))?;
+    let pw = normalize_password(password);
+    let sz_pw = match pw {
+        Some(p) => sevenz_rust2::Password::from(p),
+        None => sevenz_rust2::Password::empty(),
+    };
+    let reader = sevenz_rust2::ArchiveReader::open(archive, sz_pw).map_err(|e| {
+        let msg = e.to_string();
+        if is_password_error_message(&msg) {
+            format_archive_password_error(pw.is_some(), &msg)
+        } else {
+            format!("Failed to open 7z archive: {}", msg)
+        }
+    })?;
 
     let files = &reader.archive().files;
     let total_entries = files.len();
@@ -368,10 +411,21 @@ fn list_7z_images(
 fn list_rar_images(
     archive: &Path,
     max_entries: usize,
+    password: Option<&str>,
 ) -> Result<(usize, Vec<ArchiveImageEntry>), String> {
-    let open = unrar::Archive::new(archive)
-        .open_for_listing()
-        .map_err(|e| format!("Failed to open RAR archive: {}", e))?;
+    let pw = normalize_password(password);
+    let rar_archive = match pw {
+        Some(p) => unrar::Archive::with_password(archive, p),
+        None => unrar::Archive::new(archive),
+    };
+    let open = rar_archive.open_for_listing().map_err(|e| {
+        let msg = e.to_string();
+        if is_password_error_message(&msg) {
+            format_archive_password_error(pw.is_some(), &msg)
+        } else {
+            format!("Failed to open RAR archive: {}", msg)
+        }
+    })?;
 
     let mut total_entries = 0usize;
     let mut images = Vec::new();
@@ -384,7 +438,14 @@ fn list_rar_images(
                 max_entries
             ));
         }
-        let entry = entry_res.map_err(|e| format!("Failed to inspect RAR entry: {}", e))?;
+        let entry = entry_res.map_err(|e| {
+            let msg = e.to_string();
+            if is_password_error_message(&msg) {
+                format_archive_password_error(pw.is_some(), &msg)
+            } else {
+                format!("Failed to inspect RAR entry: {}", msg)
+            }
+        })?;
         if !entry.is_file() {
             continue;
         }
@@ -421,6 +482,7 @@ fn list_all_archive_items(
     archive: &Path,
     format: ArchiveFormat,
     max_entries: usize,
+    password: Option<&str>,
 ) -> Result<Vec<RawArchiveItem>, String> {
     let mut items = Vec::new();
     match format {
@@ -505,9 +567,19 @@ fn list_all_archive_items(
             }
         }
         ArchiveFormat::SevenZip => {
-            let reader =
-                sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
-                    .map_err(|e| format!("Failed to open 7z archive: {}", e))?;
+            let pw = normalize_password(password);
+            let sz_pw = match pw {
+                Some(p) => sevenz_rust2::Password::from(p),
+                None => sevenz_rust2::Password::empty(),
+            };
+            let reader = sevenz_rust2::ArchiveReader::open(archive, sz_pw).map_err(|e| {
+                let msg = e.to_string();
+                if is_password_error_message(&msg) {
+                    format_archive_password_error(pw.is_some(), &msg)
+                } else {
+                    format!("Failed to open 7z archive: {}", msg)
+                }
+            })?;
             let files = &reader.archive().files;
             if files.len() > max_entries {
                 return Err(format!(
@@ -525,9 +597,19 @@ fn list_all_archive_items(
             }
         }
         ArchiveFormat::Rar => {
-            let open = unrar::Archive::new(archive)
-                .open_for_listing()
-                .map_err(|e| format!("Failed to open RAR archive: {}", e))?;
+            let pw = normalize_password(password);
+            let rar_archive = match pw {
+                Some(p) => unrar::Archive::with_password(archive, p),
+                None => unrar::Archive::new(archive),
+            };
+            let open = rar_archive.open_for_listing().map_err(|e| {
+                let msg = e.to_string();
+                if is_password_error_message(&msg) {
+                    format_archive_password_error(pw.is_some(), &msg)
+                } else {
+                    format!("Failed to open RAR archive: {}", msg)
+                }
+            })?;
             let mut count = 0usize;
             for entry_res in open {
                 count += 1;
@@ -537,8 +619,14 @@ fn list_all_archive_items(
                         max_entries
                     ));
                 }
-                let entry =
-                    entry_res.map_err(|e| format!("Failed to inspect RAR entry: {}", e))?;
+                let entry = entry_res.map_err(|e| {
+                    let msg = e.to_string();
+                    if is_password_error_message(&msg) {
+                        format_archive_password_error(pw.is_some(), &msg)
+                    } else {
+                        format!("Failed to inspect RAR entry: {}", msg)
+                    }
+                })?;
                 let is_dir = entry.is_directory();
                 let is_file = entry.is_file();
                 if !is_dir && !is_file {
@@ -560,6 +648,14 @@ pub fn read_archive_directory(
     archive_path: &str,
     inner_dir: &str,
 ) -> Result<DirectoryListing, String> {
+    read_archive_directory_with_password(archive_path, inner_dir, None)
+}
+
+pub fn read_archive_directory_with_password(
+    archive_path: &str,
+    inner_dir: &str,
+    password: Option<&str>,
+) -> Result<DirectoryListing, String> {
     let start = Instant::now();
     let archive = Path::new(archive_path);
     if !archive.is_file() {
@@ -578,7 +674,7 @@ pub fn read_archive_directory(
         format!("{}/", clean_inner)
     };
 
-    let items = list_all_archive_items(archive, format, MAX_ARCHIVE_SCAN_ENTRIES)?;
+    let items = list_all_archive_items(archive, format, MAX_ARCHIVE_SCAN_ENTRIES, password)?;
 
     let mut child_dirs: BTreeSet<String> = BTreeSet::new();
     let mut child_files: BTreeMap<String, (String, u64)> = BTreeMap::new();
@@ -695,12 +791,20 @@ pub fn read_archive_directory(
 
 /// List all previewable image entries inside a supported archive without extracting to disk.
 pub fn list_archive_images(archive_path: &str) -> Result<ArchiveImageListResult, String> {
-    list_archive_images_with_limit(archive_path, MAX_ARCHIVE_SCAN_ENTRIES)
+    list_archive_images_with_password(archive_path, None)
+}
+
+pub fn list_archive_images_with_password(
+    archive_path: &str,
+    password: Option<&str>,
+) -> Result<ArchiveImageListResult, String> {
+    list_archive_images_with_limit(archive_path, MAX_ARCHIVE_SCAN_ENTRIES, password)
 }
 
 pub fn list_archive_images_with_limit(
     archive_path: &str,
     max_entries: usize,
+    password: Option<&str>,
 ) -> Result<ArchiveImageListResult, String> {
     let archive = Path::new(archive_path);
     if !archive.is_file() {
@@ -723,8 +827,8 @@ pub fn list_archive_images_with_limit(
                 .map_err(|e| format!("Failed to open tar.gz archive: {}", e))?;
             list_tar_images(GzDecoder::new(file), max_entries)?
         }
-        ArchiveFormat::SevenZip => list_7z_images(archive, max_entries)?,
-        ArchiveFormat::Rar => list_rar_images(archive, max_entries)?,
+        ArchiveFormat::SevenZip => list_7z_images(archive, max_entries, password)?,
+        ArchiveFormat::Rar => list_rar_images(archive, max_entries, password)?,
     };
 
     images.sort_by(|a, b| natural_cmp(&a.entry_path, &b.entry_path));
@@ -741,49 +845,81 @@ fn read_zip_image_bytes(
     archive: &Path,
     target_normalized: &str,
     max_bytes: u64,
+    password: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     let file = File::open(archive).map_err(|e| format!("Failed to open zip archive: {}", e))?;
     let mut zip = ZipArchive::new(file)
         .map_err(|e| format!("Failed to parse zip archive: {}", e))?;
+    let pw = normalize_password(password);
 
+    let mut matched: Option<(usize, bool, u64)> = None;
     for i in 0..zip.len() {
-        let mut entry = zip.by_index(i).map_err(|e| {
-            let msg = e.to_string();
-            if msg.to_ascii_lowercase().contains("password")
-                || msg.to_ascii_lowercase().contains("encrypted")
-            {
-                "Archive entry is password-protected and cannot be previewed".to_string()
-            } else {
-                format!("Failed to read zip entry: {}", msg)
-            }
-        })?;
-        if entry.is_dir() {
+        let raw = zip
+            .by_index_raw(i)
+            .map_err(|e| format!("Failed to inspect zip entry: {}", e))?;
+        if raw.is_dir() {
             continue;
         }
-        if let Some(mode) = entry.unix_mode() {
+        if let Some(mode) = raw.unix_mode() {
             if (mode & 0o170000) == 0o120000 {
                 continue;
             }
         }
-        let Ok(raw_name) = entry.name() else {
+        let Ok(raw_name) = raw.name() else {
             continue;
         };
         if normalize_entry_path(&raw_name) == target_normalized {
-            if entry.size() > max_bytes {
-                return Err(format!(
-                    "Image exceeds per-entry preview limit ({} > {} bytes)",
-                    entry.size(),
-                    max_bytes
-                ));
-            }
-            return read_bounded_bytes(&mut entry, max_bytes);
+            matched = Some((i, raw.encrypted(), raw.size()));
+            break;
         }
     }
 
-    Err(format!(
-        "Image entry not found in archive: {}",
-        target_normalized
-    ))
+    let Some((idx, is_encrypted, declared_size)) = matched else {
+        return Err(format!(
+            "Image entry not found in archive: {}",
+            target_normalized
+        ));
+    };
+
+    if declared_size > max_bytes {
+        return Err(format!(
+            "Image exceeds per-entry preview limit ({} > {} bytes)",
+            declared_size, max_bytes
+        ));
+    }
+
+    if is_encrypted {
+        let Some(pass) = pw else {
+            return Err(format_archive_password_error(false, "ZIP entry is encrypted"));
+        };
+        let mut entry = zip.by_index_decrypt(idx, pass.as_bytes()).map_err(|e| {
+            let msg = e.to_string();
+            if matches!(e, zip::result::ZipError::InvalidPassword)
+                || is_password_error_message(&msg)
+            {
+                format_archive_password_error(true, &msg)
+            } else {
+                format!("Failed to decrypt zip entry: {}", msg)
+            }
+        })?;
+        read_bounded_bytes(&mut entry, max_bytes).map_err(|e| {
+            let lower = e.to_ascii_lowercase();
+            if lower.contains("crc")
+                || lower.contains("invalid")
+                || lower.contains("corrupt")
+                || is_password_error_message(&e)
+            {
+                format_archive_password_error(true, &e)
+            } else {
+                e
+            }
+        })
+    } else {
+        let mut entry = zip
+            .by_index(idx)
+            .map_err(|e| format!("Failed to read zip entry: {}", e))?;
+        read_bounded_bytes(&mut entry, max_bytes)
+    }
 }
 
 fn read_tar_image_bytes<R: Read>(
@@ -829,9 +965,21 @@ fn read_7z_image_bytes(
     archive: &Path,
     target_normalized: &str,
     max_bytes: u64,
+    password: Option<&str>,
 ) -> Result<Vec<u8>, String> {
-    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
-        .map_err(|e| format!("Failed to open 7z archive: {}", e))?;
+    let pw = normalize_password(password);
+    let sz_pw = match pw {
+        Some(p) => sevenz_rust2::Password::from(p),
+        None => sevenz_rust2::Password::empty(),
+    };
+    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sz_pw).map_err(|e| {
+        let msg = e.to_string();
+        if is_password_error_message(&msg) {
+            format_archive_password_error(pw.is_some(), &msg)
+        } else {
+            format!("Failed to open 7z archive: {}", msg)
+        }
+    })?;
 
     let matched_meta = reader
         .archive()
@@ -871,15 +1019,19 @@ fn read_7z_image_bytes(
     });
 
     if let Some(res) = extracted {
-        return res;
+        return res.map_err(|e| {
+            if is_password_error_message(&e) || e.to_ascii_lowercase().contains("crc") {
+                format_archive_password_error(pw.is_some(), &e)
+            } else {
+                e
+            }
+        });
     }
 
     if let Err(e) = iter_res {
         let msg = e.to_string();
-        if msg.to_ascii_lowercase().contains("password")
-            || msg.to_ascii_lowercase().contains("encrypt")
-        {
-            return Err("Archive entry is password-protected and cannot be previewed".to_string());
+        if is_password_error_message(&msg) || msg.to_ascii_lowercase().contains("crc") {
+            return Err(format_archive_password_error(pw.is_some(), &msg));
         }
         return Err(format!("Failed to read 7z entry: {}", msg));
     }
@@ -894,23 +1046,37 @@ fn read_rar_image_bytes(
     archive: &Path,
     target_normalized: &str,
     max_bytes: u64,
+    password: Option<&str>,
 ) -> Result<Vec<u8>, String> {
-    let mut open = unrar::Archive::new(archive)
-        .open_for_processing()
-        .map_err(|e| format!("Failed to open RAR archive: {}", e))?;
+    let pw = normalize_password(password);
+    let rar_archive = match pw {
+        Some(p) => unrar::Archive::with_password(archive, p),
+        None => unrar::Archive::new(archive),
+    };
+    let mut open = rar_archive.open_for_processing().map_err(|e| {
+        let msg = e.to_string();
+        if is_password_error_message(&msg) {
+            format_archive_password_error(pw.is_some(), &msg)
+        } else {
+            format!("Failed to open RAR archive: {}", msg)
+        }
+    })?;
 
-    while let Some(header) = open
-        .read_header()
-        .map_err(|e| format!("Failed to read RAR entry header: {}", e))?
-    {
+    while let Some(header) = open.read_header().map_err(|e| {
+        let msg = e.to_string();
+        if is_password_error_message(&msg) {
+            format_archive_password_error(pw.is_some(), &msg)
+        } else {
+            format!("Failed to read RAR entry header: {}", msg)
+        }
+    })? {
         let entry = header.entry();
         if entry.is_file() {
             let raw_path = entry.filename.to_string_lossy().to_string();
             if normalize_entry_path(&raw_path) == target_normalized {
-                if entry.is_encrypted() {
-                    return Err(
-                        "Archive entry is password-protected and cannot be previewed".to_string(),
-                    );
+                let is_encrypted = entry.is_encrypted();
+                if is_encrypted && pw.is_none() {
+                    return Err(format_archive_password_error(false, "RAR entry is encrypted"));
                 }
                 if entry.unpacked_size > max_bytes {
                     return Err(format!(
@@ -918,9 +1084,14 @@ fn read_rar_image_bytes(
                         entry.unpacked_size, max_bytes
                     ));
                 }
-                let (data, _next) = header
-                    .read()
-                    .map_err(|e| format!("Failed to read RAR image data: {}", e))?;
+                let (data, _next) = header.read().map_err(|e| {
+                    let msg = e.to_string();
+                    if is_encrypted || is_password_error_message(&msg) {
+                        format_archive_password_error(pw.is_some(), &msg)
+                    } else {
+                        format!("Failed to read RAR image data: {}", msg)
+                    }
+                })?;
                 if data.len() as u64 > max_bytes {
                     return Err(format!(
                         "Image exceeds per-entry preview limit ({} bytes)",
@@ -946,6 +1117,15 @@ pub fn read_archive_image(
     archive_path: &str,
     entry_path: &str,
     max_bytes: Option<u64>,
+) -> Result<ArchiveImageData, String> {
+    read_archive_image_with_password(archive_path, entry_path, max_bytes, None)
+}
+
+pub fn read_archive_image_with_password(
+    archive_path: &str,
+    entry_path: &str,
+    max_bytes: Option<u64>,
+    password: Option<&str>,
 ) -> Result<ArchiveImageData, String> {
     let archive = Path::new(archive_path);
     if !archive.is_file() {
@@ -977,7 +1157,7 @@ pub fn read_archive_image(
         .clamp(1, HARD_MAX_ARCHIVE_IMAGE_BYTES);
 
     let bytes = match format {
-        ArchiveFormat::Zip => read_zip_image_bytes(archive, &normalized_target, limit)?,
+        ArchiveFormat::Zip => read_zip_image_bytes(archive, &normalized_target, limit, password)?,
         ArchiveFormat::Tar => {
             let file =
                 File::open(archive).map_err(|e| format!("Failed to open tar archive: {}", e))?;
@@ -988,8 +1168,8 @@ pub fn read_archive_image(
                 .map_err(|e| format!("Failed to open tar.gz archive: {}", e))?;
             read_tar_image_bytes(GzDecoder::new(file), &normalized_target, limit)?
         }
-        ArchiveFormat::SevenZip => read_7z_image_bytes(archive, &normalized_target, limit)?,
-        ArchiveFormat::Rar => read_rar_image_bytes(archive, &normalized_target, limit)?,
+        ArchiveFormat::SevenZip => read_7z_image_bytes(archive, &normalized_target, limit, password)?,
+        ArchiveFormat::Rar => read_rar_image_bytes(archive, &normalized_target, limit, password)?,
     };
 
     let size = bytes.len() as u64;
@@ -1265,6 +1445,87 @@ mod tests {
         // Missing entry must fail fast
         let err_missing = read_archive_image(&zip_path.to_string_lossy(), "missing.png", None).unwrap_err();
         assert!(err_missing.contains("not found"), "unexpected error: {}", err_missing);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_encrypted_aes_zip_preview_and_extraction_with_password() {
+        let dir = temp_test_dir("aes_zip");
+        let zip_path = dir.join("secret.zip");
+        let png_bytes = b"\x89PNG\r\n\x1a\nSECRET_IMAGE_BYTES";
+
+        {
+            let file = File::create(&zip_path).unwrap();
+            let mut writer = ZipWriter::new(file);
+            let opts = SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated)
+                .with_aes_encryption(zip::AesMode::Aes256, "s3cr3t!");
+            writer.start_file("album/cover.png", opts).unwrap();
+            writer.write_all(png_bytes).unwrap();
+            writer.finish().unwrap();
+        }
+
+        // Listing works even without password for standard ZIP
+        let listed = list_archive_images(&zip_path.to_string_lossy()).unwrap();
+        assert_eq!(listed.images.len(), 1);
+        assert_eq!(listed.images[0].entry_path, "album/cover.png");
+
+        // Reading without password returns ARCHIVE_PASSWORD_REQUIRED
+        let err_req = read_archive_image(&zip_path.to_string_lossy(), "album/cover.png", None)
+            .unwrap_err();
+        assert!(
+            err_req.starts_with(ERR_ARCHIVE_PASSWORD_REQUIRED),
+            "expected PASSWORD_REQUIRED, got: {}",
+            err_req
+        );
+
+        // Reading with wrong password returns ARCHIVE_INVALID_PASSWORD
+        let err_bad = read_archive_image_with_password(
+            &zip_path.to_string_lossy(),
+            "album/cover.png",
+            None,
+            Some("wrong-pass"),
+        )
+        .unwrap_err();
+        assert!(
+            err_bad.starts_with(ERR_ARCHIVE_INVALID_PASSWORD),
+            "expected INVALID_PASSWORD, got: {}",
+            err_bad
+        );
+
+        // Reading with correct password succeeds
+        let ok = read_archive_image_with_password(
+            &zip_path.to_string_lossy(),
+            "album/cover.png",
+            None,
+            Some("s3cr3t!"),
+        )
+        .unwrap();
+        assert_eq!(ok.data_base64, encode_base64(png_bytes));
+
+        // Extraction without password fails with ARCHIVE_PASSWORD_REQUIRED
+        let out_dir = dir.join("out");
+        let ext_req = crate::system_ops::extract_archive_to_dir_with_password(
+            &zip_path.to_string_lossy(),
+            Some(out_dir.to_string_lossy().to_string()),
+            None,
+        )
+        .unwrap_err();
+        assert!(
+            ext_req.starts_with(ERR_ARCHIVE_PASSWORD_REQUIRED),
+            "expected PASSWORD_REQUIRED on extract, got: {}",
+            ext_req
+        );
+
+        // Extraction with correct password succeeds
+        crate::system_ops::extract_archive_to_dir_with_password(
+            &zip_path.to_string_lossy(),
+            Some(out_dir.to_string_lossy().to_string()),
+            Some("s3cr3t!"),
+        )
+        .unwrap();
+        assert_eq!(fs::read(out_dir.join("album/cover.png")).unwrap(), png_bytes);
 
         let _ = fs::remove_dir_all(&dir);
     }

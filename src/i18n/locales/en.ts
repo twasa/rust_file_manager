@@ -153,6 +153,11 @@ export const en: Translations = {
     empty: "This archive folder is empty",
     loadFailed: "Unable to read archive contents",
     itemsCount: "{count} item(s)",
+    passwordRequiredTitle: "Password-Protected Archive",
+    passwordRequiredHint: "Enter the archive password to unlock browsing and preview (kept in memory for this session only).",
+    passwordInvalidHint: "Incorrect password. Please try again.",
+    passwordPlaceholder: "Enter archive password...",
+    unlockBtn: "Unlock",
   },
   contextMenu: {
     open: "Open",

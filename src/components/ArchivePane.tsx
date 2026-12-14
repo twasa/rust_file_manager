@@ -12,7 +12,12 @@ import { useAppStore } from "../store/useAppStore";
 import { useTranslation } from "../i18n";
 import { formatBytes } from "../utils/formatters";
 import { FileEntryIcon } from "./FileEntryIcon";
-import { parseVirtualArchivePath } from "../../plugins/archive-images/archiveImageUtils";
+import { ArchivePasswordPrompt } from "./ArchivePasswordPrompt";
+import {
+  classifyArchivePasswordError,
+  normalizeArchivePasswordKey,
+  parseVirtualArchivePath,
+} from "../../plugins/archive-images/archiveImageUtils";
 import type { FileEntry } from "../types";
 
 interface ArchivePaneProps {
@@ -28,6 +33,8 @@ function getArchiveDisplayName(archivePath: string): string {
 export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => {
   const { t, format } = useTranslation();
   const archiveInspector = useAppStore((s) => s.archiveInspector);
+  const archivePasswords = useAppStore((s) => s.archivePasswords);
+  const setArchivePassword = useAppStore((s) => s.setArchivePassword);
   const navigateArchiveInspector = useAppStore((s) => s.navigateArchiveInspector);
   const selectArchiveEntry = useAppStore((s) => s.selectArchiveEntry);
   const closeArchiveInspector = useAppStore((s) => s.closeArchiveInspector);
@@ -42,6 +49,9 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
   const currentPath = archiveInspector?.currentPath || "";
   const archivePath = archiveInspector?.archivePath || "";
   const selectedEntryPath = archiveInspector?.selectedEntryPath || null;
+  const savedPassword = archivePath
+    ? archivePasswords[normalizeArchivePasswordKey(archivePath)]
+    : undefined;
 
   useEffect(() => {
     setFilterQuery("");
@@ -58,7 +68,7 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
     setLoading(true);
     setError(null);
 
-    apiReadDirectory(currentPath, false)
+    apiReadDirectory(currentPath, Boolean(savedPassword), savedPassword)
       .then((listing) => {
         if (cancelled) return;
         const sorted = [...listing.entries].sort((a, b) => {
@@ -83,7 +93,7 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
     return () => {
       cancelled = true;
     };
-  }, [currentPath, onEntriesLoaded]);
+  }, [currentPath, savedPassword, onEntriesLoaded]);
 
   useEffect(() => {
     return () => {
@@ -281,13 +291,28 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
             <span>{t.archivePane.loading}</span>
           </div>
         ) : error ? (
-          <div className="m-3 p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-amber-400 font-medium">
-              <AlertCircle size={14} />
-              <span>{t.archivePane.loadFailed}</span>
-            </div>
-            <div className="text-[11px] text-slate-400 break-all">{error}</div>
-          </div>
+          (() => {
+            const pwErr = classifyArchivePasswordError(error);
+            if (pwErr && archivePath) {
+              return (
+                <div className="flex items-center justify-center p-2">
+                  <ArchivePasswordPrompt
+                    invalid={pwErr === "invalid"}
+                    onUnlock={(pw) => setArchivePassword(archivePath, pw)}
+                  />
+                </div>
+              );
+            }
+            return (
+              <div className="m-3 p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-amber-400 font-medium">
+                  <AlertCircle size={14} />
+                  <span>{t.archivePane.loadFailed}</span>
+                </div>
+                <div className="text-[11px] text-slate-400 break-all">{error}</div>
+              </div>
+            );
+          })()
         ) : filteredEntries.length === 0 ? (
           <div className="h-full flex items-center justify-center text-xs text-slate-500 p-4 text-center">
             {t.archivePane.empty}

@@ -152,4 +152,48 @@ describe("ArchivePane integration", () => {
     const mainTab = useAppStore.getState().panes.left.tabs[0];
     expect(mainTab.path).toBe("C:/Users/tester/Downloads");
   });
+
+  it("prompts for password on encrypted archive, handles wrong password, and unlocks on correct password", async () => {
+    useAppStore.getState().setLanguage("en");
+    const unlockedListing: DirectoryListing = {
+      path: "D:/comics/locked.7z::",
+      parentPath: null,
+      entries: [makeEntry("secret.png", "D:/comics/locked.7z::secret.png", false, "image", "png")],
+      totalFiles: 1,
+      totalDirs: 0,
+      totalSize: 2048,
+      fromCache: false,
+      elapsedMs: 3,
+    };
+
+    mockReadDirectory.mockImplementation(async (_p, _force, password) => {
+      if (!password) {
+        throw new Error("ARCHIVE_PASSWORD_REQUIRED: Archive is password-protected");
+      }
+      if (password !== "open-sesame") {
+        throw new Error("ARCHIVE_INVALID_PASSWORD: Incorrect archive password");
+      }
+      return unlockedListing;
+    });
+
+    useAppStore.getState().openArchiveInspector("D:/comics/locked.7z");
+    render(<ArchivePane onEntriesLoaded={vi.fn()} />);
+
+    const input = await screen.findByTestId("archive-password-input");
+    fireEvent.change(input, { target: { value: "wrong" } });
+    fireEvent.submit(screen.getByTestId("archive-password-form"));
+
+    expect(
+      await screen.findByText("Incorrect password. Please try again.")
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByTestId("archive-password-input"), {
+      target: { value: "open-sesame" },
+    });
+    fireEvent.submit(screen.getByTestId("archive-password-form"));
+
+    await waitFor(() => {
+      expect(screen.getByText("secret.png")).toBeTruthy();
+    });
+  });
 });

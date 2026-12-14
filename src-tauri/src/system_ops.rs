@@ -337,6 +337,7 @@ fn extract_zip_with_limits(
     out_dir: &Path,
     max_entries: usize,
     max_total_bytes: u64,
+    password: Option<&str>,
 ) -> Result<(), String> {
     let file = File::open(archive).map_err(|e| format!("Failed to open zip archive: {}", e))?;
     let mut zip = ZipArchive::new(file)
@@ -356,11 +357,35 @@ fn extract_zip_with_limits(
         .map_err(|e| format!("Failed to canonicalize extraction directory: {}", e))?;
 
     let mut total_written: u64 = 0;
+    let pw = password.filter(|p| !p.is_empty());
 
     for i in 0..zip.len() {
-        let mut entry = zip
-            .by_index(i)
-            .map_err(|e| format!("Failed to read zip entry #{}: {}", i, e))?;
+        let is_encrypted = zip
+            .by_index_raw(i)
+            .map_err(|e| format!("Failed to inspect zip entry #{}: {}", i, e))?
+            .encrypted();
+
+        let mut entry = if is_encrypted {
+            let Some(pass) = pw else {
+                return Err(crate::archive_preview::format_archive_password_error(
+                    false,
+                    "ZIP entry is encrypted",
+                ));
+            };
+            zip.by_index_decrypt(i, pass.as_bytes()).map_err(|e| {
+                let msg = e.to_string();
+                if matches!(e, zip::result::ZipError::InvalidPassword)
+                    || msg.to_ascii_lowercase().contains("password")
+                {
+                    crate::archive_preview::format_archive_password_error(true, &msg)
+                } else {
+                    format!("Failed to decrypt zip entry #{}: {}", i, msg)
+                }
+            })?
+        } else {
+            zip.by_index(i)
+                .map_err(|e| format!("Failed to read zip entry #{}: {}", i, e))?
+        };
 
         let raw_name = entry
             .name()
@@ -510,6 +535,22 @@ pub fn extract_archive_with_limits(
     max_entries: usize,
     max_total_bytes: u64,
 ) -> Result<String, String> {
+    extract_archive_with_limits_and_password(
+        archive_path,
+        dest_dir,
+        max_entries,
+        max_total_bytes,
+        None,
+    )
+}
+
+pub fn extract_archive_with_limits_and_password(
+    archive_path: &str,
+    dest_dir: Option<String>,
+    max_entries: usize,
+    max_total_bytes: u64,
+    password: Option<&str>,
+) -> Result<String, String> {
     let archive = PathBuf::from(archive_path);
     if !archive.is_file() {
         return Err("Archive file does not exist".to_string());
@@ -546,8 +587,8 @@ pub fn extract_archive_with_limits(
         _ => parent.join(safe_stem),
     };
 
-    if file_name_lower.ends_with(".zip") {
-        extract_zip_with_limits(&archive, &out_dir, max_entries, max_total_bytes)?;
+    if file_name_lower.ends_with(".zip") || file_name_lower.ends_with(".cbz") {
+        extract_zip_with_limits(&archive, &out_dir, max_entries, max_total_bytes, password)?;
     } else if file_name_lower.ends_with(".tar.gz") || file_name_lower.ends_with(".tgz") {
         let file = File::open(&archive).map_err(|e| format!("Failed to open archive: {}", e))?;
         let decoder = GzDecoder::new(file);
@@ -566,11 +607,20 @@ pub fn extract_archive_with_limits(
 
 /// 跨平台安全解壓縮入口（套用預設 Zip Bomb 上限）
 pub fn extract_archive_to_dir(archive_path: &str, dest_dir: Option<String>) -> Result<String, String> {
-    extract_archive_with_limits(
+    extract_archive_to_dir_with_password(archive_path, dest_dir, None)
+}
+
+pub fn extract_archive_to_dir_with_password(
+    archive_path: &str,
+    dest_dir: Option<String>,
+    password: Option<&str>,
+) -> Result<String, String> {
+    extract_archive_with_limits_and_password(
         archive_path,
         dest_dir,
         MAX_ARCHIVE_ENTRIES,
         MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+        password,
     )
 }
 

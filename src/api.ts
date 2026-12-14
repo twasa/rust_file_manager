@@ -62,7 +62,8 @@ export async function apiGetSystemLocations(): Promise<SystemLocations> {
 
 export async function apiReadDirectory(
   path: string,
-  forceRefresh = false
+  forceRefresh = false,
+  password?: string
 ): Promise<DirectoryListing> {
   if (!isTauriRuntime()) {
     return {
@@ -79,6 +80,7 @@ export async function apiReadDirectory(
   return invoke<DirectoryListing>("cmd_read_directory", {
     path,
     forceRefresh,
+    password: password ?? null,
   });
 }
 
@@ -267,7 +269,8 @@ export async function apiRevealInShell(path: string): Promise<void> {
 }
 
 export async function apiListArchiveImages(
-  archivePath: string
+  archivePath: string,
+  password?: string
 ): Promise<ArchiveImageListResult> {
   if (!isTauriRuntime()) {
     return {
@@ -279,26 +282,34 @@ export async function apiListArchiveImages(
   }
   return invoke<ArchiveImageListResult>("cmd_list_archive_images", {
     archivePath,
+    password: password ?? null,
   });
 }
 
 export async function apiReadArchiveImage(
   archivePath: string,
   entryPath: string,
-  maxBytes?: number
+  maxBytes?: number,
+  password?: string
 ): Promise<ArchiveImageData> {
   return invoke<ArchiveImageData>("cmd_read_archive_image", {
     archivePath,
     entryPath,
     maxBytes: maxBytes ?? null,
+    password: password ?? null,
   });
 }
 
 export async function apiExtractArchive(
   archivePath: string,
-  destDir?: string
+  destDir?: string,
+  password?: string
 ): Promise<string> {
-  return invoke<string>("cmd_extract_archive", { archivePath, destDir });
+  return invoke<string>("cmd_extract_archive", {
+    archivePath,
+    destDir,
+    password: password ?? null,
+  });
 }
 
 export async function apiCompressToZip(

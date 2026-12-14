@@ -125,3 +125,27 @@ export function putLruCache<K, V>(cache: Map<K, V>, key: K, value: V, maxEntries
     cache.delete(oldestKey);
   }
 }
+
+export function normalizeArchivePasswordKey(archivePath: string): string {
+  return archivePath.replace(/\\/g, "/").trim().toLowerCase();
+}
+
+export type ArchivePasswordErrorKind = "required" | "invalid" | null;
+
+export function classifyArchivePasswordError(err: unknown): ArchivePasswordErrorKind {
+  const msg = String(err ?? "");
+  if (msg.includes("ARCHIVE_INVALID_PASSWORD")) {
+    return "invalid";
+  }
+  if (msg.includes("ARCHIVE_PASSWORD_REQUIRED")) {
+    return "required";
+  }
+  const lower = msg.toLowerCase();
+  if (lower.includes("incorrect archive password") || lower.includes("invalid password")) {
+    return "invalid";
+  }
+  if (lower.includes("password-protected") || lower.includes("password required")) {
+    return "required";
+  }
+  return null;
+}
