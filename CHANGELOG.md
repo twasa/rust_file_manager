@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-15
+
 ### Fixed
 - **Password-Protected Archive Browsing, Image Preview & Extraction** (`src-tauri/Cargo.toml`, `src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src-tauri/src/system_ops.rs`, `src-tauri/src/lib.rs`, `src/components/ArchivePasswordPrompt.tsx`, `src/components/ArchivePane.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`):
   - Enabled `zip` `aes-crypto` feature so password-protected `.zip` / `.cbz` archives (both ZipCrypto and WinZip AES-128/256) decrypt cleanly alongside password-protected `.7z` / `.cb7` and `.rar` / `.cbr` archives.
