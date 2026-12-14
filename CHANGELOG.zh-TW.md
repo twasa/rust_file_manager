@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-15
+
 ### Fixed
 - **支援受密碼保護的壓縮檔瀏覽、圖片預覽與解壓縮** (`src-tauri/Cargo.toml`, `src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src-tauri/src/system_ops.rs`, `src-tauri/src/lib.rs`, `src/components/ArchivePasswordPrompt.tsx`, `src/components/ArchivePane.tsx`, `plugins/archive-images/ArchiveImagePreviewComponent.tsx`):
   - 啟用 `zip` crate 的 `aes-crypto` 功能，完整支援加密 `.zip` / `.cbz`（包含 ZipCrypto 與 WinZip AES-128/256），並同步支援加密 `.7z` / `.cb7` 與 `.rar` / `.cbr` 壓縮檔。
