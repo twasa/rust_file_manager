@@ -6,7 +6,11 @@ import { useAppStore } from "../store/useAppStore";
 import * as api from "../api";
 import { pluginRegistry } from "./registry";
 import "./builtin";
-import { applyExternalPluginScanResult } from "./externalHost";
+import {
+  applyExternalPluginScanResult,
+  installExternalPluginFromDialog,
+  uninstallExternalPlugin,
+} from "./externalHost";
 import { EXTERNAL_PLUGIN_PROTOCOL } from "./ExternalPluginFrame";
 import type { ExternalPluginDescriptor, FileEntry } from "../types";
 
@@ -221,5 +225,29 @@ describe("External Plugin Host & Sandboxed Iframe Integration", () => {
 
     fireEvent.click(screen.getByText("Open with System Default"));
     expect(openItemSpy).toHaveBeenCalledWith("/docs/huge.docx");
+  });
+
+  it("installs and uninstalls an external plugin through the host helpers", async () => {
+    vi.spyOn(api, "apiInstallExternalPluginWithDialog").mockResolvedValue({
+      installed: officeDescriptor,
+      replaced: false,
+      scan: {
+        pluginsDir: "/plugins",
+        plugins: [officeDescriptor],
+        errors: [],
+      },
+    });
+    vi.spyOn(api, "apiUninstallExternalPlugin").mockResolvedValue({
+      pluginsDir: "/plugins",
+      plugins: [],
+      errors: [],
+    });
+
+    const installed = await installExternalPluginFromDialog();
+    expect(installed?.installed.id).toBe("rfm.preview.office");
+    expect(pluginRegistry.getPlugin("rfm.preview.office")).toBeDefined();
+
+    await uninstallExternalPlugin("rfm.preview.office");
+    expect(pluginRegistry.getPlugin("rfm.preview.office")).toBeUndefined();
   });
 });

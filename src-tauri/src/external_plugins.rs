@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,6 +14,14 @@ pub const EXTERNAL_PLUGIN_SCHEME: &str = "rfm-plugin";
 pub const DEFAULT_MAX_FILE_SIZE_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 pub const HARD_MAX_FILE_SIZE_BYTES: u64 = 100 * 1024 * 1024; // 100 MiB
 pub const MAX_MANIFEST_BYTES: u64 = 256 * 1024; // 256 KiB
+pub const MAX_PLUGIN_ZIP_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
+pub const MAX_PLUGIN_UNCOMPRESSED_BYTES: u64 = 100 * 1024 * 1024; // 100 MiB
+pub const MAX_PLUGIN_ZIP_ENTRIES: usize = 500;
+
+const RESERVED_BUILTIN_IDS: &[&str] = &[
+    "rfm.preview.pdf",
+    "rfm.preview.archive-images",
+];
 
 pub const PLUGIN_IFRAME_CSP: &str = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' rfm-plugin: http://rfm-plugin.localhost https://rfm-plugin.localhost blob:; style-src 'unsafe-inline' rfm-plugin: http://rfm-plugin.localhost https://rfm-plugin.localhost blob:; img-src rfm-plugin: http://rfm-plugin.localhost https://rfm-plugin.localhost data: blob:; font-src rfm-plugin: http://rfm-plugin.localhost https://rfm-plugin.localhost data: blob:; worker-src rfm-plugin: http://rfm-plugin.localhost https://rfm-plugin.localhost blob:; connect-src rfm-plugin: http://rfm-plugin.localhost https://rfm-plugin.localhost data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
@@ -90,6 +99,14 @@ pub struct ExternalPluginScanResult {
     pub plugins_dir: String,
     pub plugins: Vec<ExternalPluginDescriptor>,
     pub errors: Vec<ExternalPluginLoadError>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalPluginInstallResult {
+    pub installed: ExternalPluginDescriptor,
+    pub replaced: bool,
+    pub scan: ExternalPluginScanResult,
 }
 
 pub fn resolve_plugins_directory() -> PathBuf {
@@ -322,7 +339,14 @@ pub fn scan_plugins_directory(
     let mut subdirs: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_dir())
+        .filter(|p| {
+            p.is_dir()
+                && !p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.starts_with('.'))
+                    .unwrap_or(false)
+        })
         .collect();
     subdirs.sort();
 
@@ -541,6 +565,256 @@ impl ExternalPluginManager {
         let is_html = mime.starts_with("text/html");
         Ok((bytes, mime, is_html))
     }
+
+    pub fn install_from_zip(&self, zip_path: &Path) -> Result<ExternalPluginInstallResult, String> {
+        let ext = zip_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        if ext != "zip" && ext != "rfmp" {
+            return Err("Only .zip or .rfmp plugin archives are supported".to_string());
+        }
+
+        let meta = fs::metadata(zip_path)
+            .map_err(|e| format!("Failed to inspect plugin archive: {}", e))?;
+        if !meta.is_file() {
+            return Err("Selected plugin archive is not a file".to_string());
+        }
+        if meta.len() > MAX_PLUGIN_ZIP_BYTES {
+            return Err("Plugin archive exceeds the 50 MiB safety limit".to_string());
+        }
+
+        let file = fs::File::open(zip_path)
+            .map_err(|e| format!("Failed to open plugin archive: {}", e))?;
+        let mut archive = zip::ZipArchive::new(file)
+            .map_err(|e| format!("Invalid ZIP plugin archive: {}", e))?;
+
+        if archive.is_empty() {
+            return Err("Plugin archive is empty".to_string());
+        }
+        if archive.len() > MAX_PLUGIN_ZIP_ENTRIES {
+            return Err(format!(
+                "Plugin archive contains too many entries (max {})",
+                MAX_PLUGIN_ZIP_ENTRIES
+            ));
+        }
+
+        // Pass 1: validate all entry paths (Zip Slip guard) and locate plugin.json root prefix
+        let mut normalized_entries: Vec<(usize, Vec<String>, bool)> = Vec::new();
+        let mut manifest_prefixes: Vec<Option<String>> = Vec::new();
+
+        for i in 0..archive.len() {
+            let entry = archive
+                .by_index(i)
+                .map_err(|e| format!("Failed to read archive entry {}: {}", i, e))?;
+            let raw_name = entry
+                .name()
+                .map_err(|e| format!("Invalid archive entry name at index {}: {}", i, e))?
+                .replace('\\', "/");
+            if raw_name.contains('\0') {
+                return Err("Archive entry contains disallowed null byte".to_string());
+            }
+            let is_dir = entry.is_dir() || raw_name.ends_with('/');
+            let trimmed = raw_name.trim_end_matches('/');
+            if trimmed.is_empty() {
+                continue;
+            }
+
+            let mut segments: Vec<String> = Vec::new();
+            for comp in Path::new(trimmed).components() {
+                match comp {
+                    Component::Normal(seg) => {
+                        let s = seg.to_string_lossy().to_string();
+                        if !s.is_empty() {
+                            segments.push(s);
+                        }
+                    }
+                    _ => {
+                        return Err(format!(
+                            "Security block: unsafe path '{}' inside plugin archive",
+                            raw_name
+                        ));
+                    }
+                }
+            }
+            if segments.is_empty() {
+                continue;
+            }
+            if segments[0] == "__MACOSX" {
+                continue;
+            }
+
+            if !is_dir {
+                if segments.len() == 1 && segments[0].eq_ignore_ascii_case("plugin.json") {
+                    manifest_prefixes.push(None);
+                } else if segments.len() == 2 && segments[1].eq_ignore_ascii_case("plugin.json") {
+                    manifest_prefixes.push(Some(segments[0].clone()));
+                }
+            }
+            normalized_entries.push((i, segments, is_dir));
+        }
+
+        if manifest_prefixes.is_empty() {
+            return Err(
+                "No plugin.json found at archive root or top-level plugin folder".to_string(),
+            );
+        }
+        if manifest_prefixes.len() > 1 {
+            return Err("Archive contains multiple plugin.json manifests".to_string());
+        }
+        let strip_prefix = manifest_prefixes[0].clone();
+
+        fs::create_dir_all(&self.plugins_dir)
+            .map_err(|e| format!("Failed to create plugins directory: {}", e))?;
+
+        let staging_dir = self
+            .plugins_dir
+            .join(format!(".staging_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&staging_dir)
+            .map_err(|e| format!("Failed to create staging directory: {}", e))?;
+
+        let mut extract_and_validate = || -> Result<ExternalPluginDescriptor, String> {
+            let mut total_written: u64 = 0;
+
+            for (idx, segments, is_dir) in &normalized_entries {
+                let rel_segments: &[String] = match &strip_prefix {
+                    Some(prefix) => {
+                        if segments.first().map(|s| s.as_str()) != Some(prefix.as_str()) {
+                            continue;
+                        }
+                        &segments[1..]
+                    }
+                    None => segments.as_slice(),
+                };
+                if rel_segments.is_empty() {
+                    continue;
+                }
+
+                let mut dest = staging_dir.clone();
+                for seg in rel_segments {
+                    dest.push(seg);
+                }
+
+                if *is_dir {
+                    fs::create_dir_all(&dest)
+                        .map_err(|e| format!("Failed to create plugin subdirectory: {}", e))?;
+                    continue;
+                }
+
+                if let Some(parent) = dest.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("Failed to create parent directory: {}", e))?;
+                }
+
+                let mut entry = archive
+                    .by_index(*idx)
+                    .map_err(|e| format!("Failed to extract archive entry: {}", e))?;
+                let remaining = MAX_PLUGIN_UNCOMPRESSED_BYTES.saturating_sub(total_written);
+                let mut out_file = fs::File::create(&dest)
+                    .map_err(|e| format!("Failed to write extracted file: {}", e))?;
+                let copied = io::copy(&mut entry.by_ref().take(remaining + 1), &mut out_file)
+                    .map_err(|e| format!("Failed to copy extracted bytes: {}", e))?;
+                total_written = total_written.saturating_add(copied);
+                if total_written > MAX_PLUGIN_UNCOMPRESSED_BYTES {
+                    return Err("Extracted plugin exceeds the 100 MiB safety limit".to_string());
+                }
+            }
+
+            let manifest_path = staging_dir.join("plugin.json");
+            let (descriptor, _) = load_single_plugin(&staging_dir, &manifest_path)?;
+            if RESERVED_BUILTIN_IDS.contains(&descriptor.id.as_str()) {
+                return Err(format!(
+                    "Plugin id '{}' is reserved by a built-in plugin",
+                    descriptor.id
+                ));
+            }
+            Ok(descriptor)
+        };
+
+        let descriptor = match extract_and_validate() {
+            Ok(desc) => desc,
+            Err(err) => {
+                let _ = fs::remove_dir_all(&staging_dir);
+                return Err(err);
+            }
+        };
+
+        let target_dir = self.plugins_dir.join(&descriptor.id);
+        let replaced = target_dir.exists();
+        if replaced {
+            fs::remove_dir_all(&target_dir).map_err(|e| {
+                let _ = fs::remove_dir_all(&staging_dir);
+                format!("Failed to replace existing plugin directory: {}", e)
+            })?;
+        }
+
+        fs::rename(&staging_dir, &target_dir).map_err(|e| {
+            let _ = fs::remove_dir_all(&staging_dir);
+            format!("Failed to finalize plugin installation: {}", e)
+        })?;
+
+        let scan = self.reload();
+        let installed = scan
+            .plugins
+            .iter()
+            .find(|p| p.id == descriptor.id)
+            .cloned()
+            .unwrap_or(descriptor);
+
+        self.logger.log(
+            "INFO",
+            "backend::external_plugins",
+            "plugin_installed_from_zip",
+            &format!(
+                "Installed external plugin '{}' v{} from archive",
+                installed.id, installed.version
+            ),
+            Some(json!({
+                "pluginId": installed.id,
+                "version": installed.version,
+                "replaced": replaced
+            })),
+        );
+
+        Ok(ExternalPluginInstallResult {
+            installed,
+            replaced,
+            scan,
+        })
+    }
+
+    pub fn uninstall(&self, plugin_id: &str) -> Result<ExternalPluginScanResult, String> {
+        let trimmed = plugin_id.trim();
+        if !is_valid_plugin_id(trimmed) {
+            return Err(format!("Invalid external plugin id '{}'", plugin_id));
+        }
+
+        let target_root = {
+            let guard = self.state.read();
+            guard.1.get(trimmed).cloned()
+        }
+        .ok_or_else(|| format!("External plugin '{}' is not installed", trimmed))?;
+
+        let canonical_plugins_dir = fs::canonicalize(&self.plugins_dir)
+            .map_err(|e| format!("Failed to resolve plugins directory: {}", e))?;
+        if !target_root.starts_with(&canonical_plugins_dir) || target_root == canonical_plugins_dir {
+            return Err("Security block: plugin directory is outside plugins root".to_string());
+        }
+
+        fs::remove_dir_all(&target_root)
+            .map_err(|e| format!("Failed to remove plugin directory: {}", e))?;
+
+        self.logger.log(
+            "INFO",
+            "backend::external_plugins",
+            "plugin_uninstalled",
+            &format!("Uninstalled external plugin '{}'", trimmed),
+            Some(json!({ "pluginId": trimmed })),
+        );
+
+        Ok(self.reload())
+    }
 }
 
 #[cfg(test)]
@@ -687,6 +961,113 @@ mod tests {
         let reloaded = manager.reload();
         assert_eq!(reloaded.plugins.len(), 1);
         assert_eq!(reloaded.plugins[0].id, "hot.added");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn write_test_zip(zip_path: &Path, entries: &[(&str, &[u8])]) {
+        use std::io::Write;
+        let file = fs::File::create(zip_path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, data) in entries {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(data).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    #[test]
+    fn test_install_upgrade_and_uninstall_from_zip() {
+        let root = create_temp_dir("zip_install");
+        let plugins_dir = root.join("plugins");
+        let logger = AppLogger::new();
+        let manager = ExternalPluginManager::new(plugins_dir.clone(), logger);
+
+        // 1. Nested archive (standard rfm-plugin-office_0.1.0.zip layout)
+        let zip_v1 = root.join("rfm-plugin-office_0.1.0.zip");
+        write_test_zip(
+            &zip_v1,
+            &[
+                (
+                    "rfm.preview.office/plugin.json",
+                    br#"{"id":"rfm.preview.office","name":"Office","version":"0.1.0","extensions":[".docx",".xlsx"]}"#,
+                ),
+                ("rfm.preview.office/index.html", b"<html>v1</html>"),
+                ("rfm.preview.office/assets/app.js", b"console.log('v1');"),
+            ],
+        );
+
+        let res1 = manager.install_from_zip(&zip_v1).unwrap();
+        assert!(!res1.replaced);
+        assert_eq!(res1.installed.id, "rfm.preview.office");
+        assert_eq!(res1.installed.version, "0.1.0");
+        assert_eq!(res1.scan.plugins.len(), 1);
+
+        // 2. Flat archive upgrade (v0.2.0) replaces v0.1.0 cleanly
+        let zip_v2 = root.join("rfm-plugin-office_0.2.0.zip");
+        write_test_zip(
+            &zip_v2,
+            &[
+                (
+                    "plugin.json",
+                    br#"{"id":"rfm.preview.office","name":"Office","version":"0.2.0","extensions":[".docx",".xlsx",".ods"]}"#,
+                ),
+                ("index.html", b"<html>v2</html>"),
+            ],
+        );
+
+        let res2 = manager.install_from_zip(&zip_v2).unwrap();
+        assert!(res2.replaced);
+        assert_eq!(res2.installed.version, "0.2.0");
+        assert_eq!(res2.scan.plugins.len(), 1);
+        assert!(!plugins_dir.join("rfm.preview.office/assets/app.js").exists());
+
+        // 3. Uninstall removes plugin cleanly
+        let after_uninstall = manager.uninstall("rfm.preview.office").unwrap();
+        assert!(after_uninstall.plugins.is_empty());
+        assert!(!plugins_dir.join("rfm.preview.office").exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_install_from_zip_rejects_zip_slip_and_builtin_collision() {
+        let root = create_temp_dir("zip_security");
+        let plugins_dir = root.join("plugins");
+        let logger = AppLogger::new();
+        let manager = ExternalPluginManager::new(plugins_dir.clone(), logger);
+
+        let evil_zip = root.join("evil.zip");
+        write_test_zip(
+            &evil_zip,
+            &[
+                ("../escape.txt", b"pwned"),
+                (
+                    "plugin.json",
+                    br#"{"id":"evil.plugin","name":"Evil","version":"1.0.0","extensions":[".evil"]}"#,
+                ),
+                ("index.html", b"<html></html>"),
+            ],
+        );
+        let err = manager.install_from_zip(&evil_zip).unwrap_err();
+        assert!(err.contains("Security block"));
+        assert!(!root.join("escape.txt").exists());
+
+        let spoof_zip = root.join("spoof.zip");
+        write_test_zip(
+            &spoof_zip,
+            &[
+                (
+                    "plugin.json",
+                    br#"{"id":"rfm.preview.pdf","name":"Spoof PDF","version":"1.0.0","extensions":[".pdf"]}"#,
+                ),
+                ("index.html", b"<html></html>"),
+            ],
+        );
+        let err2 = manager.install_from_zip(&spoof_zip).unwrap_err();
+        assert!(err2.contains("reserved"));
+        assert!(manager.list().plugins.is_empty());
 
         let _ = fs::remove_dir_all(&root);
     }

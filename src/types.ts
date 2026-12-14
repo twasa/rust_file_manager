@@ -345,4 +345,10 @@ export interface ExternalPluginScanResult {
   errors: ExternalPluginLoadError[];
 }
 
+export interface ExternalPluginInstallResult {
+  installed: ExternalPluginDescriptor;
+  replaced: boolean;
+  scan: ExternalPluginScanResult;
+}
+
 

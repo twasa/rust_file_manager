@@ -9,6 +9,7 @@ import type {
   ConflictStrategy,
   DirStats,
   DirectoryListing,
+  ExternalPluginInstallResult,
   ExternalPluginScanResult,
   FileChecksumResult,
   FileChunkData,
@@ -461,6 +462,26 @@ export async function apiOpenPluginsDir(): Promise<string> {
     return "";
   }
   return invoke<string>("cmd_open_plugins_dir");
+}
+
+export async function apiInstallExternalPluginWithDialog(): Promise<ExternalPluginInstallResult | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<ExternalPluginInstallResult | null>(
+    "cmd_install_external_plugin_with_dialog"
+  );
+}
+
+export async function apiUninstallExternalPlugin(
+  pluginId: string
+): Promise<ExternalPluginScanResult> {
+  if (!isTauriRuntime()) {
+    return { pluginsDir: "", plugins: [], errors: [] };
+  }
+  return invoke<ExternalPluginScanResult>("cmd_uninstall_external_plugin", {
+    pluginId,
+  });
 }
 
 const TRANSPARENT_DRAG_ICON =
