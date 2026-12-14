@@ -3,6 +3,26 @@ import type { PreviewPlugin, PluginRegistryState } from "./types";
 
 class PluginRegistry implements PluginRegistryState {
   plugins: PreviewPlugin[] = [];
+  private version = 0;
+  private listeners = new Set<() => void>();
+
+  private notify(): void {
+    this.version += 1;
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  getVersion = (): number => {
+    return this.version;
+  };
 
   register(plugin: PreviewPlugin): void {
     const existingIndex = this.plugins.findIndex((p) => p.id === plugin.id);
@@ -11,10 +31,26 @@ class PluginRegistry implements PluginRegistryState {
     } else {
       this.plugins.push(plugin);
     }
+    this.notify();
   }
 
   unregister(id: string): void {
+    const prevLen = this.plugins.length;
     this.plugins = this.plugins.filter((p) => p.id !== id);
+    if (this.plugins.length !== prevLen) {
+      this.notify();
+    }
+  }
+
+  replaceExternalPlugins(externalPlugins: PreviewPlugin[]): void {
+    const builtinPlugins = this.plugins.filter((p) => p.source !== "external");
+    const builtinIds = new Set(builtinPlugins.map((p) => p.id));
+    const safeExternals = externalPlugins
+      .filter((p) => !builtinIds.has(p.id))
+      .map((p) => ({ ...p, source: "external" as const }));
+
+    this.plugins = [...builtinPlugins, ...safeExternals];
+    this.notify();
   }
 
   getPlugin(id: string): PreviewPlugin | undefined {

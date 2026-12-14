@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useSyncExternalStore } from "react";
 import {
   Hash,
   ExternalLink,
@@ -83,12 +83,18 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   const [forceLoadExceeded, setForceLoadExceeded] = useState(false);
   const [manualTextPreview, setManualTextPreview] = useState(false);
 
+  const pluginRegistryVersion = useSyncExternalStore(
+    pluginRegistry.subscribe,
+    pluginRegistry.getVersion
+  );
+
   const singleEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
 
   const matchedPlugin = useMemo(() => {
     if (!singleEntry) return null;
+    void pluginRegistryVersion;
     return pluginRegistry.findMatchingPlugin(singleEntry, pluginsConfig);
-  }, [singleEntry, pluginsConfig]);
+  }, [singleEntry, pluginsConfig, pluginRegistryVersion]);
 
   const previewDecision = useMemo(() => {
     if (!singleEntry) return null;

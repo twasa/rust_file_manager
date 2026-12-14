@@ -81,6 +81,9 @@
 - **預設 5 MB 預覽上限、64 KB 分段串流與 UTF-8 邊界對齊**：
   - 超過 `maxPreviewSizeBytes`（設定頁支援 1 MB ~ 100 MB 快捷設定）時**於讀檔前直接攔截**，點擊「強制載入預覽」時文字類檔案也僅安全載入首屏 **64 KB**（搭配每次 `+64 KB` 載入更多與 100ms 選取防抖），徹底杜絕大檔凍結介面。
   - Rust 後端 `read_file_preview` 與 `read_file_chunk` 內建 UTF-8 多位元組字元邊界安全截斷，跨區塊拼接中文與 Emoji 零亂碼。
+- **沙盒化外部外掛宿主 (`rfm-plugin/v1`)**：
+  - 支援在不更新主程式版本的情況下，將獨立開發打包的預覽外掛資料夾（包含 `plugin.json` 與靜態 HTML/JS/WASM 資源，例如 Office／OpenOffice 預覽外掛）放入 `<app_dir>/plugins/<plugin-id>/`，於「設定 → 獨立外掛」點選 **重新掃描外掛** 即可熱載入啟用。
+  - 外部外掛強制運行於 `<iframe sandbox="allow-scripts">` 並由具備路徑穿越防護的 `rfm-plugin://` 自訂協定提供資源（禁止存取網路與 Tauri IPC，主視窗維持 `script-src 'self'`），透過 `rfm-plugin/v1` `postMessage` 協定零拷貝傳遞檔案 `ArrayBuffer` 並即時同步深／淺主題與語系。
 - **滑鼠拖曳自訂寬度 (Resizable Splitter)**：
   - 預覽面板左邊緣內建拖曳手把，可即時拖曳調整寬度（`260px ~ 800px`），並自動持久化儲存至 `settings.json`。
 - **多選項目統計總覽 (Multi-selection Summary)**：

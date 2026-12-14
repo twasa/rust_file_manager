@@ -59,6 +59,7 @@ import { FilePane } from "./components/FilePane";
 import { ArchivePane } from "./components/ArchivePane";
 import { PreviewPanel } from "./components/PreviewPanel";
 import "./plugins/builtin";
+import { loadExternalPlugins } from "./plugins/externalHost";
 import { QueueDrawer } from "./components/QueueDrawer";
 import {
   ContextMenu,
@@ -221,6 +222,7 @@ export const App: React.FC = () => {
         if (ver) setAppVersion(ver);
       })
       .catch(() => {});
+    loadExternalPlugins().catch(() => {});
   }, []);
 
   // 初次掛載時自動從磁碟載入 settings.json (若存在) 並啟動自動儲存同步

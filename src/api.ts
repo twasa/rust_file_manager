@@ -9,6 +9,7 @@ import type {
   ConflictStrategy,
   DirStats,
   DirectoryListing,
+  ExternalPluginScanResult,
   FileChecksumResult,
   FileChunkData,
   FilePreviewData,
@@ -439,6 +440,27 @@ export async function apiSetSystemClipboardFiles(
     paths,
     isCut,
   });
+}
+
+export async function apiListExternalPlugins(): Promise<ExternalPluginScanResult> {
+  if (!isTauriRuntime()) {
+    return { pluginsDir: "", plugins: [], errors: [] };
+  }
+  return invoke<ExternalPluginScanResult>("cmd_list_external_plugins");
+}
+
+export async function apiReloadExternalPlugins(): Promise<ExternalPluginScanResult> {
+  if (!isTauriRuntime()) {
+    return { pluginsDir: "", plugins: [], errors: [] };
+  }
+  return invoke<ExternalPluginScanResult>("cmd_reload_external_plugins");
+}
+
+export async function apiOpenPluginsDir(): Promise<string> {
+  if (!isTauriRuntime()) {
+    return "";
+  }
+  return invoke<string>("cmd_open_plugins_dir");
 }
 
 const TRANSPARENT_DRAG_ICON =

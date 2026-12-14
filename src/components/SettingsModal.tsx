@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Type,
   Keyboard,
@@ -24,6 +24,7 @@ import {
   apiGetDefaultConfigPath,
   apiGetLogFilePath,
   apiImportConfigWithDialog,
+  apiOpenPluginsDir,
   apiReadLogs,
   apiRevealInShell,
   apiSetLogFormat,
@@ -40,6 +41,10 @@ import { useTranslation } from "../i18n";
 import { formatBytes, keyboardEventToCombo } from "../utils/formatters";
 import { normalizeExtensionList } from "../utils/previewPolicy";
 import { pluginRegistry } from "../plugins/registry";
+import {
+  reloadExternalPlugins,
+  useExternalPluginScanResult,
+} from "../plugins/externalHost";
 import type {
   ConflictStrategy,
   LogFormat,
@@ -134,6 +139,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const importConfigJson = useAppStore((s) => s.importConfigJson);
   const pluginsConfig = useAppStore((s) => s.pluginsConfig);
   const setPluginEnabled = useAppStore((s) => s.setPluginEnabled);
+  const pluginRegistryVersion = useSyncExternalStore(
+    pluginRegistry.subscribe,
+    pluginRegistry.getVersion
+  );
+  const externalPluginScan = useExternalPluginScanResult();
+  const [reloadingPlugins, setReloadingPlugins] = useState(false);
   const maxPreviewSizeBytes = useAppStore((s) => s.maxPreviewSizeBytes);
   const setMaxPreviewSizeBytes = useAppStore((s) => s.setMaxPreviewSizeBytes);
   const previewAllowedExtensions = useAppStore(
@@ -949,13 +960,86 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {activeTab === "plugins" && (
             <div className="space-y-4">
-              <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-lg text-xs">
-                <span className="font-semibold text-slate-200">
-                  {t.settings.plugins.title}
-                </span>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  {t.settings.plugins.desc}
-                </p>
+              <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-lg text-xs space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-semibold text-slate-200">
+                      {t.settings.plugins.title}
+                    </span>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {t.settings.plugins.desc}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={reloadingPlugins}
+                      title={t.settings.plugins.reloadTooltip}
+                      onClick={async () => {
+                        setReloadingPlugins(true);
+                        try {
+                          const scan = await reloadExternalPlugins();
+                          onNotify?.(
+                            format(t.settings.plugins.reloadedToast, {
+                              count: scan.plugins.length,
+                            })
+                          );
+                        } catch (err) {
+                          onNotify?.(String(err));
+                        } finally {
+                          setReloadingPlugins(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[11px] font-medium transition-colors disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        size={12}
+                        className={reloadingPlugins ? "animate-spin" : ""}
+                      />
+                      <span>{t.settings.plugins.reloadBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      title={t.settings.plugins.openDirTooltip}
+                      onClick={async () => {
+                        try {
+                          await apiOpenPluginsDir();
+                        } catch (err) {
+                          onNotify?.(String(err));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium transition-colors"
+                    >
+                      <ExternalLink size={12} />
+                      <span>{t.settings.plugins.openDirBtn}</span>
+                    </button>
+                  </div>
+                </div>
+                {externalPluginScan.pluginsDir && (
+                  <div className="flex items-center gap-2 text-[10px] text-slate-400 bg-slate-950/70 px-2.5 py-1.5 rounded border border-slate-800/80">
+                    <span className="shrink-0 text-slate-500">
+                      {t.settings.plugins.pluginsDirLabel}:
+                    </span>
+                    <span
+                      className="font-mono text-slate-300 truncate"
+                      title={externalPluginScan.pluginsDir}
+                    >
+                      {externalPluginScan.pluginsDir}
+                    </span>
+                  </div>
+                )}
+                {externalPluginScan.errors.length > 0 && (
+                  <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 space-y-1">
+                    <div className="font-semibold text-amber-300">
+                      {t.settings.plugins.loadErrorsTitle}
+                    </div>
+                    {externalPluginScan.errors.map((err, idx) => (
+                      <div key={idx} className="font-mono text-[10px] break-all">
+                        {err.pluginDir}: {err.message}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="p-4 bg-slate-900/60 border border-slate-800 rounded-lg space-y-3">
@@ -1126,7 +1210,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-2.5" data-registry-version={pluginRegistryVersion}>
                 {pluginRegistry.getAllPlugins().map((plugin) => {
                   const isEnabled =
                     pluginsConfig[plugin.id] ?? plugin.defaultEnabled;
@@ -1147,6 +1231,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <span className="font-semibold text-slate-200 text-xs">
                             {displayName}
                           </span>
+                          {plugin.source === "external" && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 font-medium">
+                              {t.settings.plugins.externalBadge}
+                            </span>
+                          )}
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">
                             v{plugin.version}
                           </span>

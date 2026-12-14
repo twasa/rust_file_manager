@@ -107,7 +107,9 @@ describe("i18n guardrail: zero hardcoded CJK strings outside zh-TW locale", () =
     expect(csp).toContain("script-src 'self';");
     expect(csp).not.toContain("unsafe-eval");
     expect(csp).toContain("object-src 'none';");
-    expect(csp).toContain("frame-src 'self' blob:;");
+    expect(csp).toContain(
+      "frame-src 'self' blob: rfm-plugin: http://rfm-plugin.localhost https://rfm-plugin.localhost;"
+    );
     expect(scope.some((pattern) => pattern.startsWith("\\\\"))).toBe(false);
   });
 });
