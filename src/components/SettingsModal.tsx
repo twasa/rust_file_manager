@@ -42,7 +42,9 @@ import { formatBytes, keyboardEventToCombo } from "../utils/formatters";
 import { normalizeExtensionList } from "../utils/previewPolicy";
 import { pluginRegistry } from "../plugins/registry";
 import {
+  installExternalPluginFromDialog,
   reloadExternalPlugins,
+  uninstallExternalPlugin,
   useExternalPluginScanResult,
 } from "../plugins/externalHost";
 import type {
@@ -145,6 +147,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const externalPluginScan = useExternalPluginScanResult();
   const [reloadingPlugins, setReloadingPlugins] = useState(false);
+  const [installingPlugin, setInstallingPlugin] = useState(false);
+  const [uninstallingPluginId, setUninstallingPluginId] = useState<string | null>(
+    null
+  );
   const maxPreviewSizeBytes = useAppStore((s) => s.maxPreviewSizeBytes);
   const setMaxPreviewSizeBytes = useAppStore((s) => s.setMaxPreviewSizeBytes);
   const previewAllowedExtensions = useAppStore(
@@ -970,7 +976,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {t.settings.plugins.desc}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    <button
+                      type="button"
+                      data-testid="install-external-plugin-btn"
+                      disabled={installingPlugin}
+                      title={t.settings.plugins.installTooltip}
+                      onClick={async () => {
+                        setInstallingPlugin(true);
+                        try {
+                          const res = await installExternalPluginFromDialog();
+                          if (res) {
+                            onNotify?.(
+                              format(
+                                res.replaced
+                                  ? t.settings.plugins.upgradedToast
+                                  : t.settings.plugins.installedToast,
+                                {
+                                  name: res.installed.name,
+                                  version: res.installed.version,
+                                }
+                              )
+                            );
+                          }
+                        } catch (err) {
+                          onNotify?.(String(err));
+                        } finally {
+                          setInstallingPlugin(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-medium transition-colors disabled:opacity-50"
+                    >
+                      <Upload size={12} />
+                      <span>
+                        {installingPlugin
+                          ? t.settings.plugins.installingBtn
+                          : t.settings.plugins.installBtn}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       disabled={reloadingPlugins}
@@ -1255,6 +1298,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </p>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
+                        {plugin.source === "external" && (
+                          <button
+                            type="button"
+                            disabled={uninstallingPluginId === plugin.id}
+                            title={t.settings.plugins.uninstallTooltip}
+                            onClick={async () => {
+                              setUninstallingPluginId(plugin.id);
+                              try {
+                                await uninstallExternalPlugin(plugin.id);
+                                onNotify?.(
+                                  format(t.settings.plugins.uninstalledToast, {
+                                    name: displayName,
+                                  })
+                                );
+                              } catch (err) {
+                                onNotify?.(String(err));
+                              } finally {
+                                setUninstallingPluginId(null);
+                              }
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/30 transition-colors disabled:opacity-50"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                         <label className="relative inline-flex items-center cursor-pointer shrink-0">
                           <input
                             type="checkbox"

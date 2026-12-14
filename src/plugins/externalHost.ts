@@ -1,8 +1,14 @@
 import React, { useSyncExternalStore } from "react";
-import { apiListExternalPlugins, apiReloadExternalPlugins } from "../api";
+import {
+  apiInstallExternalPluginWithDialog,
+  apiListExternalPlugins,
+  apiReloadExternalPlugins,
+  apiUninstallExternalPlugin,
+} from "../api";
 import { normalizeExtension } from "../utils/previewPolicy";
 import type {
   ExternalPluginDescriptor,
+  ExternalPluginInstallResult,
   ExternalPluginScanResult,
   FileEntry,
 } from "../types";
@@ -98,5 +104,19 @@ export async function loadExternalPlugins(): Promise<ExternalPluginScanResult> {
 
 export async function reloadExternalPlugins(): Promise<ExternalPluginScanResult> {
   const scan = await apiReloadExternalPlugins();
+  return applyExternalPluginScanResult(scan);
+}
+
+export async function installExternalPluginFromDialog(): Promise<ExternalPluginInstallResult | null> {
+  const result = await apiInstallExternalPluginWithDialog();
+  if (!result) return null;
+  applyExternalPluginScanResult(result.scan);
+  return result;
+}
+
+export async function uninstallExternalPlugin(
+  pluginId: string
+): Promise<ExternalPluginScanResult> {
+  const scan = await apiUninstallExternalPlugin(pluginId);
   return applyExternalPluginScanResult(scan);
 }

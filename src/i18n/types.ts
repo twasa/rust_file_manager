@@ -493,6 +493,11 @@ export interface Translations {
       title: string;
       desc: string;
       installBtn: string;
+      installTooltip: string;
+      installingBtn: string;
+      installedToast: string;
+      upgradedToast: string;
+      uninstalledToast: string;
       openDirBtn: string;
       openDirTooltip: string;
       reloadBtn: string;

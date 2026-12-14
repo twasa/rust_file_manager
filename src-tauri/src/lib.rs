@@ -14,8 +14,8 @@ use archive_preview::{
 use batch_rename::{execute_batch_rename, preview_batch_rename, undo_batch_rename};
 use clipboard_ops::{get_system_clipboard_files, set_system_clipboard_files, ClipboardFilesResult};
 use external_plugins::{
-    resolve_plugins_directory, ExternalPluginManager, ExternalPluginScanResult,
-    EXTERNAL_PLUGIN_SCHEME, PLUGIN_IFRAME_CSP,
+    resolve_plugins_directory, ExternalPluginInstallResult, ExternalPluginManager,
+    ExternalPluginScanResult, EXTERNAL_PLUGIN_SCHEME, PLUGIN_IFRAME_CSP,
 };
 use fs_ops::{
     calculate_dir_stats, calculate_multi_item_stats, get_item_detailed_info, get_system_locations,
@@ -771,6 +771,34 @@ fn cmd_open_plugins_dir(state: State<'_, AppState>) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn cmd_install_external_plugin_with_dialog(
+    state: State<'_, AppState>,
+) -> Result<Option<ExternalPluginInstallResult>, String> {
+    let mut dialog = rfd::FileDialog::new()
+        .set_title("Select External Plugin Archive (.zip)")
+        .add_filter("Plugin Archive (*.zip, *.rfmp)", &["zip", "rfmp"]);
+
+    if let Some(dir) = dirs::download_dir().or_else(dirs::desktop_dir) {
+        dialog = dialog.set_directory(&dir);
+    }
+
+    let zip_path = match dialog.pick_file() {
+        Some(p) => p,
+        None => return Ok(None),
+    };
+
+    state.external_plugins.install_from_zip(&zip_path).map(Some)
+}
+
+#[tauri::command]
+fn cmd_uninstall_external_plugin(
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<ExternalPluginScanResult, String> {
+    state.external_plugins.uninstall(&plugin_id)
+}
+
+#[tauri::command]
 async fn cmd_get_system_clipboard_files() -> Result<Option<ClipboardFilesResult>, String> {
     tokio::task::spawn_blocking(get_system_clipboard_files)
         .await
@@ -928,6 +956,8 @@ pub fn run() {
             cmd_list_external_plugins,
             cmd_reload_external_plugins,
             cmd_open_plugins_dir,
+            cmd_install_external_plugin_with_dialog,
+            cmd_uninstall_external_plugin,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
