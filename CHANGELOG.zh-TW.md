@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-14
+
+### Fixed
+- **Windows 掛載 SMB/CIFS 網路磁碟機 UNC 路徑解析修正** (`src-tauri/src/models.rs`, `src-tauri/src/fs_ops.rs`):
+  - 修正 `normalize_path_str` 僅移除 Windows verbatim 前綴 `\\?\` 導致 `\\?\UNC\server\share` 變成無效相對路徑 `UNC/...`、開啟網路磁碟機時回報「Path does not exist: UNC/...」的問題，改為正確轉換為 `//server/share`。
+  - 讀取對映網路磁碟機（例如 `Z:/...`）時，若 `canonicalize()` 展開為 `\\?\UNC\...`，改為保留原本的磁碟代號路徑，確保上方路徑列與上一層導覽維持在原磁碟代號下。
+
 ## [0.13.0] - 2026-12-13
 
 ### Added

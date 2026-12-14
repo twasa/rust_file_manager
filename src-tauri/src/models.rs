@@ -29,9 +29,7 @@ impl EntryKind {
             "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "ico" | "tiff" | "avif" => {
                 EntryKind::Image
             }
-            "mp4" | "mkv" | "webm" | "avi" | "mov" | "wmv" | "flv" | "m4v" => {
-                EntryKind::Video
-            }
+            "mp4" | "mkv" | "webm" | "avi" | "mov" | "wmv" | "flv" | "m4v" => EntryKind::Video,
             "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "opus" | "wma" => EntryKind::Audio,
             "zip" | "cbz" | "tar" | "gz" | "tgz" | "7z" | "cb7" | "rar" | "cbr" | "bz2" | "xz"
             | "zst" | "iso" => EntryKind::Archive,
@@ -333,7 +331,39 @@ pub struct FileChunkData {
 /// 將路徑正規化為跨平台通用正斜線格式
 pub fn normalize_path_str(path: &Path) -> String {
     let raw = path.to_string_lossy().to_string();
+    // Windows verbatim UNC `\\?\UNC\server\share` -> `//server/share`
+    // (stripping only `\\?\` would yield the bogus relative path `UNC/server/share`)
+    if let Some(rest) = raw
+        .strip_prefix(r"\\?\UNC\")
+        .or_else(|| raw.strip_prefix("//?/UNC/"))
+    {
+        return format!("//{}", rest.replace('\\', "/"));
+    }
     // 移除 Windows verbatim 前綴 `\\?\`
     let cleaned = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
     cleaned.replace('\\', "/")
+}
+
+#[cfg(test)]
+mod normalize_path_tests {
+    use super::normalize_path_str;
+    use std::path::Path;
+
+    #[test]
+    fn verbatim_unc_becomes_forward_slash_unc() {
+        assert_eq!(
+            normalize_path_str(Path::new(r"\\?\UNC\nas\share\dir")),
+            "//nas/share/dir"
+        );
+    }
+
+    #[test]
+    fn verbatim_disk_strips_prefix() {
+        assert_eq!(normalize_path_str(Path::new(r"\\?\C:\Users")), "C:/Users");
+    }
+
+    #[test]
+    fn plain_unc_kept() {
+        assert_eq!(normalize_path_str(Path::new(r"\\nas\share")), "//nas/share");
+    }
 }

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-14
+
+### Fixed
+- **Windows Mapped SMB/CIFS Drive UNC Path Resolution** (`src-tauri/src/models.rs`, `src-tauri/src/fs_ops.rs`):
+  - Fixed `normalize_path_str` stripping only `\\?\` from Windows verbatim UNC paths (`\\?\UNC\server\share`), which produced invalid relative `UNC/...` paths and caused "Path does not exist: UNC/..." errors when opening mapped network drives.
+  - Preserved mapped drive-letter paths (e.g., `Z:/...`) during directory reads when `canonicalize()` resolves a mapped network drive to `\\?\UNC\...`, keeping breadcrumbs and parent navigation anchored on the drive letter.
+
 ## [0.13.0] - 2026-12-13
 
 ### Added

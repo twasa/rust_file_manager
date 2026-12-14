@@ -170,11 +170,17 @@ pub fn read_directory_cached(
         .canonicalize()
         .unwrap_or_else(|_| target_path.clone());
     // 若 canonicalize 將虛擬磁碟或網路磁碟轉為無效或不同的根路徑，回退使用原始路徑
-    let effective_path = if canonical.exists() {
-        canonical
-    } else {
-        target_path
-    };
+    // 對映的網路磁碟 (Z:) canonicalize 後會變成 `\\?\UNC\server\share`，
+    // 保留原始磁碟代號路徑，避免麵包屑/上一層導覽跳出磁碟代號
+    let canonical_is_unc = canonical.to_string_lossy().starts_with(r"\\?\UNC\");
+    let effective_path =
+        if canonical_is_unc && !raw_path.starts_with("\\\\") && !raw_path.starts_with("//") {
+            target_path
+        } else if canonical.exists() {
+            canonical
+        } else {
+            target_path
+        };
     let norm_key = normalize_path_str(&effective_path);
 
     if !force_refresh {
@@ -340,16 +346,10 @@ fn enumerate_windows_logical_volumes(existing: &[VolumeInfo]) -> Vec<VolumeInfo>
         }
 
         let vol_label = String::from_utf16_lossy(
-            &vol_name_buf[..vol_name_buf
-                .iter()
-                .position(|&c| c == 0)
-                .unwrap_or(0)],
+            &vol_name_buf[..vol_name_buf.iter().position(|&c| c == 0).unwrap_or(0)],
         );
         let fs_name = String::from_utf16_lossy(
-            &fs_name_buf[..fs_name_buf
-                .iter()
-                .position(|&c| c == 0)
-                .unwrap_or(0)],
+            &fs_name_buf[..fs_name_buf.iter().position(|&c| c == 0).unwrap_or(0)],
         );
 
         let mut free_avail = 0u64;
@@ -517,7 +517,10 @@ pub fn trim_incomplete_utf8_tail(bytes: &[u8]) -> usize {
 }
 
 /// 讀取檔案安全預覽（支援自訂分段大小與 UTF-8 邊界對齊，硬性上限 100MB 防止 OOM）
-pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Result<FilePreviewData, String> {
+pub fn read_file_preview(
+    raw_path: &str,
+    custom_max_bytes: Option<usize>,
+) -> Result<FilePreviewData, String> {
     let path = PathBuf::from(raw_path);
     if !path.exists() {
         return Err("File or directory does not exist".to_string());
@@ -605,7 +608,11 @@ pub fn read_file_preview(raw_path: &str, custom_max_bytes: Option<usize>) -> Res
 }
 
 /// 讀取檔案分段（支援大檔案動態分頁、載入更多與 UTF-8 邊界對齊）
-pub fn read_file_chunk(raw_path: &str, offset: u64, length: usize) -> Result<FileChunkData, String> {
+pub fn read_file_chunk(
+    raw_path: &str,
+    offset: u64,
+    length: usize,
+) -> Result<FileChunkData, String> {
     let path = PathBuf::from(raw_path);
     if !path.exists() {
         return Err("File does not exist".to_string());
@@ -628,7 +635,8 @@ pub fn read_file_chunk(raw_path: &str, offset: u64, length: usize) -> Result<Fil
     }
 
     let mut file = fs::File::open(&path).map_err(|e| e.to_string())?;
-    file.seek(std::io::SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+    file.seek(std::io::SeekFrom::Start(offset))
+        .map_err(|e| e.to_string())?;
 
     let max_to_read = length.min((total_size - offset) as usize).min(256 * 1024);
     let mut buffer = Vec::with_capacity(max_to_read);
@@ -665,7 +673,12 @@ pub fn read_file_chunk(raw_path: &str, offset: u64, length: usize) -> Result<Fil
 }
 
 /// 產生易讀的檔案類型說明
-pub fn get_file_type_description(ext: &str, is_dir: bool, is_symlink: bool, kind: EntryKind) -> String {
+pub fn get_file_type_description(
+    ext: &str,
+    is_dir: bool,
+    is_symlink: bool,
+    kind: EntryKind,
+) -> String {
     if is_symlink {
         return "Symbolic Link".to_string();
     }
@@ -759,10 +772,7 @@ pub fn get_item_detailed_info(raw_path: &str) -> Result<ItemDetailedInfo, String
         .filter(|n| !n.trim().is_empty())
         .unwrap_or_else(|| normalize_path_str(&path));
 
-    let parent_path = path
-        .parent()
-        .map(normalize_path_str)
-        .unwrap_or_default();
+    let parent_path = path.parent().map(normalize_path_str).unwrap_or_default();
 
     let is_hidden = is_hidden_entry(&file_name, &meta);
     let is_readonly = meta.permissions().readonly();
@@ -779,9 +789,7 @@ pub fn get_item_detailed_info(raw_path: &str) -> Result<ItemDetailedInfo, String
     let type_description = get_file_type_description(&extension, is_dir, is_symlink, kind);
 
     let symlink_target = if is_symlink {
-        fs::read_link(&path)
-            .ok()
-            .map(|t| normalize_path_str(&t))
+        fs::read_link(&path).ok().map(|t| normalize_path_str(&t))
     } else {
         None
     };
@@ -891,7 +899,8 @@ mod tests {
 
     #[test]
     fn test_get_item_detailed_info_file_and_dir() {
-        let temp_dir = std::env::temp_dir().join(format!("rfm_test_details_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("rfm_test_details_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&temp_dir).unwrap();
         let test_file = temp_dir.join("hello.rs");
         fs::write(&test_file, b"fn main() {}").unwrap();
@@ -918,14 +927,15 @@ mod tests {
 
         let stats = calculate_dir_stats(&temp_dir.to_string_lossy()).unwrap();
         assert_eq!(stats.total_files, 2); // hello.rs + subfile.txt
-        assert_eq!(stats.total_dirs, 1);  // sub
+        assert_eq!(stats.total_dirs, 1); // sub
         assert_eq!(stats.total_bytes, 17); // 12 + 5
 
         // 測試多選項目統計
         let multi_stats = calculate_multi_item_stats(vec![
             test_file.to_string_lossy().to_string(),
             sub_dir.to_string_lossy().to_string(),
-        ]).unwrap();
+        ])
+        .unwrap();
         assert_eq!(multi_stats.total_files, 2);
         assert_eq!(multi_stats.total_dirs, 1);
         assert_eq!(multi_stats.total_bytes, 17);
@@ -935,10 +945,12 @@ mod tests {
 
     #[test]
     fn test_read_file_preview_and_chunk() {
-        let temp_dir = std::env::temp_dir().join(format!("rfm_test_preview_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("rfm_test_preview_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&temp_dir).unwrap();
         let test_file = temp_dir.join("sample.txt");
-        let content = "Line 1: Hello World\nLine 2: Rust File Manager\nLine 3: Plugin Architecture\n";
+        let content =
+            "Line 1: Hello World\nLine 2: Rust File Manager\nLine 3: Plugin Architecture\n";
         fs::write(&test_file, content.as_bytes()).unwrap();
 
         // 測試預設 preview (5MB)
@@ -946,7 +958,11 @@ mod tests {
         assert_eq!(preview.name, "sample.txt");
         assert!(!preview.is_binary);
         assert_eq!(preview.total_lines, Some(3));
-        assert!(preview.text_preview.as_ref().unwrap().contains("Hello World"));
+        assert!(preview
+            .text_preview
+            .as_ref()
+            .unwrap()
+            .contains("Hello World"));
         assert_eq!(preview.has_more, Some(false));
         assert_eq!(preview.loaded_bytes, Some(content.len()));
 
@@ -974,19 +990,28 @@ mod tests {
         let locs = get_system_locations();
         assert!(!locs.volumes.is_empty());
         for v in &locs.volumes {
-            println!("Detected Volume: {} -> {} ({}) total={} free={}", v.name, v.mount_point, v.file_system, v.total_space, v.available_space);
+            println!(
+                "Detected Volume: {} -> {} ({}) total={} free={}",
+                v.name, v.mount_point, v.file_system, v.total_space, v.available_space
+            );
         }
         #[cfg(target_os = "windows")]
         {
             if Path::new("R:/").exists() {
                 assert!(
-                    locs.volumes.iter().any(|v| v.mount_point.eq_ignore_ascii_case("R:/")),
+                    locs.volumes
+                        .iter()
+                        .any(|v| v.mount_point.eq_ignore_ascii_case("R:/")),
                     "R:/ RamDisk should be detected in volumes list"
                 );
                 let cache = FsCacheState::new(16);
                 let listing = read_directory_cached(&cache, "R:/", true)
                     .expect("Should be able to read R:/ RamDisk directory");
-                println!("R:/ entries count = {}, path = {}", listing.entries.len(), listing.path);
+                println!(
+                    "R:/ entries count = {}, path = {}",
+                    listing.entries.len(),
+                    listing.path
+                );
             }
         }
     }
@@ -1016,12 +1041,22 @@ mod tests {
 
         // 切斷 4-byte emoji（'🚀' 位於最後 4 bytes）
         let emoji_start = cjk.len() - 4;
-        assert_eq!(trim_incomplete_utf8_tail(&cjk[..emoji_start + 1]), emoji_start);
-        assert_eq!(trim_incomplete_utf8_tail(&cjk[..emoji_start + 2]), emoji_start);
-        assert_eq!(trim_incomplete_utf8_tail(&cjk[..emoji_start + 3]), emoji_start);
+        assert_eq!(
+            trim_incomplete_utf8_tail(&cjk[..emoji_start + 1]),
+            emoji_start
+        );
+        assert_eq!(
+            trim_incomplete_utf8_tail(&cjk[..emoji_start + 2]),
+            emoji_start
+        );
+        assert_eq!(
+            trim_incomplete_utf8_tail(&cjk[..emoji_start + 3]),
+            emoji_start
+        );
 
         // 寫入超過 1024 bytes 的中文檔案，跨區塊讀取再拼接必須完全還原且不含 U+FFFD
-        let temp_dir = std::env::temp_dir().join(format!("rfm_test_utf8_chunk_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("rfm_test_utf8_chunk_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&temp_dir).unwrap();
         let test_file = temp_dir.join("cjk.efu");
         let full_text = "檔案路徑,大小,修改時間,🚀\n".repeat(120);
@@ -1050,4 +1085,3 @@ mod tests {
         let _ = fs::remove_dir_all(&temp_dir);
     }
 }
-
