@@ -317,4 +317,32 @@ export interface ArchiveImageData {
   dataBase64: string;
 }
 
+export interface ExternalPluginDescriptor {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  category: "viewer" | "tool";
+  apiVersion: number;
+  entry: string;
+  entryUrl: string;
+  extensions: string[];
+  defaultEnabled: boolean;
+  bypassSizeLimit: boolean;
+  maxFileSizeBytes: number;
+  rootDir: string;
+}
+
+export interface ExternalPluginLoadError {
+  pluginDir: string;
+  message: string;
+}
+
+export interface ExternalPluginScanResult {
+  pluginsDir: string;
+  plugins: ExternalPluginDescriptor[];
+  errors: ExternalPluginLoadError[];
+}
+
 

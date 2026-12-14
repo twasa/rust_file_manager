@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **沙盒化外部外掛宿主 (`rfm-plugin/v1`)** (`src-tauri/src/external_plugins.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `src/plugins/ExternalPluginFrame.tsx`, `src/plugins/externalHost.ts`, `src/plugins/registry.ts`, `src/components/PreviewPanel.tsx`, `src/components/SettingsModal.tsx`):
+  - 新增 Rust 外部外掛探索引擎（掃描 `<app_dir>/plugins/<dir>/plugin.json`，支援 `RFM_PLUGINS_DIR` 環境變數覆寫）與 `plugin.json` 安全驗證（`apiVersion: 1`、`builtin.*` ID 防冒用、副檔名正規化、路徑穿越防護），並註冊專屬 `rfm-plugin` 自訂協定提供外掛靜態資源與嚴格的 iframe CSP（禁止網路存取與 Tauri IPC）。
+  - 新增 `cmd_list_external_plugins`、`cmd_reload_external_plugins` 與 `cmd_open_plugins_dir` 指令，讓獨立開發打包的預覽外掛（例如 Office／OpenOffice 文件預覽外掛）可在不更新主體版本的情況下熱載入與獨立更新。
+  - 新增 `ExternalPluginFrame`（`<iframe sandbox="allow-scripts">`）實作 `rfm-plugin/v1` `postMessage` 通訊協定（`ArrayBuffer` 零拷貝傳輸、`maxFileSizeBytes` 容量防護、深／淺主題與語系即時同步、`notify` 與由主程式控管的 `open-external`），並於「設定 → 獨立外掛」新增 **重新掃描外掛**、**外掛目錄** 按鈕與載入診斷警告。
+
 ## [0.13.1] - 2026-12-14
 
 ### Fixed

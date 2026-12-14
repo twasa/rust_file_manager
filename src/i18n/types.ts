@@ -495,6 +495,11 @@ export interface Translations {
       installBtn: string;
       openDirBtn: string;
       openDirTooltip: string;
+      reloadBtn: string;
+      reloadTooltip: string;
+      pluginsDirLabel: string;
+      reloadedToast: string;
+      loadErrorsTitle: string;
       externalBadge: string;
       uninstallTooltip: string;
     };
@@ -616,6 +621,13 @@ export interface Translations {
       copyPath: string;
       copiedPath: string;
       passwordHint: string;
+    };
+    externalFrame: {
+      loading: string;
+      timeoutError: string;
+      loadFailed: string;
+      fileTooLarge: string;
+      openWithDefault: string;
     };
     archiveImages: {
       loadingArchive: string;

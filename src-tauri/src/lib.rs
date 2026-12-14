@@ -1,6 +1,7 @@
 pub mod archive_preview;
 pub mod batch_rename;
 pub mod clipboard_ops;
+pub mod external_plugins;
 pub mod fs_ops;
 pub mod logger;
 pub mod models;
@@ -12,6 +13,10 @@ use archive_preview::{
 };
 use batch_rename::{execute_batch_rename, preview_batch_rename, undo_batch_rename};
 use clipboard_ops::{get_system_clipboard_files, set_system_clipboard_files, ClipboardFilesResult};
+use external_plugins::{
+    resolve_plugins_directory, ExternalPluginManager, ExternalPluginScanResult,
+    EXTERNAL_PLUGIN_SCHEME, PLUGIN_IFRAME_CSP,
+};
 use fs_ops::{
     calculate_dir_stats, calculate_multi_item_stats, get_item_detailed_info, get_system_locations,
     read_directory_cached, read_file_chunk, read_file_preview, FsCacheState,
@@ -41,6 +46,7 @@ pub struct AppState {
     pub cache: Arc<FsCacheState>,
     pub queue: Arc<QueueManager>,
     pub logger: Arc<AppLogger>,
+    pub external_plugins: Arc<ExternalPluginManager>,
 }
 
 #[tauri::command]
@@ -743,6 +749,28 @@ fn cmd_get_app_version() -> String {
 }
 
 #[tauri::command]
+fn cmd_list_external_plugins(state: State<'_, AppState>) -> ExternalPluginScanResult {
+    state.external_plugins.list()
+}
+
+#[tauri::command]
+fn cmd_reload_external_plugins(state: State<'_, AppState>) -> ExternalPluginScanResult {
+    state.external_plugins.reload()
+}
+
+#[tauri::command]
+fn cmd_open_plugins_dir(state: State<'_, AppState>) -> Result<String, String> {
+    let dir = state.external_plugins.plugins_dir();
+    if !dir.exists() {
+        fs::create_dir_all(dir)
+            .map_err(|e| format!("Failed to create plugins directory: {}", e))?;
+    }
+    let dir_str = normalize_path_str(dir);
+    open_with_system_default(&dir_str)?;
+    Ok(dir_str)
+}
+
+#[tauri::command]
 async fn cmd_get_system_clipboard_files() -> Result<Option<ClipboardFilesResult>, String> {
     tokio::task::spawn_blocking(get_system_clipboard_files)
         .await
@@ -802,13 +830,49 @@ pub fn run() {
     ensure_default_config_and_logs(&logger);
     let cache = FsCacheState::new(128);
     let queue = QueueManager::new(Arc::clone(&cache));
+    let external_plugins =
+        ExternalPluginManager::new(resolve_plugins_directory(), Arc::clone(&logger));
+    let protocol_plugins = Arc::clone(&external_plugins);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_drag::init())
+        .register_uri_scheme_protocol(EXTERNAL_PLUGIN_SCHEME, move |_ctx, request| {
+            let uri_path = request.uri().path();
+            match protocol_plugins.resolve_request_asset(uri_path) {
+                Ok((bytes, mime, is_html)) => {
+                    let mut builder = tauri::http::Response::builder()
+                        .status(200)
+                        .header("Content-Type", mime)
+                        .header("Access-Control-Allow-Origin", "*")
+                        .header("X-Content-Type-Options", "nosniff");
+                    if is_html {
+                        builder = builder.header("Content-Security-Policy", PLUGIN_IFRAME_CSP);
+                    }
+                    builder.body(bytes).unwrap_or_else(|_| {
+                        tauri::http::Response::builder()
+                            .status(500)
+                            .body(b"Failed to build plugin response".to_vec())
+                            .expect("fallback response")
+                    })
+                }
+                Err((status, msg)) => tauri::http::Response::builder()
+                    .status(status)
+                    .header("Content-Type", "text/plain; charset=utf-8")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .body(msg.into_bytes())
+                    .unwrap_or_else(|_| {
+                        tauri::http::Response::builder()
+                            .status(500)
+                            .body(Vec::new())
+                            .expect("fallback error response")
+                    }),
+            }
+        })
         .manage(AppState {
             cache: Arc::clone(&cache),
             queue: Arc::clone(&queue),
             logger: Arc::clone(&logger),
+            external_plugins: Arc::clone(&external_plugins),
         })
         .setup(move |app| {
             let state = app.state::<AppState>();
@@ -861,6 +925,9 @@ pub fn run() {
             cmd_write_frontend_log,
             cmd_get_system_clipboard_files,
             cmd_set_system_clipboard_files,
+            cmd_list_external_plugins,
+            cmd_reload_external_plugins,
+            cmd_open_plugins_dir,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

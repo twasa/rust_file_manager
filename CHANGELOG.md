@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Sandboxed External Plugin Host (`rfm-plugin/v1`)** (`src-tauri/src/external_plugins.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `src/plugins/ExternalPluginFrame.tsx`, `src/plugins/externalHost.ts`, `src/plugins/registry.ts`, `src/components/PreviewPanel.tsx`, `src/components/SettingsModal.tsx`):
+  - Added Rust external plugin discovery (`<app_dir>/plugins/<dir>/plugin.json`, overrideable via `RFM_PLUGINS_DIR`) with manifest validation (`apiVersion: 1`, `builtin.*` ID protection, extension normalization, and canonical path-traversal guards) plus a dedicated `rfm-plugin` Tauri custom URI scheme protocol serving self-contained plugin assets with strict per-iframe CSP and zero external network/IPC access.
+  - Added `cmd_list_external_plugins`, `cmd_reload_external_plugins`, and `cmd_open_plugins_dir` commands, allowing standalone preview plugins (such as a future Office/OpenOffice viewer) to be added or updated without rebuilding the host application.
+  - Added `ExternalPluginFrame` (`<iframe sandbox="allow-scripts">`) implementing the `rfm-plugin/v1` `postMessage` contract (zero-copy `ArrayBuffer` transfer, `maxFileSizeBytes` guard, live theme/language sync, `notify`, and host-controlled `open-external`), reactive `pluginRegistry` subscriptions, and **Reload External** / **Plugins Folder** controls with load diagnostics in **Settings → Plugins**.
+
 ## [0.13.1] - 2026-12-14
 
 ### Fixed

@@ -24,16 +24,23 @@ export interface PreviewPlugin {
   component: React.ComponentType<PreviewPluginProps>;
   extensions?: string[];
   bypassSizeLimit?: boolean;
+  source?: "builtin" | "external";
+  author?: string;
+  entryUrl?: string;
+  maxFileSizeBytes?: number;
 }
 
 export interface PluginRegistryState {
   plugins: PreviewPlugin[];
   register: (plugin: PreviewPlugin) => void;
   unregister: (id: string) => void;
+  replaceExternalPlugins: (externalPlugins: PreviewPlugin[]) => void;
   getPlugin: (id: string) => PreviewPlugin | undefined;
   findMatchingPlugin: (
     entry: FileEntry,
     enabledMap: Record<string, boolean>
   ) => PreviewPlugin | null;
   getAllPlugins: () => PreviewPlugin[];
+  subscribe: (listener: () => void) => () => void;
+  getVersion: () => number;
 }
