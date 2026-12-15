@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-15
+
 ### Added
 - **Customizable Color Styles, Accent Colors & System Theme** (`src/theme/`, `src/types.ts`, `src/store/useAppStore.ts`, `tailwind.config.js`, `src/index.css`, `src/App.tsx`, `src/components/SettingsModal.tsx`, `src/plugins/ExternalPluginFrame.tsx`, `src/i18n/`):
   - Added `system` (Follow OS) theme mode with live `prefers-color-scheme` tracking alongside `dark` and `light` modes.
