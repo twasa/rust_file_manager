@@ -165,7 +165,7 @@ export const QueueDrawer: React.FC = () => {
     switch (job.jobType) {
       case "copy":
         return (
-          <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-medium text-[10px]">
+          <span className="px-1.5 py-0.5 rounded bg-accent-500/20 text-accent-300 font-medium text-[10px]">
             {t.queue.typeCopy}
           </span>
         );
@@ -216,7 +216,7 @@ export const QueueDrawer: React.FC = () => {
         className="fixed z-40 flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-slate-900/95 backdrop-blur-md border border-slate-700 shadow-2xl text-xs cursor-move select-none"
       >
         {isWorking ? (
-          <Loader2 size={14} className="text-blue-400 animate-spin shrink-0" />
+          <Loader2 size={14} className="text-accent-400 animate-spin shrink-0" />
         ) : failedJobs.length > 0 ? (
           <AlertCircle size={14} className="text-rose-400 shrink-0" />
         ) : (
@@ -269,7 +269,7 @@ export const QueueDrawer: React.FC = () => {
       >
         <div className="flex items-center gap-2 min-w-0">
           <GripHorizontal size={14} className="text-slate-500 shrink-0" />
-          <Activity size={14} className="text-blue-400 shrink-0" />
+          <Activity size={14} className="text-accent-400 shrink-0" />
           <span className="font-semibold text-white truncate">
             {format(t.queue.title, { count: transferJobs.length })}
           </span>
@@ -404,7 +404,7 @@ export const QueueDrawer: React.FC = () => {
                         ? "bg-emerald-500"
                         : job.status === "paused"
                         ? "bg-amber-500"
-                        : "bg-blue-500"
+                        : "bg-accent-500"
                     }`}
                   />
                 </div>
@@ -466,7 +466,7 @@ export const QueueDrawer: React.FC = () => {
                       job.status === "scanning") && (
                       <Loader2
                         size={11}
-                        className="text-blue-400 animate-spin"
+                        className="text-accent-400 animate-spin"
                       />
                     )}
                   </span>

@@ -185,7 +185,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           ? "opacity-40 cursor-not-allowed text-slate-500"
           : danger
           ? "text-rose-400 hover:bg-rose-500/20"
-          : "text-slate-200 hover:bg-blue-600/30 hover:text-white"
+          : "text-slate-200 hover:bg-accent-600/30 hover:text-white"
       }`}
     >
       <span className="flex items-center gap-2.5 truncate">
@@ -250,7 +250,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             actionId="open_dir"
           />
           <Item
-            icon={<FolderPlus size={14} className="text-blue-400" />}
+            icon={<FolderPlus size={14} className="text-accent-400" />}
             label={t.contextMenu.openInNewTab}
             shortcut="Ctrl+Click"
             actionId="open_in_new_tab"
@@ -282,7 +282,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             />
           )}
           <Item
-            icon={<ExternalLink size={14} className="text-blue-400" />}
+            icon={<ExternalLink size={14} className="text-accent-400" />}
             label={t.contextMenu.openWithSystem}
             shortcut={isBrowsableArchive ? undefined : "Enter"}
             actionId="open_system"
@@ -342,7 +342,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             target={null}
           />
           <Item
-            icon={<RefreshCw size={14} className="text-blue-400" />}
+            icon={<RefreshCw size={14} className="text-accent-400" />}
             label={t.contextMenu.forceRefresh}
             shortcut="F5"
             actionId="refresh_force"

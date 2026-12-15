@@ -231,7 +231,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
               type="checkbox"
               checked={alwaysConfirm}
               onChange={(e) => setAlwaysConfirm(e.target.checked)}
-              className="rounded border-slate-700 bg-slate-900 accent-blue-500"
+              className="rounded border-slate-700 bg-slate-900 accent-accent-500"
             />
             <span>{t.deleteModal.confirmBeforeDelete}</span>
           </label>

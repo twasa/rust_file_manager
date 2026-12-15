@@ -1100,7 +1100,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
           className="p-1.5 rounded hover:bg-slate-800 text-slate-300"
           title={t.filePane.refreshTooltip}
         >
-          <RefreshCw size={14} className={loading ? "animate-spin text-blue-400" : ""} />
+          <RefreshCw size={14} className={loading ? "animate-spin text-accent-400" : ""} />
         </button>
 
         {/* 麵包屑 / 可直接輸入路徑列 */}
@@ -1146,7 +1146,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                         e.ctrlKey || e.metaKey
                       );
                     }}
-                    className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 hover:text-blue-400 shrink-0 font-medium"
+                    className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 hover:text-accent-400 shrink-0 font-medium"
                   >
                     {crumb.label}
                   </button>
@@ -1189,7 +1189,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
             value={activeTab?.filterQuery || ""}
             onChange={(e) => setTabFilterQuery(pane, e.target.value)}
             placeholder={t.filePane.filterPlaceholder}
-            className="w-full pl-7 pr-6 py-1 rounded-md bg-slate-950 border border-slate-700/80 text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+            className="w-full pl-7 pr-6 py-1 rounded-md bg-slate-950 border border-slate-700/80 text-white placeholder-slate-500 focus:border-accent-500 focus:outline-none"
           />
           {activeTab?.filterQuery && (
             <button
@@ -1247,8 +1247,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
 
       {/* 新增資料夾 / 檔案快速輸入列 */}
       {creatingMode && (
-        <div className="flex items-center gap-2 px-3 py-2 bg-blue-950/40 border-b border-blue-500/40 text-xs">
-          <span className="text-blue-300 font-medium">
+        <div className="flex items-center gap-2 px-3 py-2 bg-accent-950/40 border-b border-accent-500/40 text-xs">
+          <span className="text-accent-300 font-medium">
             {creatingMode === "folder"
               ? t.filePane.creatingFolderLabel
               : t.filePane.creatingFileLabel}
@@ -1262,12 +1262,12 @@ export const FilePane: React.FC<FilePaneProps> = ({
               if (e.key === "Enter") commitCreateNew();
               if (e.key === "Escape") setCreatingMode(null);
             }}
-            className="px-2.5 py-1 rounded bg-slate-900 border border-blue-500 text-white focus:outline-none"
+            className="px-2.5 py-1 rounded bg-slate-900 border border-accent-500 text-white focus:outline-none"
           />
           <button
             type="button"
             onClick={commitCreateNew}
-            className="p-1 rounded bg-blue-600 hover:bg-blue-500 text-white"
+            className="p-1 rounded bg-accent-600 hover:bg-accent-500 text-white"
           >
             <Check size={14} />
           </button>
@@ -1331,7 +1331,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                       size={11}
                       className={`shrink-0 ${
                         activeTab.sortDirection === "asc"
-                          ? "text-blue-400"
+                          ? "text-accent-400"
                           : "text-amber-400"
                       }`}
                     />
@@ -1353,14 +1353,14 @@ export const FilePane: React.FC<FilePaneProps> = ({
                       );
                     }}
                     className={`group/resizer absolute -right-1.5 top-0 bottom-0 w-3 z-10 flex items-center justify-center cursor-col-resize transition-colors ${
-                      isResizing ? "bg-blue-500/20" : "hover:bg-blue-500/15"
+                      isResizing ? "bg-accent-500/20" : "hover:bg-accent-500/15"
                     }`}
                   >
                     <span
                       className={`block rounded-full transition-all pointer-events-none ${
                         isResizing
-                          ? "w-[3px] h-full bg-blue-500"
-                          : "w-[2px] h-4 bg-slate-500/90 group-hover/resizer:w-[3px] group-hover/resizer:h-full group-hover/resizer:bg-blue-400"
+                          ? "w-[3px] h-full bg-accent-500"
+                          : "w-[2px] h-4 bg-slate-500/90 group-hover/resizer:w-[3px] group-hover/resizer:h-full group-hover/resizer:bg-accent-400"
                       }`}
                     />
                   </div>
@@ -1412,7 +1412,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
           fontSize: `${fontSettings.fontSizePx}px`,
         }}
         className={`flex-1 overflow-y-auto relative ${
-          dragOverPaneBg ? "ring-2 ring-inset ring-blue-500/60 bg-blue-500/5" : ""
+          dragOverPaneBg ? "ring-2 ring-inset ring-accent-500/60 bg-accent-500/5" : ""
         }`}
       >
         {error ? (
@@ -1487,7 +1487,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     dragOverFolder === entry.path
                       ? "ring-2 ring-amber-400 bg-amber-500/20 border-amber-400"
                       : isSelected
-                      ? "bg-blue-600/25 border-blue-500 text-white"
+                      ? "bg-accent-600/25 border-accent-500 text-white"
                       : "bg-slate-900/40 border-slate-800/80 hover:bg-slate-800/60 text-slate-200"
                   }`}
                 >
@@ -1501,7 +1501,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                       onChange={(e) => setInlineNameValue(e.target.value)}
                       onBlur={() => commitInlineRename(entry)}
                       onKeyDown={(e) => handleInlineRenameKeyDown(e, entry)}
-                      className="mt-2 w-full px-1.5 py-0.5 rounded bg-slate-900 border border-blue-500 text-xs text-white text-center focus:outline-none"
+                      className="mt-2 w-full px-1.5 py-0.5 rounded bg-slate-900 border border-accent-500 text-xs text-white text-center focus:outline-none"
                     />
                   ) : (
                     <span className="mt-2 w-full truncate text-xs font-medium">
@@ -1601,7 +1601,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     isDropTarget
                       ? "bg-amber-500/25 ring-1 ring-amber-400 text-white"
                       : isSelected
-                      ? "bg-blue-600/25 ring-1 ring-inset ring-blue-500/40 text-white"
+                      ? "bg-accent-600/25 ring-1 ring-inset ring-accent-500/40 text-white"
                       : "hover:bg-slate-900/80 text-slate-200"
                   } ${entry.isHidden ? "opacity-60" : ""}`}
                 >
@@ -1610,7 +1610,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     data-file-body="true"
                     className={`flex items-center gap-2.5 min-w-0 h-full pr-3 border-r transition-colors ${
                       resizingColumn === "name"
-                        ? "border-blue-500/70"
+                        ? "border-accent-500/70"
                         : "border-slate-800/80"
                     }`}
                   >
@@ -1627,7 +1627,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                         onChange={(e) => setInlineNameValue(e.target.value)}
                         onBlur={() => commitInlineRename(entry)}
                         onKeyDown={(e) => handleInlineRenameKeyDown(e, entry)}
-                        className="w-full px-2 py-0.5 rounded bg-slate-900 border border-blue-500 text-white focus:outline-none"
+                        className="w-full px-2 py-0.5 rounded bg-slate-900 border border-accent-500 text-white focus:outline-none"
                       />
                     ) : (
                       <span className="truncate font-medium">{entry.name}</span>
@@ -1638,7 +1638,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   <div
                     className={`min-w-0 h-full flex items-center justify-end px-3 font-mono text-[0.88em] text-slate-400 border-r transition-colors ${
                       resizingColumn === "size"
-                        ? "border-blue-500/70"
+                        ? "border-accent-500/70"
                         : "border-slate-800/80"
                     }`}
                   >
@@ -1651,7 +1651,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   <div
                     className={`min-w-0 h-full flex items-center px-3 text-[0.85em] text-slate-400 uppercase border-r transition-colors ${
                       resizingColumn === "extension"
-                        ? "border-blue-500/70"
+                        ? "border-accent-500/70"
                         : "border-slate-800/80"
                     }`}
                   >
@@ -1664,7 +1664,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   <div
                     className={`min-w-0 h-full flex items-center px-3 font-mono text-[0.85em] text-slate-400 border-r transition-colors ${
                       resizingColumn === "modifiedMs"
-                        ? "border-blue-500/70"
+                        ? "border-accent-500/70"
                         : "border-slate-800/80"
                     }`}
                   >
@@ -1688,7 +1688,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
               width: `${marqueeBox.width}px`,
               height: `${marqueeBox.height}px`,
             }}
-            className="border border-blue-400 bg-blue-500/20 rounded-sm pointer-events-none z-30"
+            className="border border-accent-400 bg-accent-500/20 rounded-sm pointer-events-none z-30"
           />
         )}
 
@@ -1696,7 +1696,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
         {typeAheadBadge && (
           <div
             onClick={clearTypeAhead}
-            className="absolute bottom-3 right-3 z-30 px-3 py-1.5 rounded-lg bg-slate-900/95 border border-blue-500/70 shadow-xl text-xs text-blue-300 font-mono flex items-center gap-2 backdrop-blur-md cursor-pointer transition-all animate-in fade-in duration-150 select-none hover:border-blue-400 group"
+            className="absolute bottom-3 right-3 z-30 px-3 py-1.5 rounded-lg bg-slate-900/95 border border-accent-500/70 shadow-xl text-xs text-accent-300 font-mono flex items-center gap-2 backdrop-blur-md cursor-pointer transition-all animate-in fade-in duration-150 select-none hover:border-accent-400 group"
             title={t.filePane.jumpToCloseTooltip}
           >
             <span className="text-[11px] text-slate-400">
@@ -1739,7 +1739,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
 
         <div className="flex items-center gap-3">
           {selectedSet.size > 0 && (
-            <span className="text-blue-400 font-medium">
+            <span className="text-accent-400 font-medium">
               {format(t.filePane.statusSelected, { count: selectedSet.size })}
             </span>
           )}

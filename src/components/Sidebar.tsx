@@ -59,7 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const renderSpecialIcon = (icon: string) => {
     switch (icon) {
       case "home":
-        return <Home size={14} className="text-blue-400" />;
+        return <Home size={14} className="text-accent-400" />;
       case "monitor":
         return <Monitor size={14} className="text-sky-400" />;
       case "file-text":
@@ -176,7 +176,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <RefreshCw
                 size={11}
-                className={refreshingDrives ? "animate-spin text-blue-400" : ""}
+                className={refreshingDrives ? "animate-spin text-accent-400" : ""}
               />
             </button>
           )}
@@ -210,7 +210,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="flex items-center gap-1.5 font-medium text-slate-200 truncate">
-                      <HardDrive size={13} className="text-blue-400 shrink-0" />
+                      <HardDrive size={13} className="text-accent-400 shrink-0" />
                       <span className="truncate">{getVolumeDisplayName(vol)}</span>
                     </span>
                     <span className="text-[10px] text-slate-400 font-mono">
@@ -221,7 +221,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <div
                       style={{ width: `${pct}%` }}
                       className={`h-full ${
-                        pct > 85 ? "bg-rose-500" : "bg-blue-500"
+                        pct > 85 ? "bg-rose-500" : "bg-accent-500"
                       }`}
                     />
                   </div>

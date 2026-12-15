@@ -108,7 +108,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
                   : "bg-slate-900/60 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
               } ${
                 dragOverTabId === tab.id
-                  ? "ring-2 ring-blue-500 bg-blue-500/20"
+                  ? "ring-2 ring-accent-500 bg-accent-500/20"
                   : ""
               }`}
               title={`${tab.path}${
@@ -204,7 +204,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
                 toggleTabLock(pane, tabContextMenu.tab.id);
                 setTabContextMenu(null);
               }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-blue-600/30 text-left"
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-accent-600/30 text-left"
             >
               {tabContextMenu.tab.locked ? (
                 <>
@@ -225,7 +225,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
                 duplicateTab(pane, tabContextMenu.tab.id);
                 setTabContextMenu(null);
               }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-blue-600/30 text-left"
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-accent-600/30 text-left"
             >
               <Copy size={14} className="text-sky-400" />
               <span>{t.tabBar.duplicateTab}</span>
