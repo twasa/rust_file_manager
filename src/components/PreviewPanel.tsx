@@ -265,14 +265,14 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     >
       <div
         onMouseDown={handleMouseDownResize}
-        className="w-1.5 hover:w-2 bg-transparent hover:bg-blue-500/60 cursor-col-resize absolute left-0 top-0 bottom-0 z-20 transition-all"
+        className="w-1.5 hover:w-2 bg-transparent hover:bg-accent-500/60 cursor-col-resize absolute left-0 top-0 bottom-0 z-20 transition-all"
         title={t.preview.resizeTooltip}
       />
 
       {selectedEntries.length > 1 && multiStats && (
         <div className="flex-1 flex flex-col p-4 overflow-y-auto">
           <div className="flex items-center gap-2.5 pb-3 border-b border-slate-800 text-slate-200">
-            <div className="p-2 rounded-lg bg-blue-500/15 text-blue-400">
+            <div className="p-2 rounded-lg bg-accent-500/15 text-accent-400">
               <Layers size={22} />
             </div>
             <div>
@@ -330,7 +330,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               <button
                 type="button"
                 onClick={onBatchRename}
-                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-md transition-colors"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-accent-600 hover:bg-accent-500 text-white font-medium text-xs shadow-md transition-colors"
               >
                 <Edit3 size={14} />
                 <span>{t.preview.openBatchRename}</span>

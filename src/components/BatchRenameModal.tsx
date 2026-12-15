@@ -194,7 +194,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                     ? t.batchRename.findPlaceholderRegex
                     : t.batchRename.findPlaceholderText
                 }
-                className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
+                className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-accent-500 focus:outline-none"
               />
             </div>
 
@@ -210,7 +210,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                   setRule({ ...rule, replaceText: e.target.value })
                 }
                 placeholder={t.batchRename.replacePlaceholder}
-                className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
+                className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-accent-500 focus:outline-none"
               />
             </div>
           </div>
@@ -231,7 +231,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                   value={rule.prefix}
                   onChange={(e) => setRule({ ...rule, prefix: e.target.value })}
                   placeholder={t.batchRename.prefixPlaceholder}
-                  className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
+                  className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-accent-500 focus:outline-none"
                 />
               </div>
               <div>
@@ -243,7 +243,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                   value={rule.suffix}
                   onChange={(e) => setRule({ ...rule, suffix: e.target.value })}
                   placeholder={t.batchRename.suffixPlaceholder}
-                  className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
+                  className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-accent-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -262,7 +262,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                         .value as BatchRenameRule["caseTransform"],
                     })
                   }
-                  className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
+                  className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-accent-500 focus:outline-none"
                 >
                   <option value="none">{t.batchRename.caseNone}</option>
                   <option value="lower">{t.batchRename.caseLower}</option>
@@ -281,7 +281,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
                     setRule({ ...rule, extensionOverride: e.target.value })
                   }
                   placeholder={t.batchRename.extOverridePlaceholder}
-                  className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-blue-500 focus:outline-none"
+                  className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white focus:border-accent-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -542,7 +542,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({
               data-testid="batch-rename-apply"
               disabled={isExecuting || changedCount === 0 || conflictCount > 0}
               onClick={handleApply}
-              className="flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium shadow-lg shadow-blue-600/20"
+              className="flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium shadow-lg shadow-accent-600/20"
             >
               <Check size={15} />
               <span>

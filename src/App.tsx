@@ -48,6 +48,8 @@ import {
   flushAutoSave,
   saveSettingsToFile,
 } from "./store/useAppStore";
+import { applyThemeToDocument } from "./theme/applyTheme";
+import { useSystemPrefersDark } from "./theme/useResolvedTheme";
 import { keyboardEventToCombo } from "./utils/formatters";
 import { isBrowserHotkeySuppressed } from "./utils/browserEvents";
 import {
@@ -95,7 +97,12 @@ export const App: React.FC = () => {
 
   const activePane = useAppStore((s) => s.activePane);
   const theme = useAppStore((s) => s.theme);
+  const colorPreset = useAppStore((s) => s.colorPreset);
+  const accentColor = useAppStore((s) => s.accentColor);
   const setTheme = useAppStore((s) => s.setTheme);
+  const systemPrefersDark = useSystemPrefersDark();
+  const resolvedTheme =
+    theme === "system" ? (systemPrefersDark ? "dark" : "light") : theme;
   const panes = useAppStore((s) => s.panes);
   const archiveInspector = useAppStore((s) => s.archiveInspector);
   const selectArchiveEntry = useAppStore((s) => s.selectArchiveEntry);
@@ -194,17 +201,15 @@ export const App: React.FC = () => {
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  // 同步深色 / 淺色主題 class 至 <html> 根節點
+  // 同步深色 / 淺色 / 系統主題與色系樣式至 <html> 根節點
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "light") {
-      root.classList.remove("dark");
-      root.classList.add("light");
-    } else {
-      root.classList.remove("light");
-      root.classList.add("dark");
-    }
-  }, [theme]);
+    applyThemeToDocument(document.documentElement, {
+      theme,
+      colorPreset,
+      accentColor,
+      prefersDark: systemPrefersDark,
+    });
+  }, [theme, colorPreset, accentColor, systemPrefersDark]);
 
   // 將字形家族 (fontFamily) 與全域 UI 介面字體縮放 (uiFontSizePx) 同步套用至根節點 (<html> & <body>)
   useEffect(() => {
@@ -1272,11 +1277,11 @@ export const App: React.FC = () => {
       <header className="h-11 px-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 text-xs">
         {/* 左側品牌與快速工具 */}
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-blue-600/15 border border-blue-500/30 text-blue-400 font-semibold">
+          <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-accent-600/15 border border-accent-500/30 text-accent-400 font-semibold">
             <FolderKanban size={16} />
             <span>Rust File Manager</span>
             {appVersion && (
-              <span className="text-[10px] font-mono text-blue-300/80 font-normal">
+              <span className="text-[10px] font-mono text-accent-300/80 font-normal">
                 v{appVersion.replace(/^v/, "")}
               </span>
             )}
@@ -1389,7 +1394,7 @@ export const App: React.FC = () => {
               A-
             </button>
             <span
-              className="text-[11px] font-mono text-blue-400 px-1"
+              className="text-[11px] font-mono text-accent-400 px-1"
               title={format(t.toolbar.fontSizeTooltip, {
                 listSize: fontSettings.fontSizePx,
                 uiSize: fontSettings.uiFontSizePx || 14,
@@ -1420,7 +1425,7 @@ export const App: React.FC = () => {
             onClick={() => setShowHiddenFiles(!showHiddenFiles)}
             className={`flex items-center gap-1 px-2 py-1 rounded border transition-colors ${
               showHiddenFiles
-                ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
+                ? "bg-accent-600/20 border-accent-500/50 text-accent-300"
                 : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
             }`}
             title={t.toolbar.hiddenFilesTooltip}
@@ -1434,7 +1439,7 @@ export const App: React.FC = () => {
             onClick={() => setShowPreviewPanel(!showPreviewPanel)}
             className={`flex items-center gap-1 px-2 py-1 rounded border transition-colors ${
               showPreviewPanel
-                ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
+                ? "bg-accent-600/20 border-accent-500/50 text-accent-300"
                 : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
             }`}
             title={t.toolbar.previewPanelTooltip}
@@ -1450,7 +1455,7 @@ export const App: React.FC = () => {
               runningJobsCount > 0
                 ? "bg-amber-500/20 border-amber-500/50 text-amber-300 animate-pulse"
                 : showQueueDrawer
-                ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
+                ? "bg-accent-600/20 border-accent-500/50 text-accent-300"
                 : "bg-slate-950 border-slate-800 text-slate-300"
             }`}
             title={t.toolbar.queueTooltip}
@@ -1464,15 +1469,15 @@ export const App: React.FC = () => {
           <button
             type="button"
             data-testid="toolbar-theme-toggle"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
             className="p-1.5 rounded bg-slate-950 border border-slate-800 hover:border-slate-700 text-amber-400 transition-colors"
             title={
-              theme === "dark"
+              resolvedTheme === "dark"
                 ? t.toolbar.themeSwitchToLightTooltip
                 : t.toolbar.themeSwitchToDarkTooltip
             }
           >
-            {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+            {resolvedTheme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
           </button>
 
           <button
@@ -1597,8 +1602,8 @@ export const App: React.FC = () => {
 
       {/* 通知 Toast */}
       {toastMsg && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg bg-slate-900/95 border border-blue-500/50 text-xs text-white shadow-2xl flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping" />
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg bg-slate-900/95 border border-accent-500/50 text-xs text-white shadow-2xl flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-accent-400 animate-ping" />
           <span>{toastMsg}</span>
         </div>
       )}

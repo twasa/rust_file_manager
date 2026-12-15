@@ -204,7 +204,32 @@ export interface DirStats {
 export type SortField = "name" | "size" | "modifiedMs" | "extension";
 export type SortDirection = "asc" | "desc";
 export type ViewMode = "details" | "grid";
-export type ThemeMode = "dark" | "light";
+export type ThemeMode = "dark" | "light" | "system";
+export type ResolvedTheme = "dark" | "light";
+export type ColorPresetId =
+  | "slate"
+  | "neutral"
+  | "nord"
+  | "catppuccin"
+  | "gruvbox"
+  | "high-contrast";
+export type AccentPresetId =
+  | "blue"
+  | "emerald"
+  | "violet"
+  | "amber"
+  | "rose"
+  | "cyan";
+export type AccentColor = AccentPresetId | string;
+
+export interface ExternalPluginThemeTokens {
+  bg: string;
+  surface: string;
+  text: string;
+  muted: string;
+  border: string;
+  accent: string;
+}
 
 export interface TabItem {
   id: string;

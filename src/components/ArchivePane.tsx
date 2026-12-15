@@ -258,7 +258,7 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
 
       {/* Quick Filter */}
       <div className="px-2.5 py-1.5 bg-slate-900/60 border-b border-slate-800/80 shrink-0">
-        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-950 border border-slate-800 focus-within:border-blue-500/60">
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-950 border border-slate-800 focus-within:border-accent-500/60">
           <Search size={12} className="text-slate-500 shrink-0" />
           <input
             type="text"
@@ -334,7 +334,7 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
                 style={{ minHeight: `${Math.max(28, fontSettings.rowHeightPx)}px` }}
                 className={`flex items-center justify-between gap-2 px-2.5 py-1 cursor-pointer transition-colors ${
                   isSelected
-                    ? "bg-blue-600/30 text-white"
+                    ? "bg-accent-600/30 text-white"
                     : "text-slate-300 hover:bg-slate-800/70"
                 }`}
               >

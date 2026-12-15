@@ -17,6 +17,17 @@ html.dark,
   --rfm-slate-800: 30 41 59;
   --rfm-slate-900: 15 23 42;
   --rfm-slate-950: 2 6 23;
+  --rfm-accent-50: 239 246 255;
+  --rfm-accent-100: 219 234 254;
+  --rfm-accent-200: 191 219 254;
+  --rfm-accent-300: 147 197 253;
+  --rfm-accent-400: 96 165 250;
+  --rfm-accent-500: 59 130 246;
+  --rfm-accent-600: 37 99 235;
+  --rfm-accent-700: 29 78 216;
+  --rfm-accent-800: 30 64 175;
+  --rfm-accent-900: 30 58 138;
+  --rfm-accent-950: 23 37 84;
   color-scheme: dark;
 }
 
@@ -36,9 +47,19 @@ html.light {
 }
 
 /* Light mode foreground & accent contrast adjustments (preserve solid colored buttons & always-dark overlays) */
-html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-white:not(.bg-blue-600):not(.bg-blue-500):not(.bg-rose-600):not(.bg-red-600):not(.bg-emerald-600):not(.bg-purple-600):not(.bg-amber-600):not(.bg-cyan-600),
-html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).hover\:text-white:hover:not(.bg-blue-600):not(.bg-blue-500):not(.bg-rose-600):not(.bg-red-600):not(.bg-emerald-600):not(.bg-purple-600):not(.bg-amber-600):not(.bg-cyan-600) {
-  color: #0f172a;
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-white:not(.bg-accent-600):not(.bg-accent-500):not(.bg-blue-600):not(.bg-blue-500):not(.bg-rose-600):not(.bg-red-600):not(.bg-emerald-600):not(.bg-purple-600):not(.bg-amber-600):not(.bg-cyan-600),
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).hover\:text-white:hover:not(.bg-accent-600):not(.bg-accent-500):not(.bg-blue-600):not(.bg-blue-500):not(.bg-rose-600):not(.bg-red-600):not(.bg-emerald-600):not(.bg-purple-600):not(.bg-amber-600):not(.bg-cyan-600) {
+  color: rgb(var(--rfm-slate-100));
+}
+
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-accent-300 {
+  color: rgb(var(--rfm-accent-700));
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-accent-400 {
+  color: rgb(var(--rfm-accent-600));
+}
+html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).bg-accent-950\/40 {
+  background-color: rgb(var(--rfm-accent-100) / 0.75);
 }
 
 html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"] *).text-blue-300 {
@@ -93,35 +114,35 @@ html.light :not([data-rfm-always-dark="true"]):not([data-rfm-always-dark="true"]
   scrollbar-width: none;
 }
 
-/* 自訂深色細緻捲軸 */
+/* 自訂細緻捲軸（跟隨目前主題色階） */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: rgb(var(--rfm-slate-900) / 0.65);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(71, 85, 105, 0.7);
+  background: rgb(var(--rfm-slate-600) / 0.7);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.9);
+  background: rgb(var(--rfm-slate-500) / 0.9);
 }
 
 /* 淺色模式細緻捲軸 */
 html.light ::-webkit-scrollbar-track {
-  background: rgba(241, 245, 249, 0.9);
+  background: rgb(var(--rfm-slate-900) / 0.9);
 }
 
 html.light ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.7);
+  background: rgb(var(--rfm-slate-600) / 0.7);
   border-radius: 4px;
 }
 
 html.light ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.85);
+  background: rgb(var(--rfm-slate-500) / 0.85);
 }

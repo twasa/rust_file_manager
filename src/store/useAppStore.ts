@@ -6,7 +6,9 @@ import {
 } from "../utils/previewPolicy";
 import type { AppLanguage } from "../i18n/types";
 import type {
+  AccentColor,
   ArchiveInspectorState,
+  ColorPresetId,
   ConflictStrategy,
   DetailsColumnWidths,
   DragPayload,
@@ -25,6 +27,14 @@ import type {
   TransferJobSnapshot,
   ViewMode,
 } from "../types";
+import {
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_COLOR_PRESET,
+  DEFAULT_THEME_MODE,
+  sanitizeAccentColor,
+  sanitizeColorPreset,
+  sanitizeThemeMode,
+} from "../theme/presets";
 
 export const DEFAULT_DETAILS_COLUMN_WIDTHS: DetailsColumnWidths = {
   name: 260,
@@ -352,6 +362,8 @@ export interface PendingConflictPrompt {
 interface AppStoreState {
   language: AppLanguage;
   theme: ThemeMode;
+  colorPreset: ColorPresetId;
+  accentColor: AccentColor;
   activePane: PaneId;
   archiveInspector: ArchiveInspectorState | null;
   archivePasswords: Record<string, string>;
@@ -385,6 +397,9 @@ interface AppStoreState {
   // Actions
   setLanguage: (lang: AppLanguage) => void;
   setTheme: (theme: ThemeMode) => void;
+  setColorPreset: (colorPreset: ColorPresetId) => void;
+  setAccentColor: (accentColor: AccentColor) => void;
+  resetColorStyle: () => void;
   setActivePane: (pane: PaneId) => void;
   setShowHiddenFiles: (show: boolean) => void;
   setShowPreviewPanel: (show: boolean) => void;
@@ -461,7 +476,9 @@ interface AppStoreState {
 
 export const useAppStore = create<AppStoreState>()((set, get) => ({
   language: "auto",
-  theme: "dark",
+  theme: DEFAULT_THEME_MODE,
+  colorPreset: DEFAULT_COLOR_PRESET,
+  accentColor: DEFAULT_ACCENT_COLOR,
   activePane: "left",
   archiveInspector: null,
   archivePasswords: {},
@@ -506,7 +523,23 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
     scheduleAutoSave();
   },
   setTheme: (theme) => {
-    set({ theme });
+    set({ theme: sanitizeThemeMode(theme) });
+    scheduleAutoSave();
+  },
+  setColorPreset: (colorPreset) => {
+    set({ colorPreset: sanitizeColorPreset(colorPreset) });
+    scheduleAutoSave();
+  },
+  setAccentColor: (accentColor) => {
+    set({ accentColor: sanitizeAccentColor(accentColor) });
+    scheduleAutoSave();
+  },
+  resetColorStyle: () => {
+    set({
+      theme: DEFAULT_THEME_MODE,
+      colorPreset: DEFAULT_COLOR_PRESET,
+      accentColor: DEFAULT_ACCENT_COLOR,
+    });
     scheduleAutoSave();
   },
   setActivePane: () => set({ activePane: "left" }),
@@ -641,7 +674,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
 
       resetAllSettings: () =>
         set((state) => ({
-          theme: "dark",
+          theme: DEFAULT_THEME_MODE,
+          colorPreset: DEFAULT_COLOR_PRESET,
+          accentColor: DEFAULT_ACCENT_COLOR,
           activePane: "left",
           archiveInspector: null,
           dismissedArchivePath: null,
@@ -682,7 +717,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           } catch {}
         }
         set((state) => ({
-          theme: "dark",
+          theme: DEFAULT_THEME_MODE,
+          colorPreset: DEFAULT_COLOR_PRESET,
+          accentColor: DEFAULT_ACCENT_COLOR,
           archiveInspector: null,
           dismissedArchivePath: null,
           showHiddenFiles: false,
@@ -1506,6 +1543,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           settings: {
             language: state.language,
             theme: state.theme,
+            colorPreset: state.colorPreset,
+            accentColor: state.accentColor,
             showHiddenFiles: state.showHiddenFiles,
             showPreviewPanel: state.showPreviewPanel,
             previewPanelWidth: state.previewPanelWidth,
@@ -1606,10 +1645,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             cfg.language === "zh-TW" || cfg.language === "en" || cfg.language === "auto"
               ? cfg.language
               : state.language,
-          theme:
-            cfg.theme === "dark" || cfg.theme === "light"
-              ? cfg.theme
-              : state.theme,
+          theme: sanitizeThemeMode(cfg.theme, state.theme),
+          colorPreset: sanitizeColorPreset(cfg.colorPreset, state.colorPreset),
+          accentColor: sanitizeAccentColor(cfg.accentColor, state.accentColor),
           activePane: "left",
           archiveInspector: null,
           dismissedArchivePath: null,

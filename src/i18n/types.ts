@@ -429,7 +429,30 @@ export interface Translations {
       label: string;
       dark: string;
       light: string;
+      system: string;
       hint: string;
+      colorStyleLabel: string;
+      colorStyleHint: string;
+      accentLabel: string;
+      accentHint: string;
+      customAccent: string;
+      resetColorStyle: string;
+      presets: {
+        slate: string;
+        neutral: string;
+        nord: string;
+        catppuccin: string;
+        gruvbox: string;
+        highContrast: string;
+      };
+      accents: {
+        blue: string;
+        emerald: string;
+        violet: string;
+        amber: string;
+        rose: string;
+        cyan: string;
+      };
     };
     font: {
       family: string;

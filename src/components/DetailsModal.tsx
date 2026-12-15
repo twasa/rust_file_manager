@@ -225,7 +225,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
               onClick={() => setActiveTab("general")}
               className={`py-2 border-b-2 transition-colors ${
                 activeTab === "general"
-                  ? "border-blue-500 text-blue-400 font-semibold"
+                  ? "border-accent-500 text-accent-400 font-semibold"
                   : "border-transparent text-slate-400 hover:text-slate-200"
               }`}
             >
@@ -237,7 +237,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
               onClick={() => setActiveTab("checksum")}
               className={`py-2 border-b-2 flex items-center gap-1.5 transition-colors ${
                 activeTab === "checksum"
-                  ? "border-blue-500 text-blue-400 font-semibold"
+                  ? "border-accent-500 text-accent-400 font-semibold"
                   : "border-transparent text-slate-400 hover:text-slate-200"
               }`}
             >
@@ -251,7 +251,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
         <div className="p-4 space-y-3.5 text-xs overflow-y-auto max-h-[68vh]">
           {loadingInfo ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
-              <Loader2 size={24} className="animate-spin text-blue-400" />
+              <Loader2 size={24} className="animate-spin text-accent-400" />
               <span>{t.detailsModal.loadingDetails}</span>
             </div>
           ) : errorMsg ? (
@@ -374,7 +374,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                     <div className="col-span-2 flex items-center gap-2">
                       {itemInfo.isDir ? (
                         calculatingStats ? (
-                          <span className="flex items-center gap-1.5 text-blue-400">
+                          <span className="flex items-center gap-1.5 text-accent-400">
                             <Loader2 size={12} className="animate-spin" />
                             <span>{t.detailsModal.calculating}</span>
                           </span>
@@ -406,7 +406,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                         </span>
                         <div className="col-span-2 flex items-center gap-2">
                           {calculatingStats ? (
-                            <span className="flex items-center gap-1.5 text-blue-400">
+                            <span className="flex items-center gap-1.5 text-accent-400">
                               <Loader2 size={12} className="animate-spin" />
                               <span>{t.detailsModal.countingDir}</span>
                             </span>
@@ -462,7 +462,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                           type="checkbox"
                           checked={itemInfo.isReadonly}
                           readOnly
-                          className="rounded border-slate-700 bg-slate-800 text-blue-500 focus:ring-0"
+                          className="rounded border-slate-700 bg-slate-800 text-accent-500 focus:ring-0"
                         />
                         <span
                           className={
@@ -479,7 +479,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                           type="checkbox"
                           checked={itemInfo.isHidden}
                           readOnly
-                          className="rounded border-slate-700 bg-slate-800 text-blue-500 focus:ring-0"
+                          className="rounded border-slate-700 bg-slate-800 text-accent-500 focus:ring-0"
                         />
                         <span
                           className={
@@ -534,7 +534,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                     </span>
                     <div className="col-span-2 flex items-center gap-2">
                       {calculatingStats ? (
-                        <span className="flex items-center gap-1.5 text-blue-400">
+                        <span className="flex items-center gap-1.5 text-accent-400">
                           <Loader2 size={12} className="animate-spin" />
                           <span>{t.detailsModal.calculatingTotalSize}</span>
                         </span>
@@ -556,7 +556,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                     </span>
                     <div className="col-span-2">
                       {calculatingStats ? (
-                        <span className="flex items-center gap-1.5 text-blue-400">
+                        <span className="flex items-center gap-1.5 text-accent-400">
                           <Loader2 size={12} className="animate-spin" />
                           <span>{t.detailsModal.calculating}</span>
                         </span>
@@ -614,7 +614,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                   className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] disabled:opacity-40"
                 >
                   {calculatingChecksum ? (
-                    <Loader2 size={12} className="animate-spin text-blue-400" />
+                    <Loader2 size={12} className="animate-spin text-accent-400" />
                   ) : (
                     <Hash size={12} />
                   )}
@@ -670,7 +670,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
 
                   <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-blue-400">MD5</span>
+                      <span className="font-semibold text-accent-400">MD5</span>
                       <button
                         type="button"
                         onClick={() => copyToClipboard(checksum.md5, "md5")}
@@ -773,7 +773,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition-colors"
                     title={t.detailsModal.openDefaultTooltip}
                   >
-                    <ExternalLink size={12} className="text-blue-400" />
+                    <ExternalLink size={12} className="text-accent-400" />
                     <span>{t.common.open}</span>
                   </button>
                 )}
@@ -784,7 +784,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow transition-colors ml-auto"
+            className="px-4 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 text-white font-medium text-xs shadow transition-colors ml-auto"
           >
             {t.common.ok}
           </button>

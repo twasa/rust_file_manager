@@ -677,5 +677,49 @@ describe("useAppStore delete confirmation and settings", () => {
       useAppStore.getState().resetAllSettings();
       expect(useAppStore.getState().theme).toBe("dark");
     });
+
+    it("persists system theme, colorPreset, and accentColor (preset + custom hex) with fallback safety", () => {
+      const store = useAppStore.getState();
+      expect(store.colorPreset).toBe("slate");
+      expect(store.accentColor).toBe("blue");
+
+      store.setTheme("system");
+      store.setColorPreset("catppuccin");
+      store.setAccentColor("#ff6600");
+
+      const exported = useAppStore.getState().exportConfigJson();
+      const parsed = JSON.parse(exported);
+      expect(parsed.settings.theme).toBe("system");
+      expect(parsed.settings.colorPreset).toBe("catppuccin");
+      expect(parsed.settings.accentColor).toBe("#ff6600");
+
+      useAppStore.getState().resetColorStyle();
+      expect(useAppStore.getState().theme).toBe("dark");
+      expect(useAppStore.getState().colorPreset).toBe("slate");
+      expect(useAppStore.getState().accentColor).toBe("blue");
+
+      useAppStore.getState().importConfigJson(exported);
+      expect(useAppStore.getState().theme).toBe("system");
+      expect(useAppStore.getState().colorPreset).toBe("catppuccin");
+      expect(useAppStore.getState().accentColor).toBe("#ff6600");
+
+      // Legacy or malformed fields fall back without breaking valid values
+      useAppStore.getState().importConfigJson(
+        JSON.stringify({
+          settings: {
+            theme: "invalid",
+            colorPreset: "nonexistent",
+            accentColor: "#zzz",
+          },
+        })
+      );
+      expect(useAppStore.getState().theme).toBe("system");
+      expect(useAppStore.getState().colorPreset).toBe("catppuccin");
+      expect(useAppStore.getState().accentColor).toBe("#ff6600");
+
+      useAppStore.getState().resetToFactoryDefaults();
+      expect(useAppStore.getState().colorPreset).toBe("slate");
+      expect(useAppStore.getState().accentColor).toBe("blue");
+    });
   });
 });

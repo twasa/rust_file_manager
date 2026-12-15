@@ -17,6 +17,8 @@ import {
   History,
   Sun,
   Moon,
+  Monitor,
+  Palette,
 } from "lucide-react";
 import {
   apiClearLogs,
@@ -37,6 +39,13 @@ import {
   flushAutoSave,
   saveSettingsToFile,
 } from "../store/useAppStore";
+import {
+  ACCENT_PRESETS,
+  COLOR_PRESETS,
+  isAccentPresetId,
+  resolveAccentHex,
+} from "../theme/presets";
+import { useResolvedTheme } from "../theme/useResolvedTheme";
 import { useTranslation } from "../i18n";
 import { formatBytes, keyboardEventToCombo } from "../utils/formatters";
 import { normalizeExtensionList } from "../utils/previewPolicy";
@@ -48,6 +57,7 @@ import {
   useExternalPluginScanResult,
 } from "../plugins/externalHost";
 import type {
+  ColorPresetId,
   ConflictStrategy,
   LogFormat,
   LogLevel,
@@ -122,6 +132,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const updateFontSettings = useAppStore((s) => s.updateFontSettings);
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
+  const colorPreset = useAppStore((s) => s.colorPreset);
+  const setColorPreset = useAppStore((s) => s.setColorPreset);
+  const accentColor = useAppStore((s) => s.accentColor);
+  const setAccentColor = useAppStore((s) => s.setAccentColor);
+  const resetColorStyle = useAppStore((s) => s.resetColorStyle);
+  const resolvedTheme = useResolvedTheme(theme);
+  const isCustomAccent = !isAccentPresetId(accentColor);
+  const currentAccentHex = resolveAccentHex(accentColor);
+
+  const COLOR_PRESET_LABELS: Record<ColorPresetId, string> = {
+    slate: t.settings.theme.presets.slate,
+    neutral: t.settings.theme.presets.neutral,
+    nord: t.settings.theme.presets.nord,
+    catppuccin: t.settings.theme.presets.catppuccin,
+    gruvbox: t.settings.theme.presets.gruvbox,
+    "high-contrast": t.settings.theme.presets.highContrast,
+  };
   const keybindings = useAppStore((s) => s.keybindings);
   const updateKeybinding = useAppStore((s) => s.updateKeybinding);
   const resetKeybindings = useAppStore((s) => s.resetKeybindings);
@@ -327,7 +354,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={() => setActiveTab("appearance")}
             className={`flex items-center gap-2 px-3.5 py-2 border-b-2 font-medium transition-colors shrink-0 ${
               activeTab === "appearance"
-                ? "border-blue-500 text-blue-400"
+                ? "border-accent-500 text-accent-400"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
@@ -340,7 +367,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={() => setActiveTab("shortcuts")}
             className={`flex items-center gap-2 px-3.5 py-2 border-b-2 font-medium transition-colors shrink-0 ${
               activeTab === "shortcuts"
-                ? "border-blue-500 text-blue-400"
+                ? "border-accent-500 text-accent-400"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
@@ -353,7 +380,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={() => setActiveTab("queue")}
             className={`flex items-center gap-2 px-3.5 py-2 border-b-2 font-medium transition-colors shrink-0 ${
               activeTab === "queue"
-                ? "border-blue-500 text-blue-400"
+                ? "border-accent-500 text-accent-400"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
@@ -408,46 +435,176 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 text-xs">
           {activeTab === "appearance" && (
             <div className="space-y-6">
-              <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-slate-200 font-medium">
-                    {t.settings.theme.label}
-                  </label>
+              <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-slate-200 font-medium flex items-center gap-1.5">
+                      <Palette size={14} className="text-accent-400 shrink-0" />
+                      <span>{t.settings.theme.label}</span>
+                    </label>
+                    <button
+                      type="button"
+                      data-testid="reset-color-style-btn"
+                      onClick={() => resetColorStyle()}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
+                    >
+                      <RotateCcw size={11} />
+                      <span>{t.settings.theme.resetColorStyle}</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mb-3">
+                    {t.settings.theme.hint}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {(
+                      [
+                        { id: "dark", label: t.settings.theme.dark, icon: Moon },
+                        { id: "light", label: t.settings.theme.light, icon: Sun },
+                        { id: "system", label: t.settings.theme.system, icon: Monitor },
+                      ] as const
+                    ).map((item) => {
+                      const isSelected = theme === item.id;
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={`theme-option-${item.id}`}
+                          onClick={() => setTheme(item.id)}
+                          className={`flex items-center justify-between p-2.5 rounded-lg border text-xs font-medium transition-all ${
+                            isSelected
+                              ? "bg-accent-600/20 border-accent-500 text-white shadow-sm"
+                              : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <Icon size={14} className="shrink-0" />
+                            <span>{item.label}</span>
+                          </span>
+                          {isSelected && (
+                            <Check size={14} className="text-accent-400 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <p className="text-[11px] text-slate-400 mb-3">
-                  {t.settings.theme.hint}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {(
-                    [
-                      { id: "dark", label: t.settings.theme.dark, icon: Moon },
-                      { id: "light", label: t.settings.theme.light, icon: Sun },
-                    ] as const
-                  ).map((item) => {
-                    const isSelected = theme === item.id;
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-testid={`theme-option-${item.id}`}
-                        onClick={() => setTheme(item.id)}
-                        className={`flex items-center justify-between p-2.5 rounded-lg border text-xs font-medium transition-all ${
-                          isSelected
-                            ? "bg-blue-600/20 border-blue-500 text-white shadow-sm"
-                            : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
-                        }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <Icon size={14} className="shrink-0" />
-                          <span>{item.label}</span>
+
+                {/* Color Style Presets */}
+                <div className="pt-3 border-t border-slate-800/80">
+                  <label className="block text-slate-200 font-medium mb-1">
+                    {t.settings.theme.colorStyleLabel}
+                  </label>
+                  <p className="text-[11px] text-slate-400 mb-3">
+                    {t.settings.theme.colorStyleHint}
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {COLOR_PRESETS.map((preset) => {
+                      const isSelected = colorPreset === preset.id;
+                      const palette =
+                        resolvedTheme === "light" ? preset.light : preset.dark;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          data-testid={`color-preset-option-${preset.id}`}
+                          onClick={() => setColorPreset(preset.id)}
+                          className={`flex flex-col gap-2 p-2.5 rounded-lg border text-left transition-all ${
+                            isSelected
+                              ? "bg-accent-600/20 border-accent-500 text-white shadow-sm"
+                              : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between w-full">
+                            <span className="text-xs font-medium truncate">
+                              {COLOR_PRESET_LABELS[preset.id]}
+                            </span>
+                            {isSelected && (
+                              <Check
+                                size={13}
+                                className="text-accent-400 shrink-0"
+                              />
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="w-4 h-4 rounded-sm border border-slate-600/50"
+                              style={{ backgroundColor: `rgb(${palette[950]})` }}
+                            />
+                            <span
+                              className="w-4 h-4 rounded-sm border border-slate-600/50"
+                              style={{ backgroundColor: `rgb(${palette[900]})` }}
+                            />
+                            <span
+                              className="w-4 h-4 rounded-sm border border-slate-600/50"
+                              style={{ backgroundColor: `rgb(${palette[700]})` }}
+                            />
+                            <span
+                              className="w-4 h-4 rounded-sm border border-slate-600/50"
+                              style={{ backgroundColor: `rgb(${palette[100]})` }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Accent Color Picker */}
+                <div className="pt-3 border-t border-slate-800/80">
+                  <label className="block text-slate-200 font-medium mb-1">
+                    {t.settings.theme.accentLabel}
+                  </label>
+                  <p className="text-[11px] text-slate-400 mb-3">
+                    {t.settings.theme.accentHint}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ACCENT_PRESETS.map((item) => {
+                      const isSelected = accentColor === item.id;
+                      const label = t.settings.theme.accents[item.id];
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={`accent-option-${item.id}`}
+                          onClick={() => setAccentColor(item.id)}
+                          title={label}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                            isSelected
+                              ? "bg-accent-600/20 border-accent-500 text-white shadow-sm"
+                              : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/20"
+                            style={{ backgroundColor: item.hex }}
+                          />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all ${
+                        isCustomAccent
+                          ? "bg-accent-600/20 border-accent-500 text-white shadow-sm"
+                          : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                      }`}
+                    >
+                      <input
+                        type="color"
+                        data-testid="accent-custom-input"
+                        value={currentAccentHex}
+                        onChange={(e) => setAccentColor(e.target.value)}
+                        className="w-4 h-4 rounded cursor-pointer bg-transparent border-0 p-0"
+                      />
+                      <span>{t.settings.theme.customAccent}</span>
+                      {isCustomAccent && (
+                        <span className="font-mono text-[10px] text-slate-400 uppercase">
+                          {currentAccentHex}
                         </span>
-                        {isSelected && (
-                          <Check size={14} className="text-blue-400 shrink-0" />
-                        )}
-                      </button>
-                    );
-                  })}
+                      )}
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -481,13 +638,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onClick={() => setLanguage(item.id)}
                         className={`flex items-center justify-between p-2.5 rounded-lg border text-xs font-medium transition-all ${
                           isSelected
-                            ? "bg-blue-600/20 border-blue-500 text-white shadow-sm"
+                            ? "bg-accent-600/20 border-accent-500 text-white shadow-sm"
                             : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
                         }`}
                       >
                         <span>{item.label}</span>
                         {isSelected && (
-                          <Check size={14} className="text-blue-400 shrink-0" />
+                          <Check size={14} className="text-accent-400 shrink-0" />
                         )}
                       </button>
                     );
@@ -514,13 +671,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         style={{ fontFamily: f.value }}
                         className={`flex items-center justify-between p-3 rounded-lg border text-left transition-all ${
                           selected
-                            ? "bg-blue-600/20 border-blue-500 text-white"
+                            ? "bg-accent-600/20 border-accent-500 text-white"
                             : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
                         }`}
                       >
                         <span>{fontLabel}</span>
                         {selected && (
-                          <Check size={15} className="text-blue-400 shrink-0" />
+                          <Check size={15} className="text-accent-400 shrink-0" />
                         )}
                       </button>
                     );
@@ -549,7 +706,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         });
                       }
                     }}
-                    className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium"
+                    className="px-4 py-2 rounded-lg bg-accent-600 hover:bg-accent-500 text-white font-medium"
                   >
                     {t.settings.font.applyCustomFont}
                   </button>
@@ -562,7 +719,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span className="font-medium text-slate-200">
                       {t.settings.font.size}
                     </span>
-                    <span className="text-blue-400 font-mono font-semibold">
+                    <span className="text-accent-400 font-mono font-semibold">
                       {fontSettings.fontSizePx} px
                     </span>
                   </div>
@@ -577,7 +734,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         fontSizePx: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-blue-500 cursor-pointer"
+                    className="w-full accent-accent-500 cursor-pointer"
                   />
                   <div className="flex justify-between text-[11px] text-slate-500 mt-1">
                     <span>11px</span>
@@ -723,7 +880,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           className={`min-w-[120px] px-3 py-1.5 rounded font-mono text-xs border transition-all ${
                             isRecording
                               ? "bg-amber-500/20 border-amber-400 text-amber-300 animate-pulse"
-                              : "bg-slate-900 border-slate-700 text-blue-300 hover:border-blue-500"
+                              : "bg-slate-900 border-slate-700 text-accent-300 hover:border-accent-500"
                           }`}
                         >
                           {isRecording
@@ -779,7 +936,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => setConflictStrategy(item.id)}
                       className={`p-3.5 rounded-lg border text-left transition-all ${
                         conflictStrategy === item.id
-                          ? "bg-blue-600/20 border-blue-500 text-white"
+                          ? "bg-accent-600/20 border-accent-500 text-white"
                           : "bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700"
                       }`}
                     >
@@ -808,7 +965,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="checkbox"
                       checked={confirmDelete}
                       onChange={(e) => setConfirmDelete(e.target.checked)}
-                      className="rounded border-slate-600 accent-blue-500"
+                      className="rounded border-slate-600 accent-accent-500"
                     />
                     <span className="font-medium">
                       {confirmDelete
@@ -837,7 +994,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onChange={(e) =>
                         updateQueueRetention({ keepHistory: e.target.checked })
                       }
-                      className="rounded border-slate-600 accent-blue-500"
+                      className="rounded border-slate-600 accent-accent-500"
                     />
                     <span className="font-medium">
                       {queueRetention.keepHistory
@@ -854,7 +1011,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <span className="font-medium text-slate-200">
                           {t.settings.queue.retentionDaysTitle}
                         </span>
-                        <span className="text-blue-400 font-mono font-semibold">
+                        <span className="text-accent-400 font-mono font-semibold">
                           {format(t.settings.queue.retentionDaysValue, {
                             days: queueRetention.retentionDays,
                           })}
@@ -886,7 +1043,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               }
                               className={`px-2 py-1 rounded text-[11px] ${
                                 queueRetention.retentionDays === d
-                                  ? "bg-blue-600 text-white"
+                                  ? "bg-accent-600 text-white"
                                   : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                               }`}
                             >
@@ -1376,7 +1533,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="text"
                     readOnly
                     value={configPathInput}
-                    className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-mono text-xs select-all focus:outline-none focus:border-blue-500"
+                    className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-mono text-xs select-all focus:outline-none focus:border-accent-500"
                   />
                   <button
                     type="button"
@@ -1418,7 +1575,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={handleImportConfig}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shadow-md transition-colors"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-accent-600 hover:bg-accent-500 text-white text-xs font-medium shadow-md transition-colors"
                   >
                     <Upload size={15} />
                     <span>{t.settings.config.importBtn}</span>
@@ -1587,7 +1744,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <RefreshCw
                         size={12}
                         className={
-                          loadingLogs ? "animate-spin text-blue-400" : ""
+                          loadingLogs ? "animate-spin text-accent-400" : ""
                         }
                       />
                       <span>{t.common.refresh}</span>
@@ -1617,7 +1774,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => setLogLevelFilter(lv)}
                       className={`px-2.5 py-1 rounded text-[11px] font-mono font-medium ${
                         logLevelFilter === lv
-                          ? "bg-blue-600 text-white"
+                          ? "bg-accent-600 text-white"
                           : "bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200"
                       }`}
                     >
@@ -1724,7 +1881,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            className="px-5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs text-white font-medium"
+            className="px-5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 text-xs text-white font-medium"
           >
             {t.settings.footer.doneBtn}
           </button>

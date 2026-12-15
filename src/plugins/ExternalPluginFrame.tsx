@@ -4,6 +4,8 @@ import { AlertCircle, ExternalLink, Loader2 } from "lucide-react";
 import { apiOpenItem } from "../api";
 import { useTranslation } from "../i18n";
 import { useAppStore } from "../store/useAppStore";
+import { buildExternalPluginThemeTokens } from "../theme/applyTheme";
+import { useResolvedTheme } from "../theme/useResolvedTheme";
 import { formatBytes } from "../utils/formatters";
 import type { ExternalPluginDescriptor } from "../types";
 import type { PreviewPluginProps } from "./types";
@@ -35,14 +37,24 @@ export const ExternalPluginFrame: React.FC<ExternalPluginFrameProps> = ({
 }) => {
   const { t, format, effectiveLanguage } = useTranslation();
   const theme = useAppStore((s) => s.theme);
+  const colorPreset = useAppStore((s) => s.colorPreset);
+  const accentColor = useAppStore((s) => s.accentColor);
+  const resolvedTheme = useResolvedTheme(theme);
+  const themeTokens = buildExternalPluginThemeTokens(
+    resolvedTheme,
+    colorPreset,
+    accentColor
+  );
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const iframeReadyRef = useRef(false);
   const pendingBufferRef = useRef<ArrayBuffer | null>(null);
   const sessionIdRef = useRef<string>("");
-  const themeRef = useRef(theme);
+  const themeRef = useRef(resolvedTheme);
+  const themeTokensRef = useRef(themeTokens);
   const langRef = useRef(effectiveLanguage);
-  themeRef.current = theme;
+  themeRef.current = resolvedTheme;
+  themeTokensRef.current = themeTokens;
   langRef.current = effectiveLanguage;
 
   const [loading, setLoading] = useState(true);
@@ -69,6 +81,7 @@ export const ExternalPluginFrame: React.FC<ExternalPluginFrameProps> = ({
           },
           buffer,
           theme: themeRef.current,
+          themeTokens: themeTokensRef.current,
           language: langRef.current,
         },
         "*",
@@ -142,7 +155,8 @@ export const ExternalPluginFrame: React.FC<ExternalPluginFrameProps> = ({
         {
           protocol: EXTERNAL_PLUGIN_PROTOCOL,
           type: "theme-change",
-          theme,
+          theme: resolvedTheme,
+          themeTokens,
           language: effectiveLanguage,
         },
         "*"
@@ -150,7 +164,7 @@ export const ExternalPluginFrame: React.FC<ExternalPluginFrameProps> = ({
     } catch {
       // Ignore postMessage failure if iframe is unloading
     }
-  }, [theme, effectiveLanguage]);
+  }, [resolvedTheme, colorPreset, accentColor, effectiveLanguage]);
 
   // Fetch file bytes for the active entry and send to iframe once ready
   useEffect(() => {
