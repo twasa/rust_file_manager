@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Archive Pane `PageUp` / `PageDown` Keyboard Navigation** (`src/components/ArchivePane.tsx`):
+  - Unified Archive Pane cursor navigation on `computeKeyboardNavigation` so `PageUp` and `PageDown` jump by the visible viewport page size alongside `ArrowUp`, `ArrowDown`, `Home`, and `End`, and automatically scroll the selected entry into view.
+
 ## [0.16.0] - 2026-12-15
 
 ### Added

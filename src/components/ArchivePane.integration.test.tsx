@@ -196,4 +196,70 @@ describe("ArchivePane integration", () => {
       expect(screen.getByText("secret.png")).toBeTruthy();
     });
   });
+
+  it("supports PageDown and PageUp keyboard navigation alongside ArrowUp/ArrowDown", async () => {
+    const entries = Array.from({ length: 25 }, (_, idx) => {
+      const num = String(idx + 1).padStart(3, "0");
+      return makeEntry(`${num}.jpg`, `D:/comics/long.cbz::${num}.jpg`, false);
+    });
+    mockReadDirectory.mockResolvedValue({
+      path: "D:/comics/long.cbz::",
+      parentPath: null,
+      entries,
+      totalFiles: entries.length,
+      totalDirs: 0,
+      totalSize: entries.length * 1024,
+      fromCache: false,
+      elapsedMs: 2,
+    });
+
+    useAppStore.getState().openArchiveInspector("D:/comics/long.cbz");
+    render(<ArchivePane onEntriesLoaded={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("001.jpg")).toBeTruthy();
+    });
+
+    const pane = screen.getByTestId("archive-pane");
+
+    // ArrowDown selects first entry when nothing is selected
+    fireEvent.keyDown(pane, { key: "ArrowDown" });
+    expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+      "D:/comics/long.cbz::001.jpg"
+    );
+
+    // PageDown jumps by pageSize (default 10 when clientHeight is 0 in happy-dom)
+    fireEvent.keyDown(pane, { key: "PageDown" });
+    expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+      "D:/comics/long.cbz::011.jpg"
+    );
+
+    fireEvent.keyDown(pane, { key: "PageDown" });
+    expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+      "D:/comics/long.cbz::021.jpg"
+    );
+
+    // Clamps to last entry
+    fireEvent.keyDown(pane, { key: "PageDown" });
+    expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+      "D:/comics/long.cbz::025.jpg"
+    );
+
+    // PageUp jumps back by pageSize
+    fireEvent.keyDown(pane, { key: "PageUp" });
+    expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+      "D:/comics/long.cbz::015.jpg"
+    );
+
+    fireEvent.keyDown(pane, { key: "PageUp" });
+    expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+      "D:/comics/long.cbz::005.jpg"
+    );
+
+    // Clamps to first entry
+    fireEvent.keyDown(pane, { key: "PageUp" });
+    expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
+      "D:/comics/long.cbz::001.jpg"
+    );
+  });
 });

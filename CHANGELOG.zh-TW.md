@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **修正壓縮檔清單面板不支援 `PageUp` / `PageDown` 鍵盤導覽** (`src/components/ArchivePane.tsx`):
+  - 統一改用 `computeKeyboardNavigation` 處理壓縮檔清單游標移動，支援 `PageUp` / `PageDown` 依可視高度整頁跳轉（與 `ArrowUp` / `ArrowDown` / `Home` / `End` 一致），並自動將選取項目捲動至可視區域內。
+
 ## [0.16.0] - 2026-12-15
 
 ### Added

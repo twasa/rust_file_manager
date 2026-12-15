@@ -11,6 +11,10 @@ import { apiReadDirectory } from "../api";
 import { useAppStore } from "../store/useAppStore";
 import { useTranslation } from "../i18n";
 import { formatBytes } from "../utils/formatters";
+import {
+  computeKeyboardNavigation,
+  isKeyboardNavigationKey,
+} from "../utils/keyboardNavigation";
 import { FileEntryIcon } from "./FileEntryIcon";
 import { ArchivePasswordPrompt } from "./ArchivePasswordPrompt";
 import {
@@ -107,6 +111,21 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
     return entries.filter((e) => e.name.toLowerCase().includes(q));
   }, [entries, filterQuery]);
 
+  useEffect(() => {
+    if (!selectedEntryPath || !listRef.current) return;
+    const rows = listRef.current.querySelectorAll<HTMLElement>(
+      "[data-archive-entry-path]"
+    );
+    for (const row of rows) {
+      if (row.getAttribute("data-archive-entry-path") === selectedEntryPath) {
+        if (typeof row.scrollIntoView === "function") {
+          row.scrollIntoView({ block: "nearest" });
+        }
+        break;
+      }
+    }
+  }, [selectedEntryPath]);
+
   const handleGoUp = useCallback(() => {
     if (!archiveInspector) return;
     const virtualParts = parseVirtualArchivePath(archiveInspector.currentPath);
@@ -151,37 +170,32 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
       ? filteredEntries.findIndex((item) => item.path === selectedEntryPath)
       : -1;
 
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      e.stopPropagation();
-      const nextIdx =
-        currentIdx < 0
-          ? 0
-          : Math.min(filteredEntries.length - 1, currentIdx + 1);
-      selectArchiveEntry(filteredEntries[nextIdx].path);
-      return;
-    }
+    if (
+      isKeyboardNavigationKey(e.key) &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      const rowHeight = Math.max(28, fontSettings.rowHeightPx || 34);
+      const listHeight = listRef.current?.clientHeight || 0;
+      const pageSize =
+        listHeight > 0 ? Math.max(1, Math.floor(listHeight / rowHeight)) : 10;
 
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      e.stopPropagation();
-      const nextIdx = currentIdx <= 0 ? 0 : currentIdx - 1;
-      selectArchiveEntry(filteredEntries[nextIdx].path);
-      return;
-    }
+      const navResult = computeKeyboardNavigation({
+        key: e.key,
+        isShift: false,
+        entries: filteredEntries,
+        currentSelectedPath: selectedEntryPath,
+        viewMode: "details",
+        pageSize,
+      });
 
-    if (e.key === "Home") {
-      e.preventDefault();
-      e.stopPropagation();
-      selectArchiveEntry(filteredEntries[0].path);
-      return;
-    }
-
-    if (e.key === "End") {
-      e.preventDefault();
-      e.stopPropagation();
-      selectArchiveEntry(filteredEntries[filteredEntries.length - 1].path);
-      return;
+      if (navResult) {
+        e.preventDefault();
+        e.stopPropagation();
+        selectArchiveEntry(navResult.nextPath);
+        return;
+      }
     }
 
     if (e.key === "Enter" && currentIdx >= 0) {
@@ -323,6 +337,7 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
             return (
               <div
                 key={entry.path}
+                data-archive-entry-path={entry.path}
                 role="button"
                 tabIndex={-1}
                 onClick={() => selectArchiveEntry(entry.path)}
