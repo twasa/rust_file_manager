@@ -441,16 +441,26 @@ export interface Translations {
         slate: string;
         neutral: string;
         nord: string;
+        tokyoNight: string;
+        solarized: string;
         catppuccin: string;
+        dracula: string;
+        synthwave: string;
+        everforest: string;
         gruvbox: string;
+        rosePine: string;
         highContrast: string;
       };
       accents: {
         blue: string;
-        emerald: string;
+        indigo: string;
         violet: string;
-        amber: string;
+        pink: string;
         rose: string;
+        orange: string;
+        amber: string;
+        emerald: string;
+        teal: string;
         cyan: string;
       };
     };

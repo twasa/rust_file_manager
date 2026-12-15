@@ -31,6 +31,7 @@ import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_COLOR_PRESET,
   DEFAULT_THEME_MODE,
+  getColorPreset,
   sanitizeAccentColor,
   sanitizeColorPreset,
   sanitizeThemeMode,
@@ -397,7 +398,10 @@ interface AppStoreState {
   // Actions
   setLanguage: (lang: AppLanguage) => void;
   setTheme: (theme: ThemeMode) => void;
-  setColorPreset: (colorPreset: ColorPresetId) => void;
+  setColorPreset: (
+    colorPreset: ColorPresetId,
+    options?: { syncAccent?: boolean }
+  ) => void;
   setAccentColor: (accentColor: AccentColor) => void;
   resetColorStyle: () => void;
   setActivePane: (pane: PaneId) => void;
@@ -526,8 +530,15 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
     set({ theme: sanitizeThemeMode(theme) });
     scheduleAutoSave();
   },
-  setColorPreset: (colorPreset) => {
-    set({ colorPreset: sanitizeColorPreset(colorPreset) });
+  setColorPreset: (colorPreset, options) => {
+    const safePreset = sanitizeColorPreset(colorPreset);
+    const shouldSyncAccent = options?.syncAccent ?? true;
+    if (shouldSyncAccent) {
+      const presetDef = getColorPreset(safePreset);
+      set({ colorPreset: safePreset, accentColor: presetDef.defaultAccent });
+    } else {
+      set({ colorPreset: safePreset });
+    }
     scheduleAutoSave();
   },
   setAccentColor: (accentColor) => {

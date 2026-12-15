@@ -210,15 +210,25 @@ export type ColorPresetId =
   | "slate"
   | "neutral"
   | "nord"
+  | "tokyo-night"
+  | "solarized"
   | "catppuccin"
+  | "dracula"
+  | "synthwave"
+  | "everforest"
   | "gruvbox"
+  | "rose-pine"
   | "high-contrast";
 export type AccentPresetId =
   | "blue"
-  | "emerald"
+  | "indigo"
   | "violet"
-  | "amber"
+  | "pink"
   | "rose"
+  | "orange"
+  | "amber"
+  | "emerald"
+  | "teal"
   | "cyan";
 export type AccentColor = AccentPresetId | string;
 

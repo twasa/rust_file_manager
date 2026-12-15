@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **自訂色系風格、強調色與跟隨系統主題** (`src/theme/`, `src/types.ts`, `src/store/useAppStore.ts`, `tailwind.config.js`, `src/index.css`, `src/App.tsx`, `src/components/SettingsModal.tsx`, `src/plugins/ExternalPluginFrame.tsx`, `src/i18n/`):
   - 新增 `system`（跟隨系統）主題模式，即時監聽作業系統 `prefers-color-scheme` 切換。
-  - 新增 6 套內建色系風格預設（`冷灰 Slate`、`純中性灰`、`北歐 Nord`、`Catppuccin`、`暖棕 Gruvbox`、`高對比`），每套均提供成對的深／淺色階並讓捲軸自動跟隨主題色系。
-  - 將全站互動 UI 強調色抽離為語意化 `accent-*` CSS 變數（`--rfm-accent-50..950`），提供 6 種內建強調色、自訂色盤（Hex）與一鍵重設配色，完整向後相容持久化至 `settings.json`，並同步傳遞 `themeTokens` 給沙盒化外部外掛。
+  - 新增 12 套內建色系風格預設（`冷灰 Slate`、`純中性灰`、`北歐 Nord`、`東京夜藍`、`深海 Solarized`、`Catppuccin`、`吸血鬼暗紫`、`霓虹 Synthwave`、`森林 Everforest`、`暖棕 Gruvbox`、`酒紅 Rosé Pine`、`高對比`），每套均提供成對的深／淺色階、切換時自動聯動專屬強調色，並讓捲軸自動跟隨主題色系。
+  - 將全站互動 UI 強調色抽離為語意化 `accent-*` CSS 變數（`--rfm-accent-50..950`），提供 10 種內建強調色、自訂色盤（Hex）與一鍵重設配色，完整向後相容持久化至 `settings.json`，並同步傳遞 `themeTokens` 給沙盒化外部外掛。
 
 ## [0.15.1] - 2026-12-15
 
