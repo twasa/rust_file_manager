@@ -145,8 +145,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     slate: t.settings.theme.presets.slate,
     neutral: t.settings.theme.presets.neutral,
     nord: t.settings.theme.presets.nord,
+    "tokyo-night": t.settings.theme.presets.tokyoNight,
+    solarized: t.settings.theme.presets.solarized,
     catppuccin: t.settings.theme.presets.catppuccin,
+    dracula: t.settings.theme.presets.dracula,
+    synthwave: t.settings.theme.presets.synthwave,
+    everforest: t.settings.theme.presets.everforest,
     gruvbox: t.settings.theme.presets.gruvbox,
+    "rose-pine": t.settings.theme.presets.rosePine,
     "high-contrast": t.settings.theme.presets.highContrast,
   };
   const keybindings = useAppStore((s) => s.keybindings);
@@ -537,11 +543,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             />
                             <span
                               className="w-4 h-4 rounded-sm border border-slate-600/50"
-                              style={{ backgroundColor: `rgb(${palette[700]})` }}
+                              style={{ backgroundColor: `rgb(${palette[100]})` }}
                             />
                             <span
-                              className="w-4 h-4 rounded-sm border border-slate-600/50"
-                              style={{ backgroundColor: `rgb(${palette[100]})` }}
+                              className="w-4 h-4 rounded-full border border-white/20"
+                              style={{
+                                backgroundColor: resolveAccentHex(
+                                  preset.defaultAccent
+                                ),
+                              }}
                             />
                           </div>
                         </button>

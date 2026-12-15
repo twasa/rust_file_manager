@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Customizable Color Styles, Accent Colors & System Theme** (`src/theme/`, `src/types.ts`, `src/store/useAppStore.ts`, `tailwind.config.js`, `src/index.css`, `src/App.tsx`, `src/components/SettingsModal.tsx`, `src/plugins/ExternalPluginFrame.tsx`, `src/i18n/`):
   - Added `system` (Follow OS) theme mode with live `prefers-color-scheme` tracking alongside `dark` and `light` modes.
-  - Added 6 built-in surface color presets (`Slate`, `Neutral`, `Nord`, `Catppuccin`, `Gruvbox`, `High Contrast`) with paired dark/light palettes and theme-aware scrollbar styling.
-  - Extracted interactive UI highlight colors into semantic `accent-*` Tailwind CSS variables (`--rfm-accent-50..950`) with 6 accent presets (`Blue`, `Emerald`, `Violet`, `Amber`, `Rose`, `Cyan`), a custom hex color picker, one-click reset, backward-compatible `settings.json` persistence, and optional `themeTokens` syncing to sandboxed external plugins.
+  - Added 12 built-in surface color presets (`Slate`, `Neutral`, `Nord`, `Tokyo Night`, `Solarized`, `Catppuccin`, `Dracula`, `Synthwave`, `Everforest`, `Gruvbox`, `Rosé Pine`, `High Contrast`) with paired dark/light palettes, automatic accent pairing on switch, and theme-aware scrollbar styling.
+  - Extracted interactive UI highlight colors into semantic `accent-*` Tailwind CSS variables (`--rfm-accent-50..950`) with 10 accent presets (`Blue`, `Indigo`, `Violet`, `Pink`, `Rose`, `Orange`, `Amber`, `Emerald`, `Teal`, `Cyan`), a custom hex color picker, one-click reset, backward-compatible `settings.json` persistence, and optional `themeTokens` syncing to sandboxed external plugins.
 
 ## [0.15.1] - 2026-12-15
 

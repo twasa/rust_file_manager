@@ -18,6 +18,11 @@ describe("SettingsModal color style controls", () => {
 
     fireEvent.click(screen.getByTestId("color-preset-option-nord"));
     expect(useAppStore.getState().colorPreset).toBe("nord");
+    expect(useAppStore.getState().accentColor).toBe("cyan");
+
+    fireEvent.click(screen.getByTestId("color-preset-option-synthwave"));
+    expect(useAppStore.getState().colorPreset).toBe("synthwave");
+    expect(useAppStore.getState().accentColor).toBe("pink");
 
     fireEvent.click(screen.getByTestId("accent-option-violet"));
     expect(useAppStore.getState().accentColor).toBe("violet");

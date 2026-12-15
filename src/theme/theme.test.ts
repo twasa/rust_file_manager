@@ -22,18 +22,26 @@ import {
 const RGB_TRIPLET_RE = /^\d{1,3} \d{1,3} \d{1,3}$/;
 
 describe("theme presets", () => {
-  it("defines 6 built-in color presets with complete dark and light RGB scales", () => {
+  it("defines 12 built-in color presets with complete dark/light RGB scales and defaultAccent", () => {
     const ids = COLOR_PRESETS.map((p) => p.id);
     expect(ids).toEqual([
       "slate",
       "neutral",
       "nord",
+      "tokyo-night",
+      "solarized",
       "catppuccin",
+      "dracula",
+      "synthwave",
+      "everforest",
       "gruvbox",
+      "rose-pine",
       "high-contrast",
     ]);
 
+    const accentIds = new Set(ACCENT_PRESETS.map((a) => a.id));
     for (const preset of COLOR_PRESETS) {
+      expect(accentIds.has(preset.defaultAccent)).toBe(true);
       for (const shade of PALETTE_SHADES) {
         expect(preset.dark[shade]).toMatch(RGB_TRIPLET_RE);
         expect(preset.light[shade]).toMatch(RGB_TRIPLET_RE);
@@ -41,9 +49,20 @@ describe("theme presets", () => {
     }
   });
 
-  it("defines 6 built-in accent presets with complete RGB scales", () => {
+  it("defines 10 built-in accent presets with complete RGB scales", () => {
     const ids = ACCENT_PRESETS.map((a) => a.id);
-    expect(ids).toEqual(["blue", "emerald", "violet", "amber", "rose", "cyan"]);
+    expect(ids).toEqual([
+      "blue",
+      "indigo",
+      "violet",
+      "pink",
+      "rose",
+      "orange",
+      "amber",
+      "emerald",
+      "teal",
+      "cyan",
+    ]);
 
     for (const accent of ACCENT_PRESETS) {
       expect(isValidHexColor(accent.hex)).toBe(true);
