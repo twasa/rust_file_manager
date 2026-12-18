@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-18
+
+### Added
+- **Universal In-Memory Archive Preview (`rfm-archive://`)** (`src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src-tauri/src/lib.rs`, `src/components/PreviewPanel.tsx`, `plugins/`):
+  - Generalized archive entry streaming via an in-memory `ArchivePreviewSessionStore` (SHA-256 cache key, 256 MiB / 32-entry LRU eviction, HTTP `200` / `206 Partial Content` / `416` / `HEAD` support) and `parse_virtual_archive_path` text/chunk reading so images, PDFs, audio/video with range seeking, Markdown, source code/text, and sandboxed external plugins (`rfm-plugin/v1`) all preview inside archives without full extraction.
+  - Added unified `ArchivePasswordPrompt` unlock handling across all archive preview plugins and in-memory verified password reuse across sessions.
+- **Archive Preview Settings Parity, Force Load & System Default Open** (`src-tauri/src/system_ops.rs`, `src/components/ArchivePane.tsx`, `src/components/PreviewPanel.tsx`):
+  - Aligned archive entries with `maxPreviewSizeBytes` (up to 100 MiB default cap, up to 256 MiB on **Force Load Preview**) and extension allow/exclude policies.
+  - Added streaming single-entry temp extraction (`extract_single_archive_entry_to_temp`, 1 GiB Zip Bomb ceiling, startup cleanup) for **Open with System Default**, `ArchivePane` double-click/`Enter`, virtual archive checksum calculation, and archive-anchored Terminal/Reveal actions.
+
+### Changed
+- **Unified Built-in Plugin IDs (`builtin.*`) & Settings Schema v2** (`plugins/*/index.ts`, `plugins/*/plugin.json`, `src/store/useAppStore.ts`, `src/components/SettingsModal.tsx`):
+  - Standardized all six built-in preview plugins to `builtin.image`, `builtin.media`, `builtin.markdown`, `builtin.code`, `builtin.pdf`, and `builtin.archive` (removing the duplicate `VirtualArchiveImageViewer`).
+  - Upgraded settings export to `schemaVersion: 2` and added one-time migration (`rfm.preview.pdf` -> `builtin.pdf`, `rfm.preview.archive-images` -> `builtin.archive`) when importing `schemaVersion < 2` configs.
+
 ## [0.16.1] - 2026-12-16
 
 ### Fixed
