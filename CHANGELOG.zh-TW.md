@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-18
+
+### Added
+- **壓縮檔通用純記憶體預覽協定 (`rfm-archive://`)** (`src-tauri/src/archive_preview.rs`, `src-tauri/src/fs_ops.rs`, `src-tauri/src/lib.rs`, `src/components/PreviewPanel.tsx`, `plugins/`):
+  - 抽離通用壓縮檔串流讀取與 `ArchivePreviewSessionStore`（SHA-256 快取鍵、256 MiB / 32 項 LRU 淘汰、支援 HTTP `200` / `206 Partial Content` / `416` / `HEAD`）並讓 `read_file_preview` / `read_file_chunk` 支援 `<archive>::<inner>` 虛擬路徑，使圖片、PDF、可拖曳進度的音訊／影片、Markdown、程式碼／純文字與沙盒化外部外掛 (`rfm-plugin/v1`) 皆可免解壓直接於壓縮檔內預覽。
+  - 由 `PreviewPanel` 統一處理所有壓縮檔外掛的 `ArchivePasswordPrompt` 密碼解鎖與工作階段記憶體密碼重用。
+- **壓縮檔預覽設定對齊、強制載入與系統預設程式開啟** (`src-tauri/src/system_ops.rs`, `src/components/ArchivePane.tsx`, `src/components/PreviewPanel.tsx`):
+  - 壓縮檔內部條目全面遵循 `maxPreviewSizeBytes`（預設上限 100 MiB、**強制載入預覽**最高 256 MiB）與副檔名允許／排除清單。
+  - 新增受管暫存單檔串流解壓（`extract_single_archive_entry_to_temp`，1 GiB Zip Bomb 上限並於啟動時自動清理殘檔），支援**以系統預設程式開啟**、`ArchivePane` 雙擊／`Enter` 開啟、虛擬條目 MD5/SHA-256/CRC32 校驗計算及終端機／檔案總管定位。
+
+### Changed
+- **統一內建外掛 ID (`builtin.*`) 與設定檔 Schema v2 遷移** (`plugins/*/index.ts`, `plugins/*/plugin.json`, `src/store/useAppStore.ts`, `src/components/SettingsModal.tsx`):
+  - 將六大內建預覽外掛 ID 統一為 `builtin.image`、`builtin.media`、`builtin.markdown`、`builtin.code`、`builtin.pdf` 與 `builtin.archive`（移除重複的 `VirtualArchiveImageViewer`）。
+  - 設定檔匯出升級為 `schemaVersion: 2`，匯入 `schemaVersion < 2` 舊設定時自動將 `rfm.preview.pdf` / `rfm.preview.archive-images` 遷移至新 `builtin.*` ID。
+
 ## [0.16.1] - 2026-12-16
 
 ### Fixed
