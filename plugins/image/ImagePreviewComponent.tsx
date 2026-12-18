@@ -132,23 +132,21 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
             <div className="text-xs text-slate-400 leading-relaxed break-all">
               {contentError || t.plugins.image.loadFailedHint}
             </div>
-            {contentUrl === undefined && (
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await apiOpenItem(entry.path);
-                    onNotify(t.plugins.image.openedExternal);
-                  } catch {
-                    onNotify(t.plugins.image.openFailed);
-                  }
-                }}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-sm"
-              >
-                <ExternalLink size={13} />
-                {t.plugins.image.openExternal}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await apiOpenItem(entry.path);
+                  onNotify(t.plugins.image.openedExternal);
+                } catch {
+                  onNotify(t.plugins.image.openFailed);
+                }
+              }}
+              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-sm"
+            >
+              <ExternalLink size={13} />
+              {t.plugins.image.openExternal}
+            </button>
           </div>
         ) : imgSrc ? (
           <div

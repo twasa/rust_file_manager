@@ -9,7 +9,8 @@ pub mod queue;
 pub mod system_ops;
 
 use archive_preview::{
-    list_archive_images_with_password, read_archive_image_with_password, ArchiveImageData,
+    cleanup_stale_archive_open_temp_dir, list_archive_images_with_password,
+    parse_virtual_archive_path, read_archive_image_with_password, ArchiveImageData,
     ArchiveImageListResult, ArchivePreviewSessionStore, PreparedArchivePreview,
     ARCHIVE_PREVIEW_SCHEME,
 };
@@ -40,8 +41,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use system_ops::{
-    compress_items_to_zip, compute_file_checksums, extract_archive_to_dir_with_password,
-    open_terminal_in_dir, open_with_system_default, reveal_in_os_shell, validate_safe_entry_name,
+    compress_items_to_zip, compute_file_checksums_with_password,
+    extract_archive_to_dir_with_password, open_terminal_in_dir,
+    open_with_system_default_with_password, reveal_in_os_shell, validate_safe_entry_name,
 };
 use tauri::{Manager, State};
 
@@ -68,9 +70,17 @@ async fn cmd_read_directory(
     password: Option<String>,
 ) -> Result<DirectoryListing, String> {
     let cache = Arc::clone(&state.cache);
+    let sessions = Arc::clone(&state.archive_sessions);
     let force = force_refresh.unwrap_or(false);
     tokio::task::spawn_blocking(move || {
-        read_directory_cached_with_password(&cache, &path, force, password.as_deref())
+        let effective_pw = parse_virtual_archive_path(&path)
+            .and_then(|(arch, _)| sessions.resolve_password(&arch, password.as_deref()));
+        let pw_ref = effective_pw.as_deref().or(password.as_deref());
+        let listing = read_directory_cached_with_password(&cache, &path, force, pw_ref)?;
+        if let Some((arch, _)) = parse_virtual_archive_path(&path) {
+            sessions.remember_password(&arch, pw_ref);
+        }
+        Ok(listing)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -85,7 +95,10 @@ async fn cmd_read_file_preview(
 ) -> Result<FilePreviewData, String> {
     let sessions = Arc::clone(&state.archive_sessions);
     tokio::task::spawn_blocking(move || {
-        read_file_preview_with_password(&path, max_bytes, password.as_deref(), Some(&sessions))
+        let effective_pw = parse_virtual_archive_path(&path)
+            .and_then(|(arch, _)| sessions.resolve_password(&arch, password.as_deref()));
+        let pw_ref = effective_pw.as_deref().or(password.as_deref());
+        read_file_preview_with_password(&path, max_bytes, pw_ref, Some(&sessions))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -101,7 +114,10 @@ async fn cmd_read_file_chunk(
 ) -> Result<FileChunkData, String> {
     let sessions = Arc::clone(&state.archive_sessions);
     tokio::task::spawn_blocking(move || {
-        read_file_chunk_with_password(&path, offset, length, password.as_deref(), Some(&sessions))
+        let effective_pw = parse_virtual_archive_path(&path)
+            .and_then(|(arch, _)| sessions.resolve_password(&arch, password.as_deref()));
+        let pw_ref = effective_pw.as_deref().or(password.as_deref());
+        read_file_chunk_with_password(&path, offset, length, pw_ref, Some(&sessions))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -304,15 +320,45 @@ fn cmd_undo_batch_rename(
 }
 
 #[tauri::command]
-async fn cmd_compute_checksum(path: String) -> Result<FileChecksumResult, String> {
-    tokio::task::spawn_blocking(move || compute_file_checksums(&path))
-        .await
-        .map_err(|e| e.to_string())?
+async fn cmd_compute_checksum(
+    state: State<'_, AppState>,
+    path: String,
+    password: Option<String>,
+) -> Result<FileChecksumResult, String> {
+    let sessions = Arc::clone(&state.archive_sessions);
+    tokio::task::spawn_blocking(move || {
+        let effective_pw = parse_virtual_archive_path(&path)
+            .and_then(|(arch, _)| sessions.resolve_password(&arch, password.as_deref()));
+        let pw_ref = effective_pw.as_deref().or(password.as_deref());
+        let res = compute_file_checksums_with_password(&path, pw_ref)?;
+        if let Some((arch, _)) = parse_virtual_archive_path(&path) {
+            sessions.remember_password(&arch, pw_ref);
+        }
+        Ok(res)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn cmd_open_item(path: String) -> Result<(), String> {
-    open_with_system_default(&path)
+async fn cmd_open_item(
+    state: State<'_, AppState>,
+    path: String,
+    password: Option<String>,
+) -> Result<(), String> {
+    let sessions = Arc::clone(&state.archive_sessions);
+    tokio::task::spawn_blocking(move || {
+        let effective_pw = parse_virtual_archive_path(&path)
+            .and_then(|(arch, _)| sessions.resolve_password(&arch, password.as_deref()));
+        let pw_ref = effective_pw.as_deref().or(password.as_deref());
+        open_with_system_default_with_password(&path, pw_ref)?;
+        if let Some((arch, _)) = parse_virtual_archive_path(&path) {
+            sessions.remember_password(&arch, pw_ref);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -327,11 +373,17 @@ fn cmd_reveal_in_shell(path: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn cmd_list_archive_images(
+    state: State<'_, AppState>,
     archive_path: String,
     password: Option<String>,
 ) -> Result<ArchiveImageListResult, String> {
+    let sessions = Arc::clone(&state.archive_sessions);
     tokio::task::spawn_blocking(move || {
-        list_archive_images_with_password(&archive_path, password.as_deref())
+        let effective_pw = sessions.resolve_password(&archive_path, password.as_deref());
+        let pw_ref = effective_pw.as_deref().or(password.as_deref());
+        let res = list_archive_images_with_password(&archive_path, pw_ref)?;
+        sessions.remember_password(&archive_path, pw_ref);
+        Ok(res)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -811,7 +863,7 @@ fn cmd_open_plugins_dir(state: State<'_, AppState>) -> Result<String, String> {
             .map_err(|e| format!("Failed to create plugins directory: {}", e))?;
     }
     let dir_str = normalize_path_str(dir);
-    open_with_system_default(&dir_str)?;
+    open_with_system_default_with_password(&dir_str, None)?;
     Ok(dir_str)
 }
 
@@ -901,6 +953,7 @@ pub fn run() {
     let logger = AppLogger::new();
     AppLogger::install_panic_hook(Arc::clone(&logger));
     ensure_default_config_and_logs(&logger);
+    cleanup_stale_archive_open_temp_dir();
     let cache = FsCacheState::new(128);
     let queue = QueueManager::new(Arc::clone(&cache));
     let external_plugins =

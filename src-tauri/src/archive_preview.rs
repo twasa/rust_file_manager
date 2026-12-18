@@ -8,9 +8,9 @@ use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
-use std::io::Read;
+use std::io::{self, Read};
 use std::num::NonZeroUsize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use zip::ZipArchive;
@@ -77,12 +77,16 @@ pub const DEFAULT_MAX_ARCHIVE_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 /// Hard ceiling for per-image preview reads even if a caller passes a larger limit (50 MiB).
 pub const HARD_MAX_ARCHIVE_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
 
-/// Default and hard maximum decoded size for a single previewed archive entry (50 MiB).
-pub const DEFAULT_MAX_ARCHIVE_ENTRY_BYTES: u64 = 50 * 1024 * 1024;
-pub const HARD_MAX_ARCHIVE_ENTRY_BYTES: u64 = 50 * 1024 * 1024;
+/// Default maximum decoded size for a single previewed archive entry (100 MiB).
+pub const DEFAULT_MAX_ARCHIVE_ENTRY_BYTES: u64 = 100 * 1024 * 1024;
+/// Hard ceiling for forced in-memory preview reads (256 MiB).
+pub const HARD_MAX_ARCHIVE_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Maximum decoded size for streaming single-entry extraction when opening with system default app (1 GiB).
+pub const MAX_OPEN_ARCHIVE_ENTRY_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// In-memory session cache limits for prepared archive preview streams.
-pub const ARCHIVE_SESSION_CACHE_MAX_BYTES: u64 = 128 * 1024 * 1024;
+pub const ARCHIVE_SESSION_CACHE_MAX_BYTES: u64 = 256 * 1024 * 1024;
 pub const ARCHIVE_SESSION_CACHE_MAX_ENTRIES: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1375,6 +1379,7 @@ pub struct CachedArchiveEntry {
 struct SessionCacheInner {
     entries: LruCache<String, Arc<CachedArchiveEntry>>,
     key_to_token: HashMap<String, String>,
+    verified_passwords: HashMap<String, String>,
     total_bytes: u64,
 }
 
@@ -1382,6 +1387,18 @@ pub struct ArchivePreviewSessionStore {
     max_entries: usize,
     max_total_bytes: u64,
     inner: Mutex<SessionCacheInner>,
+}
+
+fn normalize_archive_key(archive_path: &Path) -> String {
+    let norm = normalize_path_str(archive_path);
+    #[cfg(target_os = "windows")]
+    {
+        norm.to_ascii_lowercase()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        norm
+    }
 }
 
 impl ArchivePreviewSessionStore {
@@ -1400,9 +1417,28 @@ impl ArchivePreviewSessionStore {
             inner: Mutex::new(SessionCacheInner {
                 entries: LruCache::new(cap),
                 key_to_token: HashMap::new(),
+                verified_passwords: HashMap::new(),
                 total_bytes: 0,
             }),
         })
+    }
+
+    pub fn remember_password(&self, archive_path: &str, password: Option<&str>) {
+        let Some(pw) = normalize_password(password) else {
+            return;
+        };
+        let key = normalize_archive_key(Path::new(archive_path));
+        let mut guard = self.inner.lock();
+        guard.verified_passwords.insert(key, pw.to_string());
+    }
+
+    pub fn resolve_password(&self, archive_path: &str, explicit: Option<&str>) -> Option<String> {
+        if let Some(pw) = normalize_password(explicit) {
+            return Some(pw.to_string());
+        }
+        let key = normalize_archive_key(Path::new(archive_path));
+        let guard = self.inner.lock();
+        guard.verified_passwords.get(&key).cloned()
     }
 
     fn compute_cache_key(
@@ -1453,7 +1489,13 @@ impl ArchivePreviewSessionStore {
         let limit = max_bytes
             .unwrap_or(DEFAULT_MAX_ARCHIVE_ENTRY_BYTES)
             .clamp(1, HARD_MAX_ARCHIVE_ENTRY_BYTES);
-        let cache_key = Self::compute_cache_key(archive, &normalized_target, limit, password);
+        let effective_pw = self.resolve_password(archive_path, password);
+        let cache_key = Self::compute_cache_key(
+            archive,
+            &normalized_target,
+            limit,
+            effective_pw.as_deref(),
+        );
 
         {
             let mut guard = self.inner.lock();
@@ -1470,8 +1512,9 @@ impl ArchivePreviewSessionStore {
             archive_path,
             &normalized_target,
             Some(limit),
-            password,
+            effective_pw.as_deref(),
         )?;
+        self.remember_password(archive_path, effective_pw.as_deref());
         let entry_arc = Arc::new(CachedArchiveEntry {
             cache_key: cache_key.clone(),
             mime_type: decoded.mime_type,
@@ -1624,8 +1667,325 @@ impl ArchivePreviewSessionStore {
         let mut guard = self.inner.lock();
         guard.entries.clear();
         guard.key_to_token.clear();
+        guard.verified_passwords.clear();
         guard.total_bytes = 0;
     }
+}
+
+pub fn archive_open_temp_root() -> PathBuf {
+    std::env::temp_dir().join("rfm-archive-open")
+}
+
+pub fn cleanup_stale_archive_open_temp_dir() {
+    let _ = std::fs::remove_dir_all(archive_open_temp_root());
+}
+
+fn copy_bounded_to_file<R: Read + ?Sized>(
+    reader: &mut R,
+    out_path: &Path,
+    max_bytes: u64,
+) -> Result<(), String> {
+    let mut out = File::create(out_path)
+        .map_err(|e| format!("Failed to create temporary archive preview file: {}", e))?;
+    let mut limited = reader.take(max_bytes.saturating_add(1));
+    let copied = io::copy(&mut limited, &mut out)
+        .map_err(|e| format!("Failed to extract archive entry to temp file: {}", e))?;
+    if copied > max_bytes {
+        return Err(format!(
+            "Entry exceeds external-open size limit ({} bytes)",
+            max_bytes
+        ));
+    }
+    Ok(())
+}
+
+/// Extract a single archive entry into a deterministic, managed temp path so the OS default app can open it.
+pub fn extract_single_archive_entry_to_temp(
+    archive_path: &str,
+    entry_path: &str,
+    password: Option<&str>,
+) -> Result<PathBuf, String> {
+    extract_single_archive_entry_to_temp_with_root(
+        &archive_open_temp_root(),
+        archive_path,
+        entry_path,
+        password,
+    )
+}
+
+pub fn extract_single_archive_entry_to_temp_with_root(
+    temp_root: &Path,
+    archive_path: &str,
+    entry_path: &str,
+    password: Option<&str>,
+) -> Result<PathBuf, String> {
+    let archive = Path::new(archive_path);
+    if !archive.is_file() {
+        return Err("Archive file does not exist".to_string());
+    }
+    let format = ArchiveFormat::from_path(archive).ok_or_else(|| {
+        "Unsupported archive format (supported: .zip, .cbz, .7z, .cb7, .rar, .cbr, .tar, .tar.gz, .tgz)"
+            .to_string()
+    })?;
+
+    let normalized_target = normalize_entry_path(entry_path);
+    validate_archive_relative_path(&normalized_target)?;
+
+    let raw_name = normalized_target
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Invalid archive entry path".to_string())?;
+    let safe_name = crate::system_ops::validate_safe_entry_name(raw_name)?;
+
+    let cache_hash = ArchivePreviewSessionStore::compute_cache_key(
+        archive,
+        &normalized_target,
+        MAX_OPEN_ARCHIVE_ENTRY_BYTES,
+        password,
+    );
+    let entry_dir = temp_root.join(&cache_hash[..16]);
+    let target_path = entry_dir.join(&safe_name);
+    if target_path.is_file() {
+        return Ok(target_path);
+    }
+
+    std::fs::create_dir_all(&entry_dir)
+        .map_err(|e| format!("Failed to create temporary archive directory: {}", e))?;
+    let part_path = entry_dir.join(format!(".{}.part", uuid::Uuid::new_v4()));
+
+    let extract_res: Result<(), String> = match format {
+        ArchiveFormat::Zip => (|| {
+            let file =
+                File::open(archive).map_err(|e| format!("Failed to open zip archive: {}", e))?;
+            let mut zip =
+                ZipArchive::new(file).map_err(|e| format!("Failed to parse zip archive: {}", e))?;
+            let pw = normalize_password(password);
+
+            let mut matched: Option<(usize, bool, u64)> = None;
+            for i in 0..zip.len() {
+                let raw = zip
+                    .by_index_raw(i)
+                    .map_err(|e| format!("Failed to inspect zip entry: {}", e))?;
+                if raw.is_dir() {
+                    continue;
+                }
+                if let Some(mode) = raw.unix_mode() {
+                    if (mode & 0o170000) == 0o120000 {
+                        continue;
+                    }
+                }
+                let Ok(name) = raw.name() else {
+                    continue;
+                };
+                if normalize_entry_path(&name) == normalized_target {
+                    matched = Some((i, raw.encrypted(), raw.size()));
+                    break;
+                }
+            }
+
+            let Some((idx, is_encrypted, declared_size)) = matched else {
+                return Err(format!(
+                    "Entry not found in archive: {}",
+                    normalized_target
+                ));
+            };
+            if declared_size > MAX_OPEN_ARCHIVE_ENTRY_BYTES {
+                return Err(format!(
+                    "Entry exceeds external-open size limit ({} > {} bytes)",
+                    declared_size, MAX_OPEN_ARCHIVE_ENTRY_BYTES
+                ));
+            }
+
+            if is_encrypted {
+                let Some(pass) = pw else {
+                    return Err(format_archive_password_error(
+                        false,
+                        "ZIP entry is encrypted",
+                    ));
+                };
+                let mut entry = zip.by_index_decrypt(idx, pass.as_bytes()).map_err(|e| {
+                    let msg = e.to_string();
+                    if matches!(e, zip::result::ZipError::InvalidPassword)
+                        || is_password_error_message(&msg)
+                    {
+                        format_archive_password_error(true, &msg)
+                    } else {
+                        format!("Failed to decrypt zip entry: {}", msg)
+                    }
+                })?;
+                copy_bounded_to_file(&mut entry, &part_path, MAX_OPEN_ARCHIVE_ENTRY_BYTES).map_err(
+                    |e| {
+                        let lower = e.to_ascii_lowercase();
+                        if lower.contains("crc")
+                            || lower.contains("invalid")
+                            || lower.contains("corrupt")
+                            || is_password_error_message(&e)
+                        {
+                            format_archive_password_error(true, &e)
+                        } else {
+                            e
+                        }
+                    },
+                )
+            } else {
+                let mut entry = zip
+                    .by_index(idx)
+                    .map_err(|e| format!("Failed to read zip entry: {}", e))?;
+                copy_bounded_to_file(&mut entry, &part_path, MAX_OPEN_ARCHIVE_ENTRY_BYTES)
+            }
+        })(),
+        ArchiveFormat::Tar | ArchiveFormat::TarGz => {
+            let copy_tar = |reader: &mut dyn Read| -> Result<(), String> {
+                let mut tar = tar::Archive::new(reader);
+                let entries = tar
+                    .entries()
+                    .map_err(|e| format!("Failed to read tar archive entries: {}", e))?;
+                for entry_res in entries {
+                    let mut entry =
+                        entry_res.map_err(|e| format!("Failed to inspect tar entry: {}", e))?;
+                    let et = entry.header().entry_type();
+                    if !matches!(et, tar::EntryType::Regular | tar::EntryType::Continuous) {
+                        continue;
+                    }
+                    let raw_path = entry
+                        .path()
+                        .map_err(|e| format!("Failed to decode tar entry path: {}", e))?
+                        .to_string_lossy()
+                        .to_string();
+                    if normalize_entry_path(&raw_path) == normalized_target {
+                        let declared_size = entry.header().size().unwrap_or(0);
+                        if declared_size > MAX_OPEN_ARCHIVE_ENTRY_BYTES {
+                            return Err(format!(
+                                "Entry exceeds external-open size limit ({} > {} bytes)",
+                                declared_size, MAX_OPEN_ARCHIVE_ENTRY_BYTES
+                            ));
+                        }
+                        return copy_bounded_to_file(
+                            &mut entry,
+                            &part_path,
+                            MAX_OPEN_ARCHIVE_ENTRY_BYTES,
+                        );
+                    }
+                }
+                Err(format!(
+                    "Entry not found in archive: {}",
+                    normalized_target
+                ))
+            };
+            let file =
+                File::open(archive).map_err(|e| format!("Failed to open tar archive: {}", e))?;
+            if format == ArchiveFormat::TarGz {
+                let mut dec = GzDecoder::new(file);
+                copy_tar(&mut dec)
+            } else {
+                let mut f = file;
+                copy_tar(&mut f)
+            }
+        }
+        ArchiveFormat::SevenZip => (|| {
+            let pw = normalize_password(password);
+            let sz_pw = match pw {
+                Some(p) => sevenz_rust2::Password::from(p),
+                None => sevenz_rust2::Password::empty(),
+            };
+            let mut reader = sevenz_rust2::ArchiveReader::open(archive, sz_pw).map_err(|e| {
+                let msg = e.to_string();
+                if is_password_error_message(&msg) {
+                    format_archive_password_error(pw.is_some(), &msg)
+                } else {
+                    format!("Failed to open 7z archive: {}", msg)
+                }
+            })?;
+            let matched_meta = reader
+                .archive()
+                .files
+                .iter()
+                .find(|e| {
+                    !e.is_directory()
+                        && e.has_stream()
+                        && normalize_entry_path(e.name()) == normalized_target
+                })
+                .map(|e| e.size());
+            let Some(declared_size) = matched_meta else {
+                return Err(format!(
+                    "Entry not found in archive: {}",
+                    normalized_target
+                ));
+            };
+            if declared_size > MAX_OPEN_ARCHIVE_ENTRY_BYTES {
+                return Err(format!(
+                    "Entry exceeds external-open size limit ({} > {} bytes)",
+                    declared_size, MAX_OPEN_ARCHIVE_ENTRY_BYTES
+                ));
+            }
+            let mut extracted: Option<Result<(), String>> = None;
+            let iter_res = reader.for_each_entries(|entry, content_reader| {
+                if !entry.is_directory()
+                    && entry.has_stream()
+                    && normalize_entry_path(entry.name()) == normalized_target
+                {
+                    extracted = Some(copy_bounded_to_file(
+                        &mut *content_reader,
+                        &part_path,
+                        MAX_OPEN_ARCHIVE_ENTRY_BYTES,
+                    ));
+                    return Ok(false);
+                }
+                Ok(true)
+            });
+            if let Some(res) = extracted {
+                return res.map_err(|e| {
+                    if is_password_error_message(&e) || e.to_ascii_lowercase().contains("crc") {
+                        format_archive_password_error(pw.is_some(), &e)
+                    } else {
+                        e
+                    }
+                });
+            }
+            if let Err(e) = iter_res {
+                let msg = e.to_string();
+                if is_password_error_message(&msg) || msg.to_ascii_lowercase().contains("crc") {
+                    return Err(format_archive_password_error(pw.is_some(), &msg));
+                }
+                return Err(format!("Failed to read 7z entry: {}", msg));
+            }
+            Err(format!(
+                "Entry not found in archive: {}",
+                normalized_target
+            ))
+        })(),
+        ArchiveFormat::Rar => (|| {
+            let bytes = read_rar_entry_bytes(
+                archive,
+                &normalized_target,
+                MAX_OPEN_ARCHIVE_ENTRY_BYTES,
+                password,
+            )?;
+            std::fs::write(&part_path, bytes)
+                .map_err(|e| format!("Failed to write temporary archive entry: {}", e))
+        })(),
+    };
+
+    if let Err(err) = extract_res {
+        let _ = std::fs::remove_file(&part_path);
+        return Err(err);
+    }
+
+    if target_path.is_file() {
+        let _ = std::fs::remove_file(&part_path);
+        return Ok(target_path);
+    }
+
+    if let Err(err) = std::fs::rename(&part_path, &target_path) {
+        let _ = std::fs::remove_file(&part_path);
+        if target_path.is_file() {
+            return Ok(target_path);
+        }
+        return Err(format!("Failed to finalize temporary archive file: {}", err));
+    }
+
+    Ok(target_path)
 }
 
 #[cfg(test)]
@@ -2095,6 +2455,86 @@ mod tests {
         let live_b = store.resolve_http_request(&format!("/{}", prep_b.token), None, false);
         assert_eq!(live_b.status, 200);
         assert_eq!(live_b.body, payload_b);
+
+        // Verified password is remembered in-memory and cleared on store.clear()
+        assert_eq!(
+            store.resolve_password(&zip_path.to_string_lossy(), None).as_deref(),
+            Some("pw-secret")
+        );
+        store.clear();
+        assert_eq!(store.resolve_password(&zip_path.to_string_lossy(), None), None);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_extract_single_archive_entry_to_temp_plain_and_encrypted() {
+        let dir = temp_test_dir("open_temp");
+        let temp_root = dir.join("open_cache");
+        let zip_path = dir.join("docs.zip");
+        let payload = b"%PDF-1.7\ntemp-open-test";
+
+        {
+            let file = File::create(&zip_path).unwrap();
+            let mut writer = ZipWriter::new(file);
+            let opts = SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated)
+                .with_aes_encryption(zip::AesMode::Aes256, "open-pw");
+            writer.start_file("sub/manual.pdf", opts).unwrap();
+            writer.write_all(payload).unwrap();
+            writer.finish().unwrap();
+        }
+
+        // Missing password fails fast
+        let err_req = extract_single_archive_entry_to_temp_with_root(
+            &temp_root,
+            &zip_path.to_string_lossy(),
+            "sub/manual.pdf",
+            None,
+        )
+        .unwrap_err();
+        assert!(err_req.starts_with(ERR_ARCHIVE_PASSWORD_REQUIRED));
+
+        // Wrong password fails fast
+        let err_bad = extract_single_archive_entry_to_temp_with_root(
+            &temp_root,
+            &zip_path.to_string_lossy(),
+            "sub/manual.pdf",
+            Some("wrong"),
+        )
+        .unwrap_err();
+        assert!(err_bad.starts_with(ERR_ARCHIVE_INVALID_PASSWORD));
+
+        // Valid password extracts deterministically and preserves filename
+        let out1 = extract_single_archive_entry_to_temp_with_root(
+            &temp_root,
+            &zip_path.to_string_lossy(),
+            "sub/manual.pdf",
+            Some("open-pw"),
+        )
+        .unwrap();
+        assert_eq!(out1.file_name().and_then(|s| s.to_str()), Some("manual.pdf"));
+        assert_eq!(fs::read(&out1).unwrap(), payload);
+
+        // Second call reuses same materialized path
+        let out2 = extract_single_archive_entry_to_temp_with_root(
+            &temp_root,
+            &zip_path.to_string_lossy(),
+            "sub/manual.pdf",
+            Some("open-pw"),
+        )
+        .unwrap();
+        assert_eq!(out1, out2);
+
+        // Zip Slip blocked
+        let err_slip = extract_single_archive_entry_to_temp_with_root(
+            &temp_root,
+            &zip_path.to_string_lossy(),
+            "../evil.pdf",
+            Some("open-pw"),
+        )
+        .unwrap_err();
+        assert!(err_slip.contains("Zip Slip"));
 
         let _ = fs::remove_dir_all(&dir);
     }

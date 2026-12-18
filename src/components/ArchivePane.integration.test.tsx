@@ -16,10 +16,12 @@ import type { DirectoryListing, FileEntry, SystemLocations } from "../types";
 vi.mock("../api", () => ({
   apiReadDirectory: vi.fn(),
   apiSaveConfigFile: vi.fn().mockResolvedValue(""),
+  apiOpenItem: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { apiReadDirectory } from "../api";
+import { apiOpenItem, apiReadDirectory } from "../api";
 const mockReadDirectory = vi.mocked(apiReadDirectory);
+const mockOpenItem = vi.mocked(apiOpenItem);
 
 const makeEntry = (
   name: string,
@@ -261,5 +263,36 @@ describe("ArchivePane integration", () => {
     expect(useAppStore.getState().archiveInspector?.selectedEntryPath).toBe(
       "D:/comics/long.cbz::001.jpg"
     );
+  });
+
+  it("opens non-directory archive entry with system default app on double-click and Enter", async () => {
+    const fileEntry = makeEntry("manual.pdf", "D:/comics/docs.zip::manual.pdf", false, "document", "pdf");
+    mockReadDirectory.mockResolvedValue({
+      path: "D:/comics/docs.zip::",
+      parentPath: null,
+      entries: [fileEntry],
+      totalFiles: 1,
+      totalDirs: 0,
+      totalSize: 1024,
+      fromCache: false,
+      elapsedMs: 2,
+    });
+
+    useAppStore.getState().openArchiveInspector("D:/comics/docs.zip");
+    render(<ArchivePane onEntriesLoaded={vi.fn()} />);
+
+    const rowText = await screen.findByText("manual.pdf");
+    fireEvent.doubleClick(rowText);
+    await waitFor(() => {
+      expect(mockOpenItem).toHaveBeenCalledWith("D:/comics/docs.zip::manual.pdf");
+    });
+
+    mockOpenItem.mockClear();
+    const pane = screen.getByTestId("archive-pane");
+    fireEvent.click(rowText);
+    fireEvent.keyDown(pane, { key: "Enter" });
+    await waitFor(() => {
+      expect(mockOpenItem).toHaveBeenCalledWith("D:/comics/docs.zip::manual.pdf");
+    });
   });
 });

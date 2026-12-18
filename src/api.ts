@@ -260,13 +260,23 @@ export async function apiUndoBatchRename(
 }
 
 export async function apiComputeChecksum(
-  path: string
+  path: string,
+  password?: string
 ): Promise<FileChecksumResult> {
-  return invoke<FileChecksumResult>("cmd_compute_checksum", { path });
+  return invoke<FileChecksumResult>("cmd_compute_checksum", {
+    path,
+    password: password ?? null,
+  });
 }
 
-export async function apiOpenItem(path: string): Promise<void> {
-  return invoke<void>("cmd_open_item", { path });
+export async function apiOpenItem(
+  path: string,
+  password?: string
+): Promise<void> {
+  return invoke<void>("cmd_open_item", {
+    path,
+    password: password ?? null,
+  });
 }
 
 export async function apiOpenTerminal(path: string): Promise<void> {
