@@ -2,7 +2,7 @@ import type { PreviewPlugin } from "../../src/plugins/types";
 import { MediaPreviewComponent } from "./MediaPreviewComponent";
 
 export const mediaPlugin: PreviewPlugin = {
-  id: "rfm.preview.media",
+  id: "builtin.media",
   name: "Native Audio & Video Player",
   description: "Supports MP3, WAV, OGG, FLAC, MP4, and WebM with native playback controls",
   version: "1.0.0",

@@ -34,6 +34,9 @@ export const ExternalPluginFrame: React.FC<ExternalPluginFrameProps> = ({
   descriptor,
   entry,
   onNotify,
+  contentUrl,
+  contentLoading = false,
+  contentError = null,
 }) => {
   const { t, format, effectiveLanguage } = useTranslation();
   const theme = useAppStore((s) => s.theme);
@@ -185,6 +188,19 @@ export const ExternalPluginFrame: React.FC<ExternalPluginFrameProps> = ({
       return;
     }
 
+    if (contentError) {
+      setLoading(false);
+      setErrorMsg(contentError);
+      return;
+    }
+
+    const assetUrl =
+      contentUrl !== undefined ? contentUrl : convertFileSrc(entry.path);
+    if (contentLoading || !assetUrl) {
+      setLoading(true);
+      return;
+    }
+
     setLoading(true);
 
     const readyTimer = setTimeout(() => {
@@ -194,7 +210,6 @@ export const ExternalPluginFrame: React.FC<ExternalPluginFrameProps> = ({
       }
     }, EXTERNAL_PLUGIN_READY_TIMEOUT_MS);
 
-    const assetUrl = convertFileSrc(entry.path);
     fetch(assetUrl)
       .then((res) => {
         if (!res.ok) {
@@ -218,7 +233,15 @@ export const ExternalPluginFrame: React.FC<ExternalPluginFrameProps> = ({
       clearTimeout(readyTimer);
       pendingBufferRef.current = null;
     };
-  }, [entry.path, entry.size, descriptor.id, descriptor.maxFileSizeBytes]);
+  }, [
+    entry.path,
+    entry.size,
+    descriptor.id,
+    descriptor.maxFileSizeBytes,
+    contentUrl,
+    contentLoading,
+    contentError,
+  ]);
 
   if (errorMsg) {
     return (

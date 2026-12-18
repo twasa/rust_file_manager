@@ -2,7 +2,7 @@ import type { PreviewPlugin } from "../../src/plugins/types";
 import { MarkdownPreviewComponent } from "./MarkdownPreviewComponent";
 
 export const markdownPlugin: PreviewPlugin = {
-  id: "rfm.preview.markdown",
+  id: "builtin.markdown",
   name: "Markdown Previewer",
   description: "Live rendered Markdown (headings, checklists, code blocks, GFM tables) with raw source toggle",
   version: "1.0.0",

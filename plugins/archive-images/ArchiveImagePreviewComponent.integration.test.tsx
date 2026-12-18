@@ -1,24 +1,19 @@
 // @vitest-environment happy-dom
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import type { FileEntry } from "../../src/types";
 import { useAppStore } from "../../src/store/useAppStore";
 import { ArchiveImagePreviewComponent } from "./ArchiveImagePreviewComponent";
 
 vi.mock("../../src/api", () => ({
   apiListArchiveImages: vi.fn(),
-  apiReadArchiveImage: vi.fn(),
   apiOpenItem: vi.fn(),
 }));
 
-import {
-  apiListArchiveImages,
-  apiReadArchiveImage,
-} from "../../src/api";
+import { apiListArchiveImages } from "../../src/api";
 
 const mockList = vi.mocked(apiListArchiveImages);
-const mockRead = vi.mocked(apiReadArchiveImage);
 
 const createEntry = (
   name: string,
@@ -47,155 +42,6 @@ describe("ArchiveImagePreviewComponent integration", () => {
 
   afterEach(() => {
     cleanup();
-  });
-
-  it("renders full-size image preview and navigates next/prev images with arrow keys in fullscreen", async () => {
-    mockRead.mockResolvedValue({
-      archivePath: "/test/comic.cbz",
-      entryPath: "ch1/page1.png",
-      name: "page1.png",
-      mimeType: "image/png",
-      size: 2048,
-      dataBase64: "AAAA",
-    });
-
-    const onNavigate = vi.fn();
-    render(
-      <ArchiveImagePreviewComponent
-        entry={createEntry(
-          "page1.png",
-          "/test/comic.cbz::ch1/page1.png",
-          "png",
-          "image"
-        )}
-        previewData={null}
-        onNotify={vi.fn()}
-        onNavigatePreview={onNavigate}
-      />
-    );
-
-    await waitFor(() => {
-      const img = screen.getByAltText("page1.png") as HTMLImageElement;
-      expect(img).toBeTruthy();
-      expect(img.src).toBe("data:image/png;base64,AAAA");
-    });
-    expect(mockList).not.toHaveBeenCalled();
-    expect(mockRead).toHaveBeenCalledWith("/test/comic.cbz", "ch1/page1.png");
-
-    // Open fullscreen lightbox
-    fireEvent.click(screen.getByRole("button", { name: /fullscreen/i }));
-    expect(screen.getByRole("dialog")).toBeTruthy();
-
-    // Arrow keys + Home/End navigate while staying in fullscreen
-    fireEvent.keyDown(window, { key: "ArrowRight" });
-    fireEvent.keyDown(window, { key: "ArrowDown" });
-    fireEvent.keyDown(window, { key: "ArrowLeft" });
-    fireEvent.keyDown(window, { key: "ArrowUp" });
-    fireEvent.keyDown(window, { key: "Home" });
-    fireEvent.keyDown(window, { key: "End" });
-    expect(onNavigate.mock.calls).toEqual([
-      [1],
-      [1],
-      [-1],
-      [-1],
-      ["first"],
-      ["last"],
-    ]);
-    expect(screen.getByRole("dialog")).toBeTruthy();
-
-    // Close with Escape
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("uses solid opaque black backdrop and stays mounted while loading uncached images on rapid ArrowUp repeats", async () => {
-    let resolveSecond!: (value: {
-      archivePath: string;
-      entryPath: string;
-      name: string;
-      mimeType: string;
-      size: number;
-      dataBase64: string;
-    }) => void;
-    const secondPromise = new Promise<{
-      archivePath: string;
-      entryPath: string;
-      name: string;
-      mimeType: string;
-      size: number;
-      dataBase64: string;
-    }>((res) => {
-      resolveSecond = res;
-    });
-
-    mockRead
-      .mockResolvedValueOnce({
-        archivePath: "/test/comic2.cbz",
-        entryPath: "page2.png",
-        name: "page2.png",
-        mimeType: "image/png",
-        size: 2048,
-        dataBase64: "BBBB",
-      })
-      .mockReturnValueOnce(secondPromise);
-
-    const onNavigate = vi.fn();
-    const { rerender } = render(
-      <ArchiveImagePreviewComponent
-        entry={createEntry("page2.png", "/test/comic2.cbz::page2.png", "png", "image")}
-        previewData={null}
-        onNotify={vi.fn()}
-        onNavigatePreview={onNavigate}
-      />
-    );
-
-    await waitFor(() => {
-      expect(screen.getByAltText("page2.png")).toBeTruthy();
-    });
-
-    // Open fullscreen and verify solid opaque black backdrop (not translucent bg-black/95)
-    fireEvent.click(screen.getByRole("button", { name: /fullscreen/i }));
-    const dialog = screen.getByRole("dialog");
-    expect(dialog.className).toContain("bg-black");
-    expect(dialog.className).not.toContain("bg-black/");
-
-    // Simulate switching to an uncached image while holding ArrowUp
-    rerender(
-      <ArchiveImagePreviewComponent
-        entry={createEntry("page1.png", "/test/comic2.cbz::page1.png", "png", "image")}
-        previewData={null}
-        onNotify={vi.fn()}
-        onNavigatePreview={onNavigate}
-      />
-    );
-
-    // Dialog MUST stay mounted while loading, and repeated ArrowUp must still be captured
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    const leakedListener = vi.fn();
-    window.addEventListener("keydown", leakedListener);
-    fireEvent.keyDown(window, { key: "ArrowUp", repeat: true });
-    window.removeEventListener("keydown", leakedListener);
-
-    expect(onNavigate).toHaveBeenCalledWith(-1);
-    expect(leakedListener).not.toHaveBeenCalled();
-
-    // Resolve async image load
-    resolveSecond({
-      archivePath: "/test/comic2.cbz",
-      entryPath: "page1.png",
-      name: "page1.png",
-      mimeType: "image/png",
-      size: 2048,
-      dataBase64: "AAAA",
-    });
-
-    await waitFor(() => {
-      const imgs = screen.getAllByAltText("page1.png") as HTMLImageElement[];
-      expect(imgs.length).toBe(2);
-      expect(imgs.every((img) => img.src === "data:image/png;base64,AAAA")).toBe(
-        true
-      );
-    });
   });
 
   it("opens archive file list in archiveInspector without overwriting main pane", async () => {

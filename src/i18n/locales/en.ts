@@ -699,8 +699,8 @@ export const en: Translations = {
         description: "Vector PDF viewer with zoom, rotation, password unlock support, and open-in-default-viewer action",
       },
       archiveImages: {
-        name: "Archive Image Previewer",
-        description: "Browse and preview images inside ZIP, CBZ, 7Z, CB7, RAR, CBR, TAR, TAR.GZ, and TGZ archives without extracting",
+        name: "Archive Browser & Previewer",
+        description: "Browse ZIP, CBZ, 7Z, CB7, RAR, CBR, TAR, TAR.GZ, and TGZ archives without extracting and preview internal files using any enabled plugin",
       },
     },
     image: {
@@ -793,7 +793,7 @@ export const en: Translations = {
       openedExternal: "Opened archive with system default app",
       openFailed: "Failed to open archive",
       entriesCount: "{count} images",
-      archiveSummaryHint: "{total} entries scanned ({images} previewable images). Archive file list opens in the archive pane; select any image there to preview it here.",
+      archiveSummaryHint: "{total} entries scanned ({images} previewable images). Archive file list opens in the archive pane; select any file there to preview it here.",
     },
   },
   toasts: {

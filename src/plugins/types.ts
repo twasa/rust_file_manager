@@ -11,6 +11,9 @@ export interface PreviewPluginProps {
   onLoadMore?: () => void;
   isLoadingMore?: boolean;
   hasMore?: boolean;
+  contentUrl?: string | null;
+  contentLoading?: boolean;
+  contentError?: string | null;
 }
 
 export interface PreviewPlugin {

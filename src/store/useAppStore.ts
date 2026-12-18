@@ -37,6 +37,36 @@ import {
   sanitizeThemeMode,
 } from "../theme/presets";
 
+export const CURRENT_CONFIG_SCHEMA_VERSION = 2;
+
+const LEGACY_BUILTIN_PLUGIN_ID_MAP: Record<string, string> = {
+  "rfm.preview.pdf": "builtin.pdf",
+  "rfm.preview.archive-images": "builtin.archive",
+};
+
+/**
+ * Migrate legacy built-in plugin keys (`rfm.preview.*` -> `builtin.*`)
+ * strictly when importing configs with `schemaVersion < 2`.
+ */
+export function migratePluginsConfigForSchema(
+  pluginsConfig: Record<string, boolean>,
+  schemaVersion: number
+): Record<string, boolean> {
+  const next: Record<string, boolean> = { ...pluginsConfig };
+  if (schemaVersion >= CURRENT_CONFIG_SCHEMA_VERSION) {
+    return next;
+  }
+  for (const [legacyId, builtinId] of Object.entries(LEGACY_BUILTIN_PLUGIN_ID_MAP)) {
+    if (typeof next[legacyId] === "boolean") {
+      if (typeof next[builtinId] !== "boolean") {
+        next[builtinId] = next[legacyId];
+      }
+      delete next[legacyId];
+    }
+  }
+  return next;
+}
+
 export const DEFAULT_DETAILS_COLUMN_WIDTHS: DetailsColumnWidths = {
   name: 260,
   size: 88,
@@ -1549,7 +1579,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         const state = get();
         const payload = {
           app: "rust-file-manager",
-          schemaVersion: 1,
+          schemaVersion: CURRENT_CONFIG_SCHEMA_VERSION,
           exportedAt: new Date().toISOString(),
           settings: {
             language: state.language,
@@ -1584,6 +1614,25 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         if (!cfg || typeof cfg !== "object") {
           throw new Error("Invalid settings file format: missing settings object");
         }
+
+        const rawSchemaVersion =
+          typeof parsed?.schemaVersion === "number" && Number.isFinite(parsed.schemaVersion)
+            ? parsed.schemaVersion
+            : 1;
+        const sanitizedImportedPluginsConfig: Record<string, boolean> = {};
+        if (cfg.pluginsConfig && typeof cfg.pluginsConfig === "object") {
+          for (const [k, v] of Object.entries(
+            cfg.pluginsConfig as Record<string, unknown>
+          )) {
+            if (typeof v === "boolean") {
+              sanitizedImportedPluginsConfig[k] = v;
+            }
+          }
+        }
+        const migratedPluginsConfig = migratePluginsConfigForSchema(
+          sanitizedImportedPluginsConfig,
+          rawSchemaVersion
+        );
 
         // 快速鍵版本升級與健全處理
         let importedKeybindings = DEFAULT_KEYBINDINGS;
@@ -1705,7 +1754,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
               : state.maxPreviewSizeBytes,
           pluginsConfig:
             cfg.pluginsConfig && typeof cfg.pluginsConfig === "object"
-              ? { ...state.pluginsConfig, ...cfg.pluginsConfig }
+              ? { ...state.pluginsConfig, ...migratedPluginsConfig }
               : state.pluginsConfig,
           previewAllowedExtensions: Array.isArray(cfg.previewAllowedExtensions)
             ? normalizeExtensionList(cfg.previewAllowedExtensions)

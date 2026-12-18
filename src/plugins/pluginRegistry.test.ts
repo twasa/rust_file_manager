@@ -30,8 +30,8 @@ describe("Plugin Registry & Preview Plugins", () => {
     expect(ids).toContain("builtin.media");
     expect(ids).toContain("builtin.markdown");
     expect(ids).toContain("builtin.code");
-    expect(ids).toContain("rfm.preview.pdf");
-    expect(ids).toContain("rfm.preview.archive-images");
+    expect(ids).toContain("builtin.pdf");
+    expect(ids).toContain("builtin.archive");
   });
 
   it("correctly matches image entry to image plugin", () => {
@@ -58,40 +58,62 @@ describe("Plugin Registry & Preview Plugins", () => {
 
   it("correctly matches pdf entries to pdf plugin", () => {
     const pdfEntry = createMockEntry("spec.pdf", "pdf", "document");
-    expect(pluginRegistry.findMatchingPlugin(pdfEntry, {})?.id).toBe("rfm.preview.pdf");
+    expect(pluginRegistry.findMatchingPlugin(pdfEntry, {})?.id).toBe("builtin.pdf");
   });
 
-  it("correctly matches supported archive entries to archive-images plugin", () => {
+  it("correctly matches supported archive entries to builtin.archive and routes virtual entries to standard plugins", () => {
     expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("photos.zip", "zip", "archive"), {})?.id
-    ).toBe("rfm.preview.archive-images");
+    ).toBe("builtin.archive");
     expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("manga.cbz", "cbz", "archive"), {})?.id
-    ).toBe("rfm.preview.archive-images");
+    ).toBe("builtin.archive");
     expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("photos.7z", "7z", "archive"), {})?.id
-    ).toBe("rfm.preview.archive-images");
+    ).toBe("builtin.archive");
     expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("manga.rar", "rar", "archive"), {})?.id
-    ).toBe("rfm.preview.archive-images");
+    ).toBe("builtin.archive");
     expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("manga.cbr", "cbr", "archive"), {})?.id
-    ).toBe("rfm.preview.archive-images");
+    ).toBe("builtin.archive");
     expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("backup.tar.gz", "gz", "archive"), {})?.id
-    ).toBe("rfm.preview.archive-images");
+    ).toBe("builtin.archive");
     expect(
       pluginRegistry.findMatchingPlugin(createMockEntry("single.gz", "gz", "archive"), {})
     ).toBeNull();
 
-    // Virtual image entries inside archives route to archive-images plugin rather than builtin.image
+    // Virtual entries inside archives route directly to standard preview plugins
     const innerImg: FileEntry = {
       ...createMockEntry("page1.png", "png", "image"),
       path: "/test/manga.cbr::ch1/page1.png",
     };
-    expect(pluginRegistry.findMatchingPlugin(innerImg, {})?.id).toBe(
-      "rfm.preview.archive-images"
-    );
+    expect(pluginRegistry.findMatchingPlugin(innerImg, {})?.id).toBe("builtin.image");
+
+    const innerPdf: FileEntry = {
+      ...createMockEntry("manual.pdf", "pdf", "document"),
+      path: "/test/docs.zip::manual.pdf",
+    };
+    expect(pluginRegistry.findMatchingPlugin(innerPdf, {})?.id).toBe("builtin.pdf");
+
+    const innerVideo: FileEntry = {
+      ...createMockEntry("clip.mp4", "mp4", "video"),
+      path: "/test/media.zip::clip.mp4",
+    };
+    expect(pluginRegistry.findMatchingPlugin(innerVideo, {})?.id).toBe("builtin.media");
+
+    const innerMd: FileEntry = {
+      ...createMockEntry("README.md", "md", "document"),
+      path: "/test/src.zip::README.md",
+    };
+    expect(pluginRegistry.findMatchingPlugin(innerMd, {})?.id).toBe("builtin.markdown");
+
+    const innerCode: FileEntry = {
+      ...createMockEntry("main.rs", "rs", "code"),
+      path: "/test/src.zip::main.rs",
+    };
+    expect(pluginRegistry.findMatchingPlugin(innerCode, {})?.id).toBe("builtin.code");
   });
 
   it("correctly matches source code entries to code plugin", () => {
@@ -114,9 +136,9 @@ describe("Plugin Registry & Preview Plugins", () => {
     // 當停用 pdf 外掛時，pdf 檔案不應匹配 pdf 外掛
     const pdfEntry = createMockEntry("report.pdf", "pdf", "document");
     const disabledPdf = pluginRegistry.findMatchingPlugin(pdfEntry, {
-      "rfm.preview.pdf": false,
+      "builtin.pdf": false,
     });
-    expect(disabledPdf?.id).not.toBe("rfm.preview.pdf");
+    expect(disabledPdf?.id).not.toBe("builtin.pdf");
 
     // 當所有外掛皆被停用時，匹配結果應為 null
     const allDisabled = {
@@ -124,8 +146,8 @@ describe("Plugin Registry & Preview Plugins", () => {
       "builtin.media": false,
       "builtin.markdown": false,
       "builtin.code": false,
-      "rfm.preview.pdf": false,
-      "rfm.preview.archive-images": false,
+      "builtin.pdf": false,
+      "builtin.archive": false,
     };
     expect(pluginRegistry.findMatchingPlugin(mdEntry, allDisabled)).toBeNull();
   });

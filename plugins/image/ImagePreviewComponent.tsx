@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ZoomIn, ZoomOut, RotateCcw, CopyCheck, AlertCircle, ExternalLink, Maximize2 } from "lucide-react";
+import { ZoomIn, ZoomOut, RotateCcw, CopyCheck, AlertCircle, ExternalLink, Maximize2, Loader2 } from "lucide-react";
 import { apiOpenItem } from "../../src/api";
 import { ImageFullscreenModal } from "../../src/components/ImageFullscreenModal";
 import { formatBytes } from "../../src/utils/formatters";
@@ -11,6 +11,9 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
   onNavigatePreview,
+  contentUrl,
+  contentLoading = false,
+  contentError = null,
 }) => {
   const { t } = useTranslation();
   const [zoom, setZoom] = useState(1);
@@ -24,9 +27,11 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
 
   useEffect(() => {
     setLoadError(false);
+    setDimensions(null);
   }, [entry.path]);
 
-  const imgSrc = convertFileSrc(entry.path);
+  const imgSrc = contentUrl !== undefined ? contentUrl : convertFileSrc(entry.path);
+  const effectiveError = contentError || (loadError ? t.plugins.image.loadFailed : null);
 
   const handleZoomIn = () => {
     setFit(false);
@@ -90,7 +95,7 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
           <button
             type="button"
             onClick={() => setFullscreen(true)}
-            disabled={loadError}
+            disabled={contentLoading || !imgSrc || Boolean(effectiveError)}
             className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
             title={t.plugins.image.fullscreen}
             aria-label={t.plugins.image.fullscreen}
@@ -113,32 +118,39 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
 
       {/* 圖片預覽畫布 */}
       <div className="flex-1 overflow-auto flex items-center justify-center p-4 min-h-0 bg-slate-950/90 relative">
-        {loadError ? (
+        {contentLoading ? (
+          <div className="flex items-center gap-2 text-slate-400 text-xs">
+            <Loader2 size={16} className="animate-spin text-cyan-400" />
+            <span>{t.plugins.archiveImages.loadingImage}</span>
+          </div>
+        ) : effectiveError ? (
           <div className="flex flex-col items-center justify-center text-center p-6 max-w-md bg-slate-900/80 rounded-xl border border-slate-800 text-slate-300 gap-3">
             <AlertCircle size={32} className="text-amber-400" />
             <div className="text-sm font-semibold text-slate-200">
               {t.plugins.image.loadFailed}
             </div>
-            <div className="text-xs text-slate-400 leading-relaxed">
-              {t.plugins.image.loadFailedHint}
+            <div className="text-xs text-slate-400 leading-relaxed break-all">
+              {contentError || t.plugins.image.loadFailedHint}
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await apiOpenItem(entry.path);
-                  onNotify(t.plugins.image.openedExternal);
-                } catch {
-                  onNotify(t.plugins.image.openFailed);
-                }
-              }}
-              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-sm"
-            >
-              <ExternalLink size={13} />
-              {t.plugins.image.openExternal}
-            </button>
+            {contentUrl === undefined && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await apiOpenItem(entry.path);
+                    onNotify(t.plugins.image.openedExternal);
+                  } catch {
+                    onNotify(t.plugins.image.openFailed);
+                  }
+                }}
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-sm"
+              >
+                <ExternalLink size={13} />
+                {t.plugins.image.openExternal}
+              </button>
+            )}
           </div>
-        ) : (
+        ) : imgSrc ? (
           <div
             className="relative transition-transform duration-100 ease-out flex items-center justify-center"
             style={{
@@ -165,16 +177,17 @@ export const ImagePreviewComponent: React.FC<PreviewPluginProps> = ({
               }
             />
           </div>
-        )}
+        ) : null}
       </div>
 
       <ImageFullscreenModal
         visible={fullscreen}
-        src={loadError ? null : imgSrc}
+        src={contentLoading || effectiveError ? null : imgSrc}
         alt={entry.name}
         size={entry.size}
         dimensions={dimensions}
-        error={loadError ? t.plugins.image.loadFailed : null}
+        loading={contentLoading}
+        error={effectiveError}
         onNavigate={onNavigatePreview}
         onClose={() => setFullscreen(false)}
       />

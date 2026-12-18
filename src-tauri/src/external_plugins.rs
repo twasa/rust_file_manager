@@ -18,6 +18,8 @@ pub const MAX_PLUGIN_ZIP_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 pub const MAX_PLUGIN_UNCOMPRESSED_BYTES: u64 = 100 * 1024 * 1024; // 100 MiB
 pub const MAX_PLUGIN_ZIP_ENTRIES: usize = 500;
 
+// Legacy built-in IDs kept reserved so older external plugins cannot spoof them;
+// all `builtin.*` IDs are also rejected by `is_valid_plugin_id`.
 const RESERVED_BUILTIN_IDS: &[&str] = &[
     "rfm.preview.pdf",
     "rfm.preview.archive-images",

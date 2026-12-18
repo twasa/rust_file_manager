@@ -266,6 +266,13 @@ export interface ArchiveInspectorState {
   selectedEntryPath: string | null;
 }
 
+export interface PreparedArchivePreview {
+  token: string;
+  url: string;
+  mimeType: string;
+  size: number;
+}
+
 export type ShortcutActionId =
   | "rename_selected"
   | "batch_rename"

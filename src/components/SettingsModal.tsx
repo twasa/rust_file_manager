@@ -95,8 +95,8 @@ const BUILTIN_PLUGIN_I18N_MAP: Record<
   "builtin.media": "media",
   "builtin.markdown": "markdown",
   "builtin.code": "code",
-  "rfm.preview.pdf": "pdf",
-  "rfm.preview.archive-images": "archiveImages",
+  "builtin.pdf": "pdf",
+  "builtin.archive": "archiveImages",
 };
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({

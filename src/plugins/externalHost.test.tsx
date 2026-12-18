@@ -107,7 +107,8 @@ describe("External Plugin Host & Sandboxed Iframe Integration", () => {
     applyExternalPluginScanResult({ pluginsDir: "/plugins", plugins: [], errors: [] });
     expect(pluginRegistry.getPlugin("rfm.preview.office")).toBeUndefined();
     expect(pluginRegistry.getPlugin("builtin.image")).toBeDefined();
-    expect(pluginRegistry.getPlugin("rfm.preview.pdf")).toBeDefined();
+    expect(pluginRegistry.getPlugin("builtin.pdf")).toBeDefined();
+    expect(pluginRegistry.getPlugin("builtin.archive")).toBeDefined();
   });
 
   it("renders sandboxed iframe, transfers ArrayBuffer on ready, and handles notify/open-external", async () => {

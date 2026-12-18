@@ -537,6 +537,122 @@ pub fn read_file_preview(
     raw_path: &str,
     custom_max_bytes: Option<usize>,
 ) -> Result<FilePreviewData, String> {
+    read_file_preview_with_password(raw_path, custom_max_bytes, None, None)
+}
+
+pub fn read_file_preview_with_password(
+    raw_path: &str,
+    custom_max_bytes: Option<usize>,
+    password: Option<&str>,
+    archive_sessions: Option<&crate::archive_preview::ArchivePreviewSessionStore>,
+) -> Result<FilePreviewData, String> {
+    if let Some((archive_path, inner_path)) =
+        crate::archive_preview::parse_virtual_archive_path(raw_path)
+    {
+        if inner_path.is_empty() {
+            let listing = crate::archive_preview::read_archive_directory_with_password(
+                &archive_path,
+                &inner_path,
+                password,
+            )?;
+            let name = Path::new(&archive_path)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| archive_path.clone());
+            let modified_ms = fs::metadata(&archive_path)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|st| st.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            return Ok(FilePreviewData {
+                path: raw_path.to_string(),
+                name,
+                kind: EntryKind::Directory,
+                size: 0,
+                modified_ms,
+                is_binary: false,
+                text_preview: None,
+                total_lines: None,
+                dir_item_count: Some(listing.entries.len()),
+                has_more: Some(false),
+                loaded_bytes: Some(0),
+            });
+        }
+
+        let (entry_name, entry_bytes) = if let Some(sessions) = archive_sessions {
+            let (_token, cached) = sessions.get_or_read_entry(
+                &archive_path,
+                &inner_path,
+                Some(crate::archive_preview::HARD_MAX_ARCHIVE_ENTRY_BYTES),
+                password,
+            )?;
+            let name = inner_path
+                .rsplit('/')
+                .next()
+                .unwrap_or(&inner_path)
+                .to_string();
+            (name, cached.bytes.clone())
+        } else {
+            let entry = crate::archive_preview::read_archive_entry_bytes(
+                &archive_path,
+                &inner_path,
+                Some(crate::archive_preview::HARD_MAX_ARCHIVE_ENTRY_BYTES),
+                password,
+            )?;
+            (entry.name, entry.bytes)
+        };
+
+        let ext = Path::new(&entry_name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("");
+        let kind = EntryKind::from_extension(ext, false, false);
+        let modified_ms = fs::metadata(&archive_path)
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|st| st.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+
+        let total_size = entry_bytes.len() as u64;
+        let max_bytes = clamp_preview_max_bytes(custom_max_bytes);
+        let to_read = entry_bytes.len().min(max_bytes);
+        let mut buffer = entry_bytes[..to_read].to_vec();
+
+        let sample_len = buffer.len().min(1024);
+        let is_binary = buffer[..sample_len].contains(&0);
+
+        if !is_binary && (buffer.len() as u64) < total_size {
+            let valid_len = trim_incomplete_utf8_tail(&buffer);
+            buffer.truncate(valid_len);
+        }
+
+        let n = buffer.len();
+        let (text_preview, total_lines) = if !is_binary {
+            let text = String::from_utf8_lossy(&buffer).to_string();
+            let lines = text.lines().count();
+            (Some(text), Some(lines))
+        } else {
+            (None, None)
+        };
+
+        let has_more = total_size > n as u64;
+        return Ok(FilePreviewData {
+            path: raw_path.to_string(),
+            name: entry_name,
+            kind,
+            size: total_size,
+            modified_ms,
+            is_binary,
+            text_preview,
+            total_lines,
+            dir_item_count: None,
+            has_more: Some(has_more),
+            loaded_bytes: Some(n),
+        });
+    }
+
     let path = PathBuf::from(raw_path);
     if !path.exists() {
         return Err("File or directory does not exist".to_string());
@@ -629,6 +745,84 @@ pub fn read_file_chunk(
     offset: u64,
     length: usize,
 ) -> Result<FileChunkData, String> {
+    read_file_chunk_with_password(raw_path, offset, length, None, None)
+}
+
+pub fn read_file_chunk_with_password(
+    raw_path: &str,
+    offset: u64,
+    length: usize,
+    password: Option<&str>,
+    archive_sessions: Option<&crate::archive_preview::ArchivePreviewSessionStore>,
+) -> Result<FileChunkData, String> {
+    if let Some((archive_path, inner_path)) =
+        crate::archive_preview::parse_virtual_archive_path(raw_path)
+    {
+        if inner_path.is_empty() {
+            return Err("Cannot read archive root as file chunk".to_string());
+        }
+        let entry_bytes = if let Some(sessions) = archive_sessions {
+            let (_token, cached) = sessions.get_or_read_entry(
+                &archive_path,
+                &inner_path,
+                Some(crate::archive_preview::HARD_MAX_ARCHIVE_ENTRY_BYTES),
+                password,
+            )?;
+            cached.bytes.clone()
+        } else {
+            crate::archive_preview::read_archive_entry_bytes(
+                &archive_path,
+                &inner_path,
+                Some(crate::archive_preview::HARD_MAX_ARCHIVE_ENTRY_BYTES),
+                password,
+            )?
+            .bytes
+        };
+
+        let total_size = entry_bytes.len() as u64;
+        if offset >= total_size {
+            return Ok(FileChunkData {
+                path: raw_path.to_string(),
+                offset,
+                bytes_read: 0,
+                total_size,
+                content: String::new(),
+                is_binary: false,
+                has_more: false,
+            });
+        }
+
+        let start = offset as usize;
+        let max_to_read = length.min((total_size - offset) as usize).min(256 * 1024);
+        let mut buffer = entry_bytes[start..start + max_to_read].to_vec();
+
+        let sample_len = buffer.len().min(1024);
+        let is_binary = buffer[..sample_len].contains(&0);
+
+        if !is_binary && offset + (buffer.len() as u64) < total_size {
+            let valid_len = trim_incomplete_utf8_tail(&buffer);
+            buffer.truncate(valid_len);
+        }
+
+        let n = buffer.len();
+        let content = if !is_binary {
+            String::from_utf8_lossy(&buffer).to_string()
+        } else {
+            String::new()
+        };
+        let has_more = offset + (n as u64) < total_size;
+
+        return Ok(FileChunkData {
+            path: raw_path.to_string(),
+            offset,
+            bytes_read: n,
+            total_size,
+            content,
+            is_binary,
+            has_more,
+        });
+    }
+
     let path = PathBuf::from(raw_path);
     if !path.exists() {
         return Err("File does not exist".to_string());
@@ -1098,6 +1292,73 @@ mod tests {
         }
 
         assert_eq!(combined, full_text);
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_read_virtual_archive_file_preview_and_chunks_with_password() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let temp_dir =
+            std::env::temp_dir().join(format!("rfm_test_arch_text_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_dir).unwrap();
+        let zip_path = temp_dir.join("code_pack.zip");
+        let code_text = "fn main() {\n    println!(\"繁體中文測試🚀\");\n}\n".repeat(45);
+
+        {
+            let file = fs::File::create(&zip_path).unwrap();
+            let mut writer = ZipWriter::new(file);
+            let opts = SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated)
+                .with_aes_encryption(zip::AesMode::Aes256, "arch-pw");
+            writer.start_file("src/main.rs", opts).unwrap();
+            writer.write_all(code_text.as_bytes()).unwrap();
+            writer.finish().unwrap();
+        }
+
+        let virtual_path = format!("{}::src/main.rs", normalize_path_str(&zip_path));
+        let sessions = crate::archive_preview::ArchivePreviewSessionStore::new();
+
+        // Missing password fails fast with ARCHIVE_PASSWORD_REQUIRED
+        let err = read_file_preview_with_password(&virtual_path, Some(1024), None, Some(&sessions))
+            .unwrap_err();
+        assert!(err.starts_with(crate::archive_preview::ERR_ARCHIVE_PASSWORD_REQUIRED));
+
+        // With password, preview + chunk stitching restores exact UTF-8 text
+        let first = read_file_preview_with_password(
+            &virtual_path,
+            Some(1024),
+            Some("arch-pw"),
+            Some(&sessions),
+        )
+        .unwrap();
+        assert_eq!(first.name, "main.rs");
+        assert!(!first.is_binary);
+        assert_eq!(first.has_more, Some(true));
+        let mut combined = first.text_preview.unwrap();
+
+        let mut offset = first.loaded_bytes.unwrap() as u64;
+        while offset < code_text.len() as u64 {
+            let chunk = read_file_chunk_with_password(
+                &virtual_path,
+                offset,
+                1025,
+                Some("arch-pw"),
+                Some(&sessions),
+            )
+            .unwrap();
+            assert!(!chunk.content.contains('\u{FFFD}'));
+            assert!(chunk.bytes_read > 0);
+            combined.push_str(&chunk.content);
+            offset += chunk.bytes_read as u64;
+            if !chunk.has_more {
+                break;
+            }
+        }
+        assert_eq!(combined, code_text);
+
         let _ = fs::remove_dir_all(&temp_dir);
     }
 }

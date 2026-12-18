@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act, cleanup } from "@testing-library/react";
-import { PreviewPanel } from "./PreviewPanel";
+import { PreviewPanel, clearPreparedArchiveUrlCache } from "./PreviewPanel";
 import { useAppStore } from "../store/useAppStore";
 import { INITIAL_TEXT_PREVIEW_BYTES } from "../utils/previewPolicy";
+import { applyExternalPluginScanResult } from "../plugins/externalHost";
+import { EXTERNAL_PLUGIN_PROTOCOL } from "../plugins/ExternalPluginFrame";
 import * as api from "../api";
-import type { FileEntry } from "../types";
+import type { FileEntry, PreparedArchivePreview } from "../types";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -16,10 +18,11 @@ const createEntry = (
   name: string,
   extension: string,
   kind: FileEntry["kind"],
-  size: number
+  size: number,
+  pathOverride?: string
 ): FileEntry => ({
   name,
-  path: `/test/${name}`,
+  path: pathOverride ?? `/test/${name}`,
   isDir: false,
   isSymlink: false,
   isHidden: false,
@@ -34,11 +37,14 @@ const createEntry = (
 describe("PreviewPanel Extension Gating & Chunked Loading", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    clearPreparedArchiveUrlCache();
+    applyExternalPluginScanResult({ pluginsDir: "", plugins: [], errors: [] });
     useAppStore.getState().resetAllSettings();
     useAppStore.getState().setLanguage("en");
   });
 
   afterEach(() => {
+    applyExternalPluginScanResult({ pluginsDir: "", plugins: [], errors: [] });
     cleanup();
     vi.useRealTimers();
   });
@@ -255,5 +261,366 @@ describe("PreviewPanel Extension Gating & Chunked Loading", () => {
       "/test/second.txt",
       INITIAL_TEXT_PREVIEW_BYTES
     );
+  });
+});
+
+describe("PreviewPanel Universal Archive Preview", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    clearPreparedArchiveUrlCache();
+    applyExternalPluginScanResult({ pluginsDir: "", plugins: [], errors: [] });
+    useAppStore.getState().resetAllSettings();
+    useAppStore.getState().setLanguage("en");
+  });
+
+  afterEach(() => {
+    applyExternalPluginScanResult({ pluginsDir: "", plugins: [], errors: [] });
+    cleanup();
+  });
+
+  it("streams archive images via apiPrepareArchivePreview and preserves fullscreen dialog during uncached ArrowUp navigation", async () => {
+    let resolvePrev!: (val: PreparedArchivePreview) => void;
+    const prevPromise = new Promise<PreparedArchivePreview>((res) => {
+      resolvePrev = res;
+    });
+
+    const prepSpy = vi
+      .spyOn(api, "apiPrepareArchivePreview")
+      .mockResolvedValueOnce({
+        token: "tok-2",
+        url: "http://rfm-archive.localhost/tok-2",
+        mimeType: "image/png",
+        size: 2048,
+      })
+      .mockReturnValueOnce(prevPromise);
+
+    const onNavigate = vi.fn();
+    const img2 = createEntry(
+      "page2.png",
+      "png",
+      "image",
+      2048,
+      "/test/comic.cbz::page2.png"
+    );
+    const img1 = createEntry(
+      "page1.png",
+      "png",
+      "image",
+      2048,
+      "/test/comic.cbz::page1.png"
+    );
+
+    const { rerender } = render(
+      <PreviewPanel
+        selectedEntries={[img2]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+        onNavigatePreview={onNavigate}
+      />
+    );
+
+    await waitFor(() => {
+      const el = screen.getByAltText("page2.png") as HTMLImageElement;
+      expect(el.src).toBe("http://rfm-archive.localhost/tok-2");
+    });
+    expect(prepSpy).toHaveBeenCalledWith(
+      "/test/comic.cbz",
+      "page2.png",
+      undefined,
+      undefined
+    );
+
+    // Open fullscreen lightbox and verify solid opaque black backdrop
+    fireEvent.click(screen.getByRole("button", { name: /fullscreen/i }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("bg-black");
+    expect(dialog.className).not.toContain("bg-black/");
+
+    // Switch to uncached image while holding ArrowUp
+    rerender(
+      <PreviewPanel
+        selectedEntries={[img1]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+        onNavigatePreview={onNavigate}
+      />
+    );
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "ArrowUp", repeat: true });
+    expect(onNavigate).toHaveBeenCalledWith(-1);
+
+    resolvePrev({
+      token: "tok-1",
+      url: "http://rfm-archive.localhost/tok-1",
+      mimeType: "image/png",
+      size: 2048,
+    });
+
+    await waitFor(() => {
+      const imgs = screen.getAllByAltText("page1.png") as HTMLImageElement[];
+      expect(imgs.length).toBe(2);
+      expect(
+        imgs.every((img) => img.src === "http://rfm-archive.localhost/tok-1")
+      ).toBe(true);
+    });
+  });
+
+  it("previews archive PDFs and prompts for password when encrypted", async () => {
+    const pdfBytes = new TextEncoder().encode("%PDF-1.7\nbody").buffer;
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:http://localhost/mock-pdf");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const prepSpy = vi
+      .spyOn(api, "apiPrepareArchivePreview")
+      .mockRejectedValueOnce(
+        new Error("ARCHIVE_PASSWORD_REQUIRED: ZIP entry is encrypted")
+      )
+      .mockResolvedValueOnce({
+        token: "tok-pdf",
+        url: "http://rfm-archive.localhost/tok-pdf",
+        mimeType: "application/pdf",
+        size: 4096,
+      });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => pdfBytes,
+    } as Response);
+
+    const pdfEntry = createEntry(
+      "manual.pdf",
+      "pdf",
+      "document",
+      4096,
+      "/test/secret.zip::docs/manual.pdf"
+    );
+
+    render(
+      <PreviewPanel
+        selectedEntries={[pdfEntry]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    // Encrypted entry displays password prompt
+    const pwInput = await screen.findByPlaceholderText(/Enter archive password/i);
+    fireEvent.change(pwInput, { target: { value: "open-sesame" } });
+    fireEvent.submit(pwInput.closest("form")!);
+
+    await waitFor(() => {
+      expect(prepSpy).toHaveBeenLastCalledWith(
+        "/test/secret.zip",
+        "docs/manual.pdf",
+        undefined,
+        "open-sesame"
+      );
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "http://rfm-archive.localhost/tok-pdf"
+      );
+      const iframe = screen.getByTitle("manual.pdf") as HTMLIFrameElement;
+      expect(iframe.src).toContain("blob:http://localhost/mock-pdf");
+    });
+    expect(createObjectUrlSpy).toHaveBeenCalled();
+  });
+
+  it("previews archive video and audio via builtin.media using rfm-archive URL", async () => {
+    const prepSpy = vi
+      .spyOn(api, "apiPrepareArchivePreview")
+      .mockResolvedValueOnce({
+        token: "tok-mp4",
+        url: "http://rfm-archive.localhost/tok-mp4",
+        mimeType: "video/mp4",
+        size: 8192,
+      })
+      .mockResolvedValueOnce({
+        token: "tok-mp3",
+        url: "http://rfm-archive.localhost/tok-mp3",
+        mimeType: "audio/mpeg",
+        size: 2048,
+      });
+
+    const videoEntry = createEntry(
+      "clip.mp4",
+      "mp4",
+      "video",
+      8192,
+      "/test/media.zip::clip.mp4"
+    );
+    const audioEntry = createEntry(
+      "song.mp3",
+      "mp3",
+      "audio",
+      2048,
+      "/test/media.zip::song.mp3"
+    );
+
+    const { rerender, container } = render(
+      <PreviewPanel
+        selectedEntries={[videoEntry]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      const video = container.querySelector("video") as HTMLVideoElement | null;
+      expect(video).toBeTruthy();
+      expect(video?.getAttribute("src")).toBe(
+        "http://rfm-archive.localhost/tok-mp4"
+      );
+    });
+
+    rerender(
+      <PreviewPanel
+        selectedEntries={[audioEntry]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      const audio = container.querySelector("audio") as HTMLAudioElement | null;
+      expect(audio).toBeTruthy();
+      expect(audio?.getAttribute("src")).toBe(
+        "http://rfm-archive.localhost/tok-mp3"
+      );
+    });
+    expect(prepSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("previews archive source code and retries with password when unlocked", async () => {
+    const readSpy = vi
+      .spyOn(api, "apiReadFilePreview")
+      .mockRejectedValueOnce(
+        new Error("ARCHIVE_PASSWORD_REQUIRED: ZIP entry is encrypted")
+      )
+      .mockResolvedValueOnce({
+        path: "/test/src.zip::src/main.rs",
+        name: "main.rs",
+        kind: "code",
+        size: 24,
+        modifiedMs: 1_700_000_000_000,
+        isBinary: false,
+        textPreview: 'fn main() { println!("hi"); }',
+        totalLines: 1,
+        dirItemCount: null,
+        hasMore: false,
+        loadedBytes: 24,
+      });
+
+    const codeEntry = createEntry(
+      "main.rs",
+      "rs",
+      "code",
+      24,
+      "/test/src.zip::src/main.rs"
+    );
+
+    render(
+      <PreviewPanel
+        selectedEntries={[codeEntry]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    const pwInput = await screen.findByPlaceholderText(/Enter archive password/i);
+    fireEvent.change(pwInput, { target: { value: "rust-pw" } });
+    fireEvent.submit(pwInput.closest("form")!);
+
+    await waitFor(() => {
+      expect(readSpy).toHaveBeenLastCalledWith(
+        "/test/src.zip::src/main.rs",
+        INITIAL_TEXT_PREVIEW_BYTES,
+        "rust-pw"
+      );
+      expect(screen.getByText(/println!/i)).toBeTruthy();
+    });
+  });
+
+  it("previews archive entries using installed external plugins via rfm-archive URL", async () => {
+    applyExternalPluginScanResult({
+      pluginsDir: "/plugins",
+      plugins: [
+        {
+          id: "rfm.preview.office",
+          name: "Office Previewer",
+          version: "1.0.0",
+          description: "Office viewer",
+          author: "Community",
+          category: "viewer",
+          apiVersion: 1,
+          entry: "index.html",
+          entryUrl: "rfm-plugin://localhost/rfm.preview.office/index.html",
+          extensions: [".docx"],
+          defaultEnabled: true,
+          bypassSizeLimit: false,
+          maxFileSizeBytes: 10 * 1024 * 1024,
+          rootDir: "/plugins/rfm.preview.office",
+        },
+      ],
+      errors: [],
+    });
+
+    vi.spyOn(api, "apiPrepareArchivePreview").mockResolvedValue({
+      token: "tok-docx",
+      url: "http://rfm-archive.localhost/tok-docx",
+      mimeType: "application/octet-stream",
+      size: 2048,
+    });
+
+    const sampleBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => sampleBytes,
+    } as Response);
+
+    const docxEntry = createEntry(
+      "report.docx",
+      "docx",
+      "document",
+      2048,
+      "/test/docs.zip::reports/report.docx"
+    );
+
+    render(
+      <PreviewPanel
+        selectedEntries={[docxEntry]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    const iframe = await screen.findByTestId("external-plugin-iframe");
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "http://rfm-archive.localhost/tok-docx"
+      );
+    });
+
+    const postMessageMock = vi.fn();
+    const fakeContentWindow = { postMessage: postMessageMock } as unknown as Window;
+    Object.defineProperty(iframe, "contentWindow", {
+      value: fakeContentWindow,
+      configurable: true,
+    });
+
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: fakeContentWindow,
+        data: { protocol: EXTERNAL_PLUGIN_PROTOCOL, type: "ready" },
+      })
+    );
+
+    await waitFor(() => {
+      expect(postMessageMock).toHaveBeenCalledTimes(1);
+    });
+    expect(postMessageMock.mock.calls[0][0].file.name).toBe("report.docx");
   });
 });
