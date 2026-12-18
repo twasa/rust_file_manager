@@ -244,7 +244,16 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     }
 
     const activePlugin = previewDecision.plugin;
-    const cacheKey = `${singleEntry.path}\0${savedArchivePassword ?? ""}`;
+    const effectiveArchiveMaxBytes =
+      activePlugin.maxFileSizeBytes !== undefined
+        ? forceLoadExceeded || activePlugin.bypassSizeLimit
+          ? activePlugin.maxFileSizeBytes
+          : Math.min(maxPreviewSizeBytes, activePlugin.maxFileSizeBytes)
+        : forceLoadExceeded
+          ? Math.max(singleEntry.size, maxPreviewSizeBytes)
+          : maxPreviewSizeBytes;
+
+    const cacheKey = `${singleEntry.path}\0${savedArchivePassword ?? ""}\0${effectiveArchiveMaxBytes}`;
     const cachedUrl = preparedArchiveUrlCache.get(cacheKey);
     if (cachedUrl) {
       setArchiveContentUrl(cachedUrl);
@@ -258,11 +267,10 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     setArchiveContentError(null);
     setArchiveContentLoading(true);
 
-    const maxBytes = activePlugin.maxFileSizeBytes;
     apiPrepareArchivePreview(
       virtualArchiveParts.archivePath,
       virtualArchiveParts.innerPath,
-      maxBytes,
+      effectiveArchiveMaxBytes,
       savedArchivePassword
     )
       .then((res) => {
@@ -289,9 +297,11 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     };
   }, [
     singleEntry?.path,
+    singleEntry?.size,
     isVirtualArchiveFile,
     virtualArchiveParts,
     previewDecision,
+    maxPreviewSizeBytes,
     forceLoadExceeded,
     manualTextPreview,
     savedArchivePassword,
@@ -342,14 +352,40 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     );
   }, [isVirtualArchiveFile, archiveContentError, textPreviewError]);
 
+  const handleOpenCurrentEntry = useCallback(async () => {
+    if (!singleEntry) return;
+    try {
+      if (isVirtualArchiveFile && savedArchivePassword !== undefined) {
+        await apiOpenItem(singleEntry.path, savedArchivePassword);
+      } else {
+        await apiOpenItem(singleEntry.path);
+      }
+    } catch (err) {
+      const msg = String(err);
+      if (isVirtualArchiveFile && classifyArchivePasswordError(msg)) {
+        setArchiveContentError(msg);
+      } else {
+        onNotify(msg);
+      }
+    }
+  }, [singleEntry, isVirtualArchiveFile, savedArchivePassword, onNotify]);
+
   const handleComputeChecksum = async () => {
     if (!singleEntry) return;
     setLoadingHash(true);
     try {
-      const res = await apiComputeChecksum(singleEntry.path);
+      const res =
+        isVirtualArchiveFile && savedArchivePassword !== undefined
+          ? await apiComputeChecksum(singleEntry.path, savedArchivePassword)
+          : await apiComputeChecksum(singleEntry.path);
       setChecksum(res);
     } catch (err) {
-      onNotify(format(t.toasts.checksumFailed, { error: String(err) }));
+      const msg = String(err);
+      if (isVirtualArchiveFile && classifyArchivePasswordError(msg)) {
+        setArchiveContentError(msg);
+      } else {
+        onNotify(format(t.toasts.checksumFailed, { error: msg }));
+      }
     } finally {
       setLoadingHash(false);
     }
@@ -578,7 +614,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
             <div className="flex items-center gap-1.5 pt-1.5">
               <button
                 type="button"
-                onClick={() => apiOpenItem(singleEntry.path)}
+                onClick={handleOpenCurrentEntry}
                 className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]"
               >
                 <ExternalLink size={12} />
@@ -680,7 +716,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                   </p>
                   <button
                     type="button"
-                    onClick={() => apiOpenItem(singleEntry.path)}
+                    onClick={handleOpenCurrentEntry}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition-colors"
                   >
                     {t.preview.openWithDefaultBtn}
@@ -749,7 +785,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => apiOpenItem(singleEntry.path)}
+                    onClick={handleOpenCurrentEntry}
                     className="w-full px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors"
                   >
                     {t.preview.openWithDefaultBtn}
@@ -803,7 +839,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={() => apiOpenItem(singleEntry.path)}
+                    onClick={handleOpenCurrentEntry}
                     className="w-full px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors"
                   >
                     {t.preview.openWithDefaultBtn}
@@ -838,7 +874,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => apiOpenItem(singleEntry.path)}
+                    onClick={handleOpenCurrentEntry}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors"
                   >
                     {t.preview.openWithDefaultBtn}

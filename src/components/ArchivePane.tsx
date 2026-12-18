@@ -7,7 +7,7 @@ import {
   X,
   AlertCircle,
 } from "lucide-react";
-import { apiReadDirectory } from "../api";
+import { apiOpenItem, apiReadDirectory } from "../api";
 import { useAppStore } from "../store/useAppStore";
 import { useTranslation } from "../i18n";
 import { formatBytes } from "../utils/formatters";
@@ -139,6 +139,22 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
     navigateArchiveInspector(`${virtualParts.archivePath}::${parentInner}`);
   }, [archiveInspector, closeArchiveInspector, navigateArchiveInspector]);
 
+  const handleOpenArchiveFile = useCallback(
+    (entry: FileEntry) => {
+      const req =
+        savedPassword !== undefined
+          ? apiOpenItem(entry.path, savedPassword)
+          : apiOpenItem(entry.path);
+      req.catch((err) => {
+        const msg = String(err);
+        if (classifyArchivePasswordError(msg)) {
+          setError(msg);
+        }
+      });
+    },
+    [savedPassword]
+  );
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     if (target && target.tagName === "INPUT") {
@@ -200,10 +216,12 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
 
     if (e.key === "Enter" && currentIdx >= 0) {
       const active = filteredEntries[currentIdx];
+      e.preventDefault();
+      e.stopPropagation();
       if (active.isDir) {
-        e.preventDefault();
-        e.stopPropagation();
         navigateArchiveInspector(active.path);
+      } else {
+        handleOpenArchiveFile(active);
       }
     }
   };
@@ -344,6 +362,8 @@ export const ArchivePane: React.FC<ArchivePaneProps> = ({ onEntriesLoaded }) => 
                 onDoubleClick={() => {
                   if (entry.isDir) {
                     navigateArchiveInspector(entry.path);
+                  } else {
+                    handleOpenArchiveFile(entry);
                   }
                 }}
                 style={{ minHeight: `${Math.max(28, fontSettings.rowHeightPx)}px` }}

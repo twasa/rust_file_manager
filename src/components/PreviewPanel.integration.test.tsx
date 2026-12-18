@@ -326,7 +326,7 @@ describe("PreviewPanel Universal Archive Preview", () => {
     expect(prepSpy).toHaveBeenCalledWith(
       "/test/comic.cbz",
       "page2.png",
-      undefined,
+      5 * 1024 * 1024,
       undefined
     );
 
@@ -416,7 +416,7 @@ describe("PreviewPanel Universal Archive Preview", () => {
       expect(prepSpy).toHaveBeenLastCalledWith(
         "/test/secret.zip",
         "docs/manual.pdf",
-        undefined,
+        5 * 1024 * 1024,
         "open-sesame"
       );
       expect(fetchSpy).toHaveBeenCalledWith(
@@ -622,5 +622,137 @@ describe("PreviewPanel Universal Archive Preview", () => {
       expect(postMessageMock).toHaveBeenCalledTimes(1);
     });
     expect(postMessageMock.mock.calls[0][0].file.name).toBe("report.docx");
+  });
+
+  it("gates oversized archive media/PDF by maxPreviewSizeBytes, supports Force Load Preview, and opens with system default", async () => {
+    const prepSpy = vi
+      .spyOn(api, "apiPrepareArchivePreview")
+      .mockResolvedValue({
+        token: "tok-big-mp4",
+        url: "http://rfm-archive.localhost/tok-big-mp4",
+        mimeType: "video/mp4",
+        size: 12 * 1024 * 1024,
+      });
+    const openSpy = vi.spyOn(api, "apiOpenItem").mockResolvedValue(undefined);
+
+    const bigVideo = createEntry(
+      "movie.mp4",
+      "mp4",
+      "video",
+      12 * 1024 * 1024,
+      "/test/videos.zip::clips/movie.mp4"
+    );
+
+    const { container } = render(
+      <PreviewPanel
+        selectedEntries={[bigVideo]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Force Load Preview")).toBeTruthy();
+    expect(prepSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("Open with Default App"));
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith("/test/videos.zip::clips/movie.mp4");
+    });
+
+    fireEvent.click(screen.getByText("Force Load Preview"));
+    await waitFor(() => {
+      expect(prepSpy).toHaveBeenCalledWith(
+        "/test/videos.zip",
+        "clips/movie.mp4",
+        12 * 1024 * 1024,
+        undefined
+      );
+      const video = container.querySelector("video");
+      expect(video?.getAttribute("src")).toBe(
+        "http://rfm-archive.localhost/tok-big-mp4"
+      );
+    });
+  });
+
+  it("enforces excludedExtensions and unlisted extension gating inside archives with system default open", async () => {
+    useAppStore.getState().addPreviewExcludedExtension("png");
+    const prepSpy = vi.spyOn(api, "apiPrepareArchivePreview");
+    const readSpy = vi.spyOn(api, "apiReadFilePreview");
+    const openSpy = vi.spyOn(api, "apiOpenItem").mockResolvedValue(undefined);
+
+    const excludedImg = createEntry(
+      "cover.png",
+      "png",
+      "image",
+      1024,
+      "/test/pack.zip::cover.png"
+    );
+    const unlistedEfu = createEntry(
+      "index.efu",
+      "efu",
+      "file",
+      2048,
+      "/test/pack.zip::index.efu"
+    );
+
+    const { rerender } = render(
+      <PreviewPanel
+        selectedEntries={[excludedImg]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByText("Auto-preview is excluded for .png files")
+    ).toBeTruthy();
+    expect(prepSpy).not.toHaveBeenCalled();
+
+    rerender(
+      <PreviewPanel
+        selectedEntries={[unlistedEfu]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByText("Auto-preview is not enabled for .efu files")
+    ).toBeTruthy();
+    expect(readSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("Open with Default App"));
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith("/test/pack.zip::index.efu");
+    });
+  });
+
+  it("shows Open with default app button on archive image/media preview failure", async () => {
+    vi.spyOn(api, "apiPrepareArchivePreview").mockRejectedValue(
+      new Error("Entry exceeds per-entry preview limit")
+    );
+    const openSpy = vi.spyOn(api, "apiOpenItem").mockResolvedValue(undefined);
+
+    const imgEntry = createEntry(
+      "corrupt.png",
+      "png",
+      "image",
+      1024,
+      "/test/bad.zip::corrupt.png"
+    );
+
+    render(
+      <PreviewPanel
+        selectedEntries={[imgEntry]}
+        currentDirPath="/test"
+        onNotify={vi.fn()}
+      />
+    );
+
+    const openBtn = await screen.findByText("Open with default app");
+    fireEvent.click(openBtn);
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith("/test/bad.zip::corrupt.png");
+    });
   });
 });

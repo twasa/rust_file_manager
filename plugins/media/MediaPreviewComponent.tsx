@@ -75,23 +75,21 @@ export const MediaPreviewComponent: React.FC<PreviewPluginProps> = ({
             <div className="text-xs text-slate-400 leading-relaxed break-all">
               {contentError || t.plugins.media.unsupportedHint}
             </div>
-            {contentUrl === undefined && (
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await apiOpenItem(entry.path);
-                    onNotify(t.plugins.media.openedExternal);
-                  } catch {
-                    onNotify(t.plugins.media.openFailed);
-                  }
-                }}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-purple-600 hover:bg-purple-500 text-white transition-colors shadow-sm"
-              >
-                <ExternalLink size={13} />
-                {t.plugins.media.openExternal}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await apiOpenItem(entry.path);
+                  onNotify(t.plugins.media.openedExternal);
+                } catch {
+                  onNotify(t.plugins.media.openFailed);
+                }
+              }}
+              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-purple-600 hover:bg-purple-500 text-white transition-colors shadow-sm"
+            >
+              <ExternalLink size={13} />
+              {t.plugins.media.openExternal}
+            </button>
           </div>
         ) : isVideo ? (
           <div className="w-full max-w-lg rounded-lg overflow-hidden bg-black shadow-xl border border-slate-800">

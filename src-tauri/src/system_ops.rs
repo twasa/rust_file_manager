@@ -87,9 +87,62 @@ pub fn validate_archive_entries_list(entries_output: &str) -> Result<(), String>
     Ok(())
 }
 
+fn finalize_checksums(
+    path: String,
+    size: u64,
+    md5_hasher: Md5,
+    sha256_hasher: Sha256,
+    crc32_hasher: Crc32Hasher,
+    start: Instant,
+) -> FileChecksumResult {
+    FileChecksumResult {
+        path,
+        size,
+        md5: format!("{:x}", md5_hasher.finalize()),
+        sha256: format!("{:x}", sha256_hasher.finalize()),
+        crc32: format!("{:08x}", crc32_hasher.finalize()),
+        elapsed_ms: start.elapsed().as_millis() as u64,
+    }
+}
+
 /// 計算檔案的 MD5、SHA-256 與 CRC32 雜湊值（用於右鍵選單「計算檔案校驗雜湊」）
 pub fn compute_file_checksums(raw_path: &str) -> Result<FileChecksumResult, String> {
+    compute_file_checksums_with_password(raw_path, None)
+}
+
+pub fn compute_file_checksums_with_password(
+    raw_path: &str,
+    password: Option<&str>,
+) -> Result<FileChecksumResult, String> {
     let start = Instant::now();
+    if let Some((archive_path, inner_path)) =
+        crate::archive_preview::parse_virtual_archive_path(raw_path)
+    {
+        if inner_path.is_empty() {
+            return Err("Checksums can only be computed for files".to_string());
+        }
+        let entry = crate::archive_preview::read_archive_entry_bytes(
+            &archive_path,
+            &inner_path,
+            Some(crate::archive_preview::HARD_MAX_ARCHIVE_ENTRY_BYTES),
+            password,
+        )?;
+        let mut md5_hasher = Md5::new();
+        let mut sha256_hasher = Sha256::new();
+        let mut crc32_hasher = Crc32Hasher::new();
+        md5_hasher.update(&entry.bytes);
+        sha256_hasher.update(&entry.bytes);
+        crc32_hasher.update(&entry.bytes);
+        return Ok(finalize_checksums(
+            raw_path.to_string(),
+            entry.size,
+            md5_hasher,
+            sha256_hasher,
+            crc32_hasher,
+            start,
+        ));
+    }
+
     let path = PathBuf::from(raw_path);
     if !path.is_file() {
         return Err("Checksums can only be computed for files".to_string());
@@ -113,28 +166,58 @@ pub fn compute_file_checksums(raw_path: &str) -> Result<FileChecksumResult, Stri
         crc32_hasher.update(&buf[..n]);
     }
 
-    let md5_hex = format!("{:x}", md5_hasher.finalize());
-    let sha256_hex = format!("{:x}", sha256_hasher.finalize());
-    let crc32_hex = format!("{:08x}", crc32_hasher.finalize());
-
-    Ok(FileChecksumResult {
-        path: normalize_path_str(&path),
-        size: meta.len(),
-        md5: md5_hex,
-        sha256: sha256_hex,
-        crc32: crc32_hex,
-        elapsed_ms: start.elapsed().as_millis() as u64,
-    })
+    Ok(finalize_checksums(
+        normalize_path_str(&path),
+        meta.len(),
+        md5_hasher,
+        sha256_hasher,
+        crc32_hasher,
+        start,
+    ))
 }
 
-/// 跨平台使用系統預設程式開啟檔案或目錄
+/// 跨平台使用系統預設程式開啟檔案或目錄（支援虛擬壓縮檔條目）
 pub fn open_with_system_default(raw_path: &str) -> Result<(), String> {
+    open_with_system_default_with_password(raw_path, None)
+}
+
+pub fn open_with_system_default_with_password(
+    raw_path: &str,
+    password: Option<&str>,
+) -> Result<(), String> {
+    if let Some((archive_path, inner_path)) =
+        crate::archive_preview::parse_virtual_archive_path(raw_path)
+    {
+        if inner_path.is_empty() {
+            return open::that(&archive_path).map_err(|e| {
+                format!("Failed to open with default app ({}): {}", archive_path, e)
+            });
+        }
+        let temp_path = crate::archive_preview::extract_single_archive_entry_to_temp(
+            &archive_path,
+            &inner_path,
+            password,
+        )?;
+        return open::that(&temp_path).map_err(|e| {
+            format!(
+                "Failed to open extracted archive entry ({}): {}",
+                temp_path.display(),
+                e
+            )
+        });
+    }
     open::that(raw_path).map_err(|e| format!("Failed to open with default app ({}): {}", raw_path, e))
 }
 
 /// 跨平台在指定目錄開啟終端機 (Windows PowerShell 7 / wt, macOS Terminal, Linux x-terminal-emulator)
 pub fn open_terminal_in_dir(raw_path: &str) -> Result<(), String> {
-    let path = PathBuf::from(raw_path);
+    let path = if let Some((archive_path, _)) =
+        crate::archive_preview::parse_virtual_archive_path(raw_path)
+    {
+        PathBuf::from(archive_path)
+    } else {
+        PathBuf::from(raw_path)
+    };
     let target_dir = if path.is_dir() {
         path
     } else {
@@ -198,7 +281,13 @@ pub fn open_terminal_in_dir(raw_path: &str) -> Result<(), String> {
 
 /// 在原生系統檔案總管 (Explorer / Finder / Nautilus) 中顯示並標示該項目
 pub fn reveal_in_os_shell(raw_path: &str) -> Result<(), String> {
-    let path = PathBuf::from(raw_path);
+    let path = if let Some((archive_path, _)) =
+        crate::archive_preview::parse_virtual_archive_path(raw_path)
+    {
+        PathBuf::from(archive_path)
+    } else {
+        PathBuf::from(raw_path)
+    };
     if !path.exists() {
         return Err("Target path does not exist".to_string());
     }
@@ -868,6 +957,39 @@ mod tests {
             fs::read_to_string(PathBuf::from(&out_dir).join("docs").join("readme.txt")).unwrap(),
             "hello tar.gz"
         );
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn test_compute_file_checksums_for_virtual_archive_entry() {
+        let temp_root =
+            std::env::temp_dir().join(format!("rfm_arch_hash_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_root).unwrap();
+
+        let zip_path = temp_root.join("hash.zip");
+        let payload = b"checksum-payload";
+        {
+            let f = File::create(&zip_path).unwrap();
+            let mut zw = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Deflated)
+                .with_aes_encryption(zip::AesMode::Aes256, "hash-pw");
+            zw.start_file("sub/data.bin", opts).unwrap();
+            zw.write_all(payload).unwrap();
+            zw.finish().unwrap();
+        }
+
+        let virtual_path = format!("{}::sub/data.bin", normalize_path_str(&zip_path));
+        let err = compute_file_checksums_with_password(&virtual_path, None).unwrap_err();
+        assert!(err.starts_with(crate::archive_preview::ERR_ARCHIVE_PASSWORD_REQUIRED));
+
+        let res = compute_file_checksums_with_password(&virtual_path, Some("hash-pw")).unwrap();
+        assert_eq!(res.path, virtual_path);
+        assert_eq!(res.size, payload.len() as u64);
+        assert_eq!(res.sha256.len(), 64);
+        assert_eq!(res.md5.len(), 32);
+        assert_eq!(res.crc32.len(), 8);
 
         let _ = fs::remove_dir_all(&temp_root);
     }
