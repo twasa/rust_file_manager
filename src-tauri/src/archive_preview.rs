@@ -1,17 +1,25 @@
 use crate::models::{normalize_path_str, DirectoryListing, EntryKind, FileEntry};
 use crate::system_ops::validate_archive_relative_path;
 use flate2::read::GzDecoder;
+use lru::LruCache;
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
 use std::io::Read;
+use std::num::NonZeroUsize;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 use zip::ZipArchive;
 
 /// Virtual path separator between an archive file path and an entry path inside it.
 pub const ARCHIVE_PATH_SEP: &str = "::";
+
+/// Custom URI scheme used to stream archive entry bytes directly from memory.
+pub const ARCHIVE_PREVIEW_SCHEME: &str = "rfm-archive";
 
 pub const ERR_ARCHIVE_PASSWORD_REQUIRED: &str = "ARCHIVE_PASSWORD_REQUIRED";
 pub const ERR_ARCHIVE_INVALID_PASSWORD: &str = "ARCHIVE_INVALID_PASSWORD";
@@ -68,6 +76,14 @@ pub const DEFAULT_MAX_ARCHIVE_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 
 /// Hard ceiling for per-image preview reads even if a caller passes a larger limit (50 MiB).
 pub const HARD_MAX_ARCHIVE_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
+
+/// Default and hard maximum decoded size for a single previewed archive entry (50 MiB).
+pub const DEFAULT_MAX_ARCHIVE_ENTRY_BYTES: u64 = 50 * 1024 * 1024;
+pub const HARD_MAX_ARCHIVE_ENTRY_BYTES: u64 = 50 * 1024 * 1024;
+
+/// In-memory session cache limits for prepared archive preview streams.
+pub const ARCHIVE_SESSION_CACHE_MAX_BYTES: u64 = 128 * 1024 * 1024;
+pub const ARCHIVE_SESSION_CACHE_MAX_ENTRIES: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArchiveFormat {
@@ -152,6 +168,34 @@ pub fn image_mime_for_extension(ext: &str) -> Option<&'static str> {
         "ico" => Some("image/x-icon"),
         "avif" => Some("image/avif"),
         _ => None,
+    }
+}
+
+/// Map any archive entry file extension to a safe MIME type for `rfm-archive://` responses.
+/// Never serves `text/html` directly as an executable document.
+pub fn mime_type_for_archive_extension(ext: &str) -> &'static str {
+    if let Some(img_mime) = image_mime_for_extension(ext) {
+        return img_mime;
+    }
+    match ext.to_ascii_lowercase().as_str() {
+        "tiff" | "tif" => "image/tiff",
+        "pdf" => "application/pdf",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "flac" => "audio/flac",
+        "aac" => "audio/aac",
+        "m4a" => "audio/mp4",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mkv" => "video/x-matroska",
+        "avi" => "video/x-msvideo",
+        "mov" => "video/quicktime",
+        "wmv" => "video/x-ms-wmv",
+        "json" => "application/json; charset=utf-8",
+        "xml" => "application/xml; charset=utf-8",
+        "txt" | "log" | "csv" | "md" | "markdown" | "html" | "htm" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
     }
 }
 
@@ -281,10 +325,10 @@ fn read_bounded_bytes<R: Read + ?Sized>(reader: &mut R, max_bytes: u64) -> Resul
     let mut buf = Vec::new();
     limited
         .read_to_end(&mut buf)
-        .map_err(|e| format!("Failed to read archive image data: {}", e))?;
+        .map_err(|e| format!("Failed to read archive entry data: {}", e))?;
     if buf.len() as u64 > max_bytes {
         return Err(format!(
-            "Image exceeds per-entry preview limit ({} bytes)",
+            "Entry exceeds per-entry preview limit ({} bytes)",
             max_bytes
         ));
     }
@@ -841,7 +885,7 @@ pub fn list_archive_images_with_limit(
     })
 }
 
-fn read_zip_image_bytes(
+fn read_zip_entry_bytes(
     archive: &Path,
     target_normalized: &str,
     max_bytes: u64,
@@ -876,14 +920,14 @@ fn read_zip_image_bytes(
 
     let Some((idx, is_encrypted, declared_size)) = matched else {
         return Err(format!(
-            "Image entry not found in archive: {}",
+            "Entry not found in archive: {}",
             target_normalized
         ));
     };
 
     if declared_size > max_bytes {
         return Err(format!(
-            "Image exceeds per-entry preview limit ({} > {} bytes)",
+            "Entry exceeds per-entry preview limit ({} > {} bytes)",
             declared_size, max_bytes
         ));
     }
@@ -922,7 +966,7 @@ fn read_zip_image_bytes(
     }
 }
 
-fn read_tar_image_bytes<R: Read>(
+fn read_tar_entry_bytes<R: Read>(
     reader: R,
     target_normalized: &str,
     max_bytes: u64,
@@ -947,7 +991,7 @@ fn read_tar_image_bytes<R: Read>(
             let declared_size = entry.header().size().unwrap_or(0);
             if declared_size > max_bytes {
                 return Err(format!(
-                    "Image exceeds per-entry preview limit ({} > {} bytes)",
+                    "Entry exceeds per-entry preview limit ({} > {} bytes)",
                     declared_size, max_bytes
                 ));
             }
@@ -956,12 +1000,12 @@ fn read_tar_image_bytes<R: Read>(
     }
 
     Err(format!(
-        "Image entry not found in archive: {}",
+        "Entry not found in archive: {}",
         target_normalized
     ))
 }
 
-fn read_7z_image_bytes(
+fn read_7z_entry_bytes(
     archive: &Path,
     target_normalized: &str,
     max_bytes: u64,
@@ -994,14 +1038,14 @@ fn read_7z_image_bytes(
 
     let Some(declared_size) = matched_meta else {
         return Err(format!(
-            "Image entry not found in archive: {}",
+            "Entry not found in archive: {}",
             target_normalized
         ));
     };
 
     if declared_size > max_bytes {
         return Err(format!(
-            "Image exceeds per-entry preview limit ({} > {} bytes)",
+            "Entry exceeds per-entry preview limit ({} > {} bytes)",
             declared_size, max_bytes
         ));
     }
@@ -1037,12 +1081,12 @@ fn read_7z_image_bytes(
     }
 
     Err(format!(
-        "Image entry not found in archive: {}",
+        "Entry not found in archive: {}",
         target_normalized
     ))
 }
 
-fn read_rar_image_bytes(
+fn read_rar_entry_bytes(
     archive: &Path,
     target_normalized: &str,
     max_bytes: u64,
@@ -1080,7 +1124,7 @@ fn read_rar_image_bytes(
                 }
                 if entry.unpacked_size > max_bytes {
                     return Err(format!(
-                        "Image exceeds per-entry preview limit ({} > {} bytes)",
+                        "Entry exceeds per-entry preview limit ({} > {} bytes)",
                         entry.unpacked_size, max_bytes
                     ));
                 }
@@ -1089,12 +1133,12 @@ fn read_rar_image_bytes(
                     if is_encrypted || is_password_error_message(&msg) {
                         format_archive_password_error(pw.is_some(), &msg)
                     } else {
-                        format!("Failed to read RAR image data: {}", msg)
+                        format!("Failed to read RAR entry data: {}", msg)
                     }
                 })?;
                 if data.len() as u64 > max_bytes {
                     return Err(format!(
-                        "Image exceeds per-entry preview limit ({} bytes)",
+                        "Entry exceeds per-entry preview limit ({} bytes)",
                         max_bytes
                     ));
                 }
@@ -1107,9 +1151,82 @@ fn read_rar_image_bytes(
     }
 
     Err(format!(
-        "Image entry not found in archive: {}",
+        "Entry not found in archive: {}",
         target_normalized
     ))
+}
+
+#[derive(Debug, Clone)]
+pub struct ArchiveEntryBytes {
+    pub archive_path: String,
+    pub entry_path: String,
+    pub name: String,
+    pub mime_type: String,
+    pub size: u64,
+    pub bytes: Vec<u8>,
+}
+
+/// Read any supported file entry from a supported archive into memory (bounded, zero disk extraction).
+pub fn read_archive_entry_bytes(
+    archive_path: &str,
+    entry_path: &str,
+    max_bytes: Option<u64>,
+    password: Option<&str>,
+) -> Result<ArchiveEntryBytes, String> {
+    let archive = Path::new(archive_path);
+    if !archive.is_file() {
+        return Err("Archive file does not exist".to_string());
+    }
+    let format = ArchiveFormat::from_path(archive).ok_or_else(|| {
+        "Unsupported archive format (supported: .zip, .cbz, .7z, .cb7, .rar, .cbr, .tar, .tar.gz, .tgz)"
+            .to_string()
+    })?;
+
+    let normalized_target = normalize_entry_path(entry_path);
+    validate_archive_relative_path(&normalized_target)?;
+
+    let name = normalized_target
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Invalid archive entry path".to_string())?
+        .to_string();
+    let ext = Path::new(&name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let mime = mime_type_for_archive_extension(&ext);
+
+    let limit = max_bytes
+        .unwrap_or(DEFAULT_MAX_ARCHIVE_ENTRY_BYTES)
+        .clamp(1, HARD_MAX_ARCHIVE_ENTRY_BYTES);
+
+    let bytes = match format {
+        ArchiveFormat::Zip => read_zip_entry_bytes(archive, &normalized_target, limit, password)?,
+        ArchiveFormat::Tar => {
+            let file =
+                File::open(archive).map_err(|e| format!("Failed to open tar archive: {}", e))?;
+            read_tar_entry_bytes(file, &normalized_target, limit)?
+        }
+        ArchiveFormat::TarGz => {
+            let file = File::open(archive)
+                .map_err(|e| format!("Failed to open tar.gz archive: {}", e))?;
+            read_tar_entry_bytes(GzDecoder::new(file), &normalized_target, limit)?
+        }
+        ArchiveFormat::SevenZip => read_7z_entry_bytes(archive, &normalized_target, limit, password)?,
+        ArchiveFormat::Rar => read_rar_entry_bytes(archive, &normalized_target, limit, password)?,
+    };
+
+    let size = bytes.len() as u64;
+    Ok(ArchiveEntryBytes {
+        archive_path: normalize_path_str(archive),
+        entry_path: normalized_target,
+        name,
+        mime_type: mime.to_string(),
+        size,
+        bytes,
+    })
 }
 
 /// Read a single image entry from a supported archive into memory (bounded) and return base64 payload.
@@ -1127,24 +1244,13 @@ pub fn read_archive_image_with_password(
     max_bytes: Option<u64>,
     password: Option<&str>,
 ) -> Result<ArchiveImageData, String> {
-    let archive = Path::new(archive_path);
-    if !archive.is_file() {
-        return Err("Archive file does not exist".to_string());
-    }
-    let format = ArchiveFormat::from_path(archive).ok_or_else(|| {
-        "Unsupported archive format (supported: .zip, .cbz, .7z, .cb7, .rar, .cbr, .tar, .tar.gz, .tgz)"
-            .to_string()
-    })?;
-
     let normalized_target = normalize_entry_path(entry_path);
     validate_archive_relative_path(&normalized_target)?;
-
     let name = normalized_target
         .rsplit('/')
         .next()
-        .ok_or_else(|| "Invalid archive image entry path".to_string())?
-        .to_string();
-    let ext = Path::new(&name)
+        .ok_or_else(|| "Invalid archive image entry path".to_string())?;
+    let ext = Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
@@ -1155,32 +1261,371 @@ pub fn read_archive_image_with_password(
     let limit = max_bytes
         .unwrap_or(DEFAULT_MAX_ARCHIVE_IMAGE_BYTES)
         .clamp(1, HARD_MAX_ARCHIVE_IMAGE_BYTES);
+    let entry = read_archive_entry_bytes(archive_path, &normalized_target, Some(limit), password)?;
 
-    let bytes = match format {
-        ArchiveFormat::Zip => read_zip_image_bytes(archive, &normalized_target, limit, password)?,
-        ArchiveFormat::Tar => {
-            let file =
-                File::open(archive).map_err(|e| format!("Failed to open tar archive: {}", e))?;
-            read_tar_image_bytes(file, &normalized_target, limit)?
-        }
-        ArchiveFormat::TarGz => {
-            let file = File::open(archive)
-                .map_err(|e| format!("Failed to open tar.gz archive: {}", e))?;
-            read_tar_image_bytes(GzDecoder::new(file), &normalized_target, limit)?
-        }
-        ArchiveFormat::SevenZip => read_7z_image_bytes(archive, &normalized_target, limit, password)?,
-        ArchiveFormat::Rar => read_rar_image_bytes(archive, &normalized_target, limit, password)?,
-    };
-
-    let size = bytes.len() as u64;
     Ok(ArchiveImageData {
-        archive_path: normalize_path_str(archive),
-        entry_path: normalized_target,
-        name,
+        archive_path: entry.archive_path,
+        entry_path: entry.entry_path,
+        name: entry.name,
         mime_type: mime.to_string(),
-        size,
-        data_base64: encode_base64(&bytes),
+        size: entry.size,
+        data_base64: encode_base64(&entry.bytes),
     })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedArchivePreview {
+    pub token: String,
+    pub url: String,
+    pub mime_type: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveHttpResponse {
+    pub status: u16,
+    pub content_type: String,
+    pub content_length: usize,
+    pub content_range: Option<String>,
+    pub accept_ranges: bool,
+    pub body: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParsedByteRange {
+    NotBytes,
+    Satisfiable(usize, usize),
+    Unsatisfiable,
+}
+
+pub fn build_archive_preview_url(token: &str) -> String {
+    let clean = token.trim_start_matches('/');
+    #[cfg(target_os = "windows")]
+    {
+        format!("http://{}.localhost/{}", ARCHIVE_PREVIEW_SCHEME, clean)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        format!("{}://localhost/{}", ARCHIVE_PREVIEW_SCHEME, clean)
+    }
+}
+
+/// Parse an HTTP `Range: bytes=...` header (single byte range only).
+pub fn parse_single_byte_range(
+    range_header: &str,
+    total_len: usize,
+) -> ParsedByteRange {
+    let trimmed = range_header.trim();
+    if trimmed.len() < 6 || !trimmed[..6].eq_ignore_ascii_case("bytes=") {
+        return ParsedByteRange::NotBytes;
+    }
+    let spec = trimmed[6..].trim();
+    if spec.is_empty() || spec.contains(',') {
+        return ParsedByteRange::Unsatisfiable;
+    }
+    let Some((start_str, end_str)) = spec.split_once('-') else {
+        return ParsedByteRange::Unsatisfiable;
+    };
+    if end_str.contains('-') || total_len == 0 {
+        return ParsedByteRange::Unsatisfiable;
+    }
+
+    let start_trim = start_str.trim();
+    let end_trim = end_str.trim();
+
+    if start_trim.is_empty() {
+        let Ok(suffix) = end_trim.parse::<usize>() else {
+            return ParsedByteRange::Unsatisfiable;
+        };
+        if suffix == 0 {
+            return ParsedByteRange::Unsatisfiable;
+        }
+        let len = suffix.min(total_len);
+        let start = total_len - len;
+        return ParsedByteRange::Satisfiable(start, total_len - 1);
+    }
+
+    let Ok(start) = start_trim.parse::<usize>() else {
+        return ParsedByteRange::Unsatisfiable;
+    };
+    if start >= total_len {
+        return ParsedByteRange::Unsatisfiable;
+    }
+    if end_trim.is_empty() {
+        return ParsedByteRange::Satisfiable(start, total_len - 1);
+    }
+    let Ok(end) = end_trim.parse::<usize>() else {
+        return ParsedByteRange::Unsatisfiable;
+    };
+    if end < start {
+        return ParsedByteRange::Unsatisfiable;
+    }
+    ParsedByteRange::Satisfiable(start, end.min(total_len - 1))
+}
+
+#[derive(Debug, Clone)]
+pub struct CachedArchiveEntry {
+    pub cache_key: String,
+    pub mime_type: String,
+    pub size: u64,
+    pub bytes: Vec<u8>,
+}
+
+struct SessionCacheInner {
+    entries: LruCache<String, Arc<CachedArchiveEntry>>,
+    key_to_token: HashMap<String, String>,
+    total_bytes: u64,
+}
+
+pub struct ArchivePreviewSessionStore {
+    max_entries: usize,
+    max_total_bytes: u64,
+    inner: Mutex<SessionCacheInner>,
+}
+
+impl ArchivePreviewSessionStore {
+    pub fn new() -> Arc<Self> {
+        Self::with_limits(
+            ARCHIVE_SESSION_CACHE_MAX_ENTRIES,
+            ARCHIVE_SESSION_CACHE_MAX_BYTES,
+        )
+    }
+
+    pub fn with_limits(max_entries: usize, max_total_bytes: u64) -> Arc<Self> {
+        let cap = NonZeroUsize::new(max_entries.max(1)).unwrap();
+        Arc::new(Self {
+            max_entries: max_entries.max(1),
+            max_total_bytes: max_total_bytes.max(1),
+            inner: Mutex::new(SessionCacheInner {
+                entries: LruCache::new(cap),
+                key_to_token: HashMap::new(),
+                total_bytes: 0,
+            }),
+        })
+    }
+
+    fn compute_cache_key(
+        archive_path: &Path,
+        normalized_entry: &str,
+        limit: u64,
+        password: Option<&str>,
+    ) -> String {
+        let norm_archive = normalize_path_str(archive_path);
+        let mtime_ns = std::fs::metadata(archive_path)
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|st| st.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mut hasher = Sha256::new();
+        hasher.update(norm_archive.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(normalized_entry.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(limit.to_le_bytes());
+        hasher.update(b"\0");
+        hasher.update(mtime_ns.to_le_bytes());
+        hasher.update(b"\0");
+        hasher.update(normalize_password(password).unwrap_or("").as_bytes());
+        let digest = hasher.finalize();
+        let mut hex = String::with_capacity(digest.len() * 2);
+        for b in digest {
+            use std::fmt::Write;
+            let _ = write!(&mut hex, "{:02x}", b);
+        }
+        hex
+    }
+
+    pub fn get_or_read_entry(
+        &self,
+        archive_path: &str,
+        entry_path: &str,
+        max_bytes: Option<u64>,
+        password: Option<&str>,
+    ) -> Result<(String, Arc<CachedArchiveEntry>), String> {
+        let archive = Path::new(archive_path);
+        if !archive.is_file() {
+            return Err("Archive file does not exist".to_string());
+        }
+        let normalized_target = normalize_entry_path(entry_path);
+        validate_archive_relative_path(&normalized_target)?;
+        let limit = max_bytes
+            .unwrap_or(DEFAULT_MAX_ARCHIVE_ENTRY_BYTES)
+            .clamp(1, HARD_MAX_ARCHIVE_ENTRY_BYTES);
+        let cache_key = Self::compute_cache_key(archive, &normalized_target, limit, password);
+
+        {
+            let mut guard = self.inner.lock();
+            if let Some(existing_token) = guard.key_to_token.get(&cache_key).cloned() {
+                if let Some(entry) = guard.entries.get(&existing_token).cloned() {
+                    return Ok((existing_token, entry));
+                }
+                guard.key_to_token.remove(&cache_key);
+            }
+        }
+
+        // Decompress outside the cache mutex so concurrent requests are not blocked.
+        let decoded = read_archive_entry_bytes(
+            archive_path,
+            &normalized_target,
+            Some(limit),
+            password,
+        )?;
+        let entry_arc = Arc::new(CachedArchiveEntry {
+            cache_key: cache_key.clone(),
+            mime_type: decoded.mime_type,
+            size: decoded.size,
+            bytes: decoded.bytes,
+        });
+        let token = uuid::Uuid::new_v4().to_string();
+
+        if entry_arc.size > self.max_total_bytes {
+            return Err(format!(
+                "Entry exceeds session cache capacity ({} > {} bytes)",
+                entry_arc.size, self.max_total_bytes
+            ));
+        }
+
+        let mut guard = self.inner.lock();
+        if let Some(existing_token) = guard.key_to_token.get(&cache_key).cloned() {
+            if let Some(existing_entry) = guard.entries.get(&existing_token).cloned() {
+                return Ok((existing_token, existing_entry));
+            }
+            guard.key_to_token.remove(&cache_key);
+        }
+
+        while guard.entries.len() >= self.max_entries
+            || guard.total_bytes.saturating_add(entry_arc.size) > self.max_total_bytes
+        {
+            if let Some((_evicted_token, evicted_entry)) = guard.entries.pop_lru() {
+                guard.key_to_token.remove(&evicted_entry.cache_key);
+                guard.total_bytes = guard.total_bytes.saturating_sub(evicted_entry.size);
+            } else {
+                break;
+            }
+        }
+
+        guard.total_bytes = guard.total_bytes.saturating_add(entry_arc.size);
+        guard.key_to_token.insert(cache_key, token.clone());
+        guard.entries.put(token.clone(), Arc::clone(&entry_arc));
+
+        Ok((token, entry_arc))
+    }
+
+    pub fn prepare_entry(
+        &self,
+        archive_path: &str,
+        entry_path: &str,
+        max_bytes: Option<u64>,
+        password: Option<&str>,
+    ) -> Result<PreparedArchivePreview, String> {
+        let (token, entry) =
+            self.get_or_read_entry(archive_path, entry_path, max_bytes, password)?;
+        Ok(PreparedArchivePreview {
+            url: build_archive_preview_url(&token),
+            token,
+            mime_type: entry.mime_type.clone(),
+            size: entry.size,
+        })
+    }
+
+    pub fn resolve_http_request(
+        &self,
+        uri_path: &str,
+        range_header: Option<&str>,
+        is_head: bool,
+    ) -> ArchiveHttpResponse {
+        let path_without_query = uri_path.split('?').next().unwrap_or(uri_path);
+        let token = path_without_query.trim_start_matches('/');
+        if token.is_empty()
+            || token.len() > 64
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            let body = b"Malformed archive preview token".to_vec();
+            return ArchiveHttpResponse {
+                status: 400,
+                content_type: "text/plain; charset=utf-8".to_string(),
+                content_length: body.len(),
+                content_range: None,
+                accept_ranges: false,
+                body,
+            };
+        }
+
+        let entry = {
+            let mut guard = self.inner.lock();
+            guard.entries.get(token).cloned()
+        };
+
+        let Some(entry) = entry else {
+            let body = b"Archive preview session not found or evicted".to_vec();
+            return ArchiveHttpResponse {
+                status: 404,
+                content_type: "text/plain; charset=utf-8".to_string(),
+                content_length: body.len(),
+                content_range: None,
+                accept_ranges: false,
+                body,
+            };
+        };
+
+        let total = entry.bytes.len();
+        if let Some(raw_range) = range_header {
+            match parse_single_byte_range(raw_range, total) {
+                ParsedByteRange::Satisfiable(start, end) => {
+                    let slice_len = end - start + 1;
+                    let body = if is_head {
+                        Vec::new()
+                    } else {
+                        entry.bytes[start..=end].to_vec()
+                    };
+                    return ArchiveHttpResponse {
+                        status: 206,
+                        content_type: entry.mime_type.clone(),
+                        content_length: slice_len,
+                        content_range: Some(format!("bytes {}-{}/{}", start, end, total)),
+                        accept_ranges: true,
+                        body,
+                    };
+                }
+                ParsedByteRange::Unsatisfiable => {
+                    return ArchiveHttpResponse {
+                        status: 416,
+                        content_type: "text/plain; charset=utf-8".to_string(),
+                        content_length: 0,
+                        content_range: Some(format!("bytes */{}", total)),
+                        accept_ranges: true,
+                        body: Vec::new(),
+                    };
+                }
+                ParsedByteRange::NotBytes => {}
+            }
+        }
+
+        let body = if is_head {
+            Vec::new()
+        } else {
+            entry.bytes.clone()
+        };
+        ArchiveHttpResponse {
+            status: 200,
+            content_type: entry.mime_type.clone(),
+            content_length: total,
+            content_range: None,
+            accept_ranges: true,
+            body,
+        }
+    }
+
+    pub fn clear(&self) {
+        let mut guard = self.inner.lock();
+        guard.entries.clear();
+        guard.key_to_token.clear();
+        guard.total_bytes = 0;
+    }
 }
 
 #[cfg(test)]
@@ -1526,6 +1971,130 @@ mod tests {
         )
         .unwrap();
         assert_eq!(fs::read(out_dir.join("album/cover.png")).unwrap(), png_bytes);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_read_archive_entry_bytes_supports_all_media_and_docs() {
+        let dir = temp_test_dir("generic_entry");
+        let zip_path = dir.join("bundle.zip");
+        let pdf_bytes = b"%PDF-1.7\nhello-pdf";
+        let mp4_bytes = b"\x00\x00\x00\x18ftypmp42media-bytes";
+        let md_bytes = b"# Title\nSome markdown";
+        let html_bytes = b"<script>alert(1)</script>";
+
+        create_sample_zip(
+            &zip_path,
+            &[
+                ("docs/manual.pdf", pdf_bytes),
+                ("video/clip.mp4", mp4_bytes),
+                ("notes/README.md", md_bytes),
+                ("web/page.html", html_bytes),
+            ],
+        );
+
+        let pdf = read_archive_entry_bytes(&zip_path.to_string_lossy(), "docs/manual.pdf", None, None).unwrap();
+        assert_eq!(pdf.mime_type, "application/pdf");
+        assert_eq!(pdf.bytes, pdf_bytes);
+
+        let mp4 = read_archive_entry_bytes(&zip_path.to_string_lossy(), "video/clip.mp4", None, None).unwrap();
+        assert_eq!(mp4.mime_type, "video/mp4");
+        assert_eq!(mp4.bytes, mp4_bytes);
+
+        let md = read_archive_entry_bytes(&zip_path.to_string_lossy(), "notes/README.md", None, None).unwrap();
+        assert_eq!(md.mime_type, "text/plain; charset=utf-8");
+        assert_eq!(md.bytes, md_bytes);
+
+        let html = read_archive_entry_bytes(&zip_path.to_string_lossy(), "web/page.html", None, None).unwrap();
+        assert_eq!(html.mime_type, "text/plain; charset=utf-8");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_archive_preview_session_store_http_200_206_416_404_head_and_eviction() {
+        let dir = temp_test_dir("session_store");
+        let zip_path = dir.join("media.zip");
+        let payload_a = b"0123456789"; // 10 bytes
+        let payload_b = b"ABCDEFGHIJ"; // 10 bytes
+
+        {
+            let file = File::create(&zip_path).unwrap();
+            let mut writer = ZipWriter::new(file);
+            let opts = SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated)
+                .with_aes_encryption(zip::AesMode::Aes256, "pw-secret");
+            writer.start_file("a.mp4", opts).unwrap();
+            writer.write_all(payload_a).unwrap();
+            writer.start_file("b.pdf", opts).unwrap();
+            writer.write_all(payload_b).unwrap();
+            writer.finish().unwrap();
+        }
+
+        // Max 2 entries, max 15 bytes -> caching B must evict A
+        let store = ArchivePreviewSessionStore::with_limits(2, 15);
+
+        let prep_a = store
+            .prepare_entry(&zip_path.to_string_lossy(), "a.mp4", None, Some("pw-secret"))
+            .unwrap();
+        assert!(!prep_a.url.contains("pw-secret"));
+        assert!(!prep_a.url.contains("?"));
+        assert_eq!(prep_a.mime_type, "video/mp4");
+        assert_eq!(prep_a.size, 10);
+
+        // Full 200 response
+        let full = store.resolve_http_request(&format!("/{}", prep_a.token), None, false);
+        assert_eq!(full.status, 200);
+        assert!(full.accept_ranges);
+        assert_eq!(full.body, payload_a);
+
+        // HEAD returns empty body with full Content-Length
+        let head = store.resolve_http_request(&format!("/{}", prep_a.token), None, true);
+        assert_eq!(head.status, 200);
+        assert_eq!(head.content_length, 10);
+        assert!(head.body.is_empty());
+
+        // Range: bytes=0-3
+        let r1 = store.resolve_http_request(&format!("/{}", prep_a.token), Some("bytes=0-3"), false);
+        assert_eq!(r1.status, 206);
+        assert_eq!(r1.content_range.as_deref(), Some("bytes 0-3/10"));
+        assert_eq!(r1.body, b"0123");
+
+        // Range: bytes=4-
+        let r2 = store.resolve_http_request(&format!("/{}", prep_a.token), Some("bytes=4-"), false);
+        assert_eq!(r2.status, 206);
+        assert_eq!(r2.content_range.as_deref(), Some("bytes 4-9/10"));
+        assert_eq!(r2.body, b"456789");
+
+        // Range: bytes=-4
+        let r3 = store.resolve_http_request(&format!("/{}", prep_a.token), Some("bytes=-4"), false);
+        assert_eq!(r3.status, 206);
+        assert_eq!(r3.content_range.as_deref(), Some("bytes 6-9/10"));
+        assert_eq!(r3.body, b"6789");
+
+        // Range unsatisfiable -> 416
+        let r416 = store.resolve_http_request(&format!("/{}", prep_a.token), Some("bytes=10-12"), false);
+        assert_eq!(r416.status, 416);
+        assert_eq!(r416.content_range.as_deref(), Some("bytes */10"));
+
+        // Malformed token -> 400, Unknown token -> 404
+        let bad_tok = store.resolve_http_request("/../etc/passwd", None, false);
+        assert_eq!(bad_tok.status, 400);
+        let missing_tok = store.resolve_http_request("/00000000-0000-0000-0000-000000000000", None, false);
+        assert_eq!(missing_tok.status, 404);
+
+        // Prepare B (10 bytes): 10 + 10 > 15 so A must be evicted
+        let prep_b = store
+            .prepare_entry(&zip_path.to_string_lossy(), "b.pdf", None, Some("pw-secret"))
+            .unwrap();
+        assert_eq!(prep_b.mime_type, "application/pdf");
+
+        let evicted_a = store.resolve_http_request(&format!("/{}", prep_a.token), None, false);
+        assert_eq!(evicted_a.status, 404);
+        let live_b = store.resolve_http_request(&format!("/{}", prep_b.token), None, false);
+        assert_eq!(live_b.status, 200);
+        assert_eq!(live_b.body, payload_b);
 
         let _ = fs::remove_dir_all(&dir);
     }

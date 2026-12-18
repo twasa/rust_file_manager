@@ -19,6 +19,7 @@ import {
   apiComputeChecksum,
   apiOpenItem,
   apiOpenTerminal,
+  apiPrepareArchivePreview,
   apiReadFilePreview,
   apiReadFileChunk,
 } from "../api";
@@ -35,7 +36,14 @@ import { pluginRegistry } from "../plugins/registry";
 import type { PreviewNavigationAction } from "../plugins/types";
 import "../plugins/builtin";
 import { CodePreviewComponent } from "../plugins/builtin/CodePreviewPlugin";
+import { ArchivePasswordPrompt } from "./ArchivePasswordPrompt";
 import { FileEntryIcon } from "./FileEntryIcon";
+import {
+  classifyArchivePasswordError,
+  normalizeArchivePasswordKey,
+  parseVirtualArchivePath,
+  putLruCache,
+} from "../../plugins/archive-images/archiveImageUtils";
 import type {
   FileChecksumResult,
   FileEntry,
@@ -48,6 +56,13 @@ interface PreviewPanelProps {
   onNotify: (msg: string) => void;
   onNavigatePreview?: (action: PreviewNavigationAction) => void;
   onBatchRename?: () => void;
+}
+
+const ARCHIVE_URL_CACHE_CAPACITY = 24;
+const preparedArchiveUrlCache = new Map<string, string>();
+
+export function clearPreparedArchiveUrlCache(): void {
+  preparedArchiveUrlCache.clear();
 }
 
 export const PreviewPanel: React.FC<PreviewPanelProps> = ({
@@ -74,9 +89,15 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   const removePreviewExcludedExtension = useAppStore(
     (s) => s.removePreviewExcludedExtension
   );
+  const archivePasswords = useAppStore((s) => s.archivePasswords);
+  const setArchivePassword = useAppStore((s) => s.setArchivePassword);
 
   const [preview, setPreview] = useState<FilePreviewData | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
+  const [textPreviewError, setTextPreviewError] = useState<string | null>(null);
+  const [archiveContentUrl, setArchiveContentUrl] = useState<string | null>(null);
+  const [archiveContentLoading, setArchiveContentLoading] = useState(false);
+  const [archiveContentError, setArchiveContentError] = useState<string | null>(null);
   const [checksum, setChecksum] = useState<FileChecksumResult | null>(null);
   const [loadingHash, setLoadingHash] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -89,6 +110,16 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   );
 
   const singleEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
+  const virtualArchiveParts = useMemo(
+    () => (singleEntry ? parseVirtualArchivePath(singleEntry.path) : null),
+    [singleEntry?.path]
+  );
+  const isVirtualArchiveFile = Boolean(
+    virtualArchiveParts && virtualArchiveParts.innerPath && !singleEntry?.isDir
+  );
+  const savedArchivePassword = virtualArchiveParts
+    ? archivePasswords[normalizeArchivePasswordKey(virtualArchiveParts.archivePath)]
+    : undefined;
 
   const matchedPlugin = useMemo(() => {
     if (!singleEntry) return null;
@@ -117,12 +148,14 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     setForceLoadExceeded(false);
     setManualTextPreview(false);
     setPreview(null);
+    setTextPreviewError(null);
     setLoadingPreview(false);
   }, [singleEntry?.path]);
 
   useEffect(() => {
     if (!singleEntry || !previewDecision) {
       setPreview(null);
+      setTextPreviewError(null);
       setLoadingPreview(false);
       return;
     }
@@ -138,6 +171,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
 
     if (!shouldReadBackend) {
       setPreview(null);
+      setTextPreviewError(null);
       setLoadingPreview(false);
       return;
     }
@@ -145,19 +179,30 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     let cancelled = false;
     const immediate = manualTextPreview || forceLoadExceeded;
     setLoadingPreview(true);
+    setTextPreviewError(null);
 
     const timer = setTimeout(
       () => {
-        apiReadFilePreview(singleEntry.path, INITIAL_TEXT_PREVIEW_BYTES)
+        const req =
+          savedArchivePassword !== undefined
+            ? apiReadFilePreview(
+                singleEntry.path,
+                INITIAL_TEXT_PREVIEW_BYTES,
+                savedArchivePassword
+              )
+            : apiReadFilePreview(singleEntry.path, INITIAL_TEXT_PREVIEW_BYTES);
+        req
           .then((data) => {
             if (!cancelled) {
+              setTextPreviewError(null);
               setPreview(data);
               setLoadingPreview(false);
             }
           })
-          .catch(() => {
+          .catch((err) => {
             if (!cancelled) {
               setPreview(null);
+              setTextPreviewError(String(err));
               setLoadingPreview(false);
             }
           });
@@ -174,6 +219,82 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     previewDecision,
     forceLoadExceeded,
     manualTextPreview,
+    savedArchivePassword,
+  ]);
+
+  useEffect(() => {
+    const decisionAllowed =
+      previewDecision !== null &&
+      (previewDecision.status === "auto_preview" ||
+        (previewDecision.status === "size_exceeded" && forceLoadExceeded));
+
+    if (
+      !singleEntry ||
+      !decisionAllowed ||
+      !isVirtualArchiveFile ||
+      !virtualArchiveParts?.innerPath ||
+      manualTextPreview ||
+      previewDecision.needsTextRead ||
+      !previewDecision.plugin
+    ) {
+      setArchiveContentUrl(null);
+      setArchiveContentError(null);
+      setArchiveContentLoading(false);
+      return;
+    }
+
+    const activePlugin = previewDecision.plugin;
+    const cacheKey = `${singleEntry.path}\0${savedArchivePassword ?? ""}`;
+    const cachedUrl = preparedArchiveUrlCache.get(cacheKey);
+    if (cachedUrl) {
+      setArchiveContentUrl(cachedUrl);
+      setArchiveContentError(null);
+      setArchiveContentLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setArchiveContentUrl(null);
+    setArchiveContentError(null);
+    setArchiveContentLoading(true);
+
+    const maxBytes = activePlugin.maxFileSizeBytes;
+    apiPrepareArchivePreview(
+      virtualArchiveParts.archivePath,
+      virtualArchiveParts.innerPath,
+      maxBytes,
+      savedArchivePassword
+    )
+      .then((res) => {
+        if (cancelled) return;
+        putLruCache(
+          preparedArchiveUrlCache,
+          cacheKey,
+          res.url,
+          ARCHIVE_URL_CACHE_CAPACITY
+        );
+        setArchiveContentUrl(res.url);
+        setArchiveContentError(null);
+        setArchiveContentLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setArchiveContentUrl(null);
+        setArchiveContentError(String(err));
+        setArchiveContentLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    singleEntry?.path,
+    isVirtualArchiveFile,
+    virtualArchiveParts,
+    previewDecision,
+    forceLoadExceeded,
+    manualTextPreview,
+    savedArchivePassword,
   ]);
 
   const handleLoadMore = useCallback(async () => {
@@ -182,11 +303,19 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     try {
       const currentOffset =
         preview.loadedBytes ?? (preview.textPreview?.length ?? 0);
-      const chunk = await apiReadFileChunk(
-        singleEntry.path,
-        currentOffset,
-        TEXT_CHUNK_LOAD_BYTES
-      );
+      const chunk =
+        savedArchivePassword !== undefined
+          ? await apiReadFileChunk(
+              singleEntry.path,
+              currentOffset,
+              TEXT_CHUNK_LOAD_BYTES,
+              savedArchivePassword
+            )
+          : await apiReadFileChunk(
+              singleEntry.path,
+              currentOffset,
+              TEXT_CHUNK_LOAD_BYTES
+            );
       setPreview((prev) => {
         if (!prev) return prev;
         const newText = (prev.textPreview || "") + chunk.content;
@@ -203,7 +332,15 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     } finally {
       setIsLoadingMore(false);
     }
-  }, [singleEntry, preview, isLoadingMore, onNotify, format, t]);
+  }, [singleEntry, preview, isLoadingMore, onNotify, format, t, savedArchivePassword]);
+
+  const activeArchivePasswordError = useMemo(() => {
+    if (!isVirtualArchiveFile) return null;
+    return (
+      classifyArchivePasswordError(archiveContentError) ??
+      classifyArchivePasswordError(textPreviewError)
+    );
+  }, [isVirtualArchiveFile, archiveContentError, textPreviewError]);
 
   const handleComputeChecksum = async () => {
     if (!singleEntry) return;
@@ -515,6 +652,17 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               <div className="text-slate-400 text-center py-8">
                 {t.preview.doubleClickToEnter}
               </div>
+            ) : isVirtualArchiveFile &&
+              virtualArchiveParts &&
+              activeArchivePasswordError ? (
+              <div className="flex-1 flex items-center justify-center p-4 bg-slate-950/70">
+                <ArchivePasswordPrompt
+                  invalid={activeArchivePasswordError === "invalid"}
+                  onUnlock={(pw) =>
+                    setArchivePassword(virtualArchiveParts.archivePath, pw)
+                  }
+                />
+              </div>
             ) : manualTextPreview ? (
               loadingPreview ? (
                 <div className="flex-1 flex items-center justify-center gap-2 text-slate-400 text-xs">
@@ -547,6 +695,16 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                   isLoadingMore={isLoadingMore}
                   hasMore={preview.hasMore}
                 />
+              ) : textPreviewError ? (
+                <div className="p-4 m-3 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-300 text-xs space-y-2">
+                  <div className="flex items-center gap-2 font-medium text-amber-300">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    <span>{t.plugins.archiveImages.loadFailed}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 break-all leading-relaxed">
+                    {textPreviewError}
+                  </p>
+                </div>
               ) : null
             ) : previewDecision.status === "excluded" ? (
               <div className="p-4 m-3 rounded-lg bg-slate-950/70 border border-slate-700/80 text-slate-200 text-xs space-y-2.5">
@@ -693,7 +851,20 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                 previewData={null}
                 onNotify={onNotify}
                 onNavigatePreview={onNavigatePreview}
+                contentUrl={isVirtualArchiveFile ? archiveContentUrl : undefined}
+                contentLoading={isVirtualArchiveFile ? archiveContentLoading : false}
+                contentError={isVirtualArchiveFile ? archiveContentError : null}
               />
+            ) : textPreviewError && !loadingPreview ? (
+              <div className="p-4 m-3 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-300 text-xs space-y-2">
+                <div className="flex items-center gap-2 font-medium text-amber-300">
+                  <AlertTriangle size={15} className="shrink-0" />
+                  <span>{t.plugins.archiveImages.loadFailed}</span>
+                </div>
+                <p className="text-[11px] text-slate-400 break-all leading-relaxed">
+                  {textPreviewError}
+                </p>
+              </div>
             ) : loadingPreview || !preview ? (
               <div className="flex-1 flex items-center justify-center gap-2 text-slate-400 text-xs">
                 <Loader2 size={14} className="animate-spin text-cyan-400" />

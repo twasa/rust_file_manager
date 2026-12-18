@@ -148,10 +148,10 @@ describe("previewPolicy normalization & gating", () => {
     }
   });
 
-  it("allows lazy-loading archive image preview even when container exceeds maxPreviewSizeBytes", () => {
+  it("allows lazy-loading archive preview even when container exceeds maxPreviewSizeBytes", () => {
     const largeArchive = createEntry("manga.cbz", "cbz", "archive", 250 * 1024 * 1024);
     const matched = pluginRegistry.findMatchingPlugin(largeArchive, {});
-    expect(matched?.id).toBe("rfm.preview.archive-images");
+    expect(matched?.id).toBe("builtin.archive");
     expect(matched?.bypassSizeLimit).toBe(true);
 
     const decision = evaluatePreviewPolicy(largeArchive, {

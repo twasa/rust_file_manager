@@ -94,7 +94,7 @@ export function isVirtualArchiveImageEntry(entry: FileEntry): boolean {
 export function isArchivePluginEnabled(
   pluginsConfig: Record<string, boolean>
 ): boolean {
-  return pluginsConfig["rfm.preview.archive-images"] ?? true;
+  return pluginsConfig["builtin.archive"] ?? true;
 }
 
 export function toImageDataUrl(mimeType: string, dataBase64: string): string {

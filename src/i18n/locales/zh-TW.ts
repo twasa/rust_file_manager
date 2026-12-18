@@ -699,8 +699,8 @@ export const zhTW: Translations = {
         description: "提供 PDF 文件預覽、縮放、旋轉角度調整與系統預設閱讀器一鍵開啟",
       },
       archiveImages: {
-        name: "壓縮檔圖片預覽器",
-        description: "免解壓直接瀏覽並預覽 ZIP、CBZ、7Z、CB7、RAR、CBR、TAR、TAR.GZ、TGZ 壓縮檔內的圖片與漫畫頁",
+        name: "壓縮檔瀏覽與預覽器",
+        description: "免解壓直接瀏覽 ZIP、CBZ、7Z、CB7、RAR、CBR、TAR、TAR.GZ、TGZ 壓縮檔，並透過任意已啟用外掛預覽內部檔案",
       },
     },
     image: {
@@ -793,7 +793,7 @@ export const zhTW: Translations = {
       openedExternal: "已使用系統預設程式開啟壓縮檔",
       openFailed: "無法開啟此壓縮檔",
       entriesCount: "共 {count} 張圖片",
-      archiveSummaryHint: "共掃描 {total} 個項目（含 {images} 張可預覽圖片）。壓縮檔檔案清單已於壓縮檔面板開啟，點選其中圖片即可於此處預覽大圖。",
+      archiveSummaryHint: "共掃描 {total} 個項目（含 {images} 張可預覽圖片）。壓縮檔檔案清單已於壓縮檔面板開啟，點選其中任意檔案即可於此處透過對應外掛預覽。",
     },
   },
   toasts: {

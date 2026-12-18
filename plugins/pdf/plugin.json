@@ -1,5 +1,5 @@
 {
-  "id": "rfm.preview.pdf",
+  "id": "builtin.pdf",
   "name": "PDF 文件預覽器",
   "version": "1.0.0",
   "description": "支援 PDF 文件多頁瀏覽、縮放、旋轉、高畫質向量渲染與快速跳轉",

@@ -17,6 +17,7 @@ import type {
   ItemDetailedInfo,
   LogFormat,
   LogLevel,
+  PreparedArchivePreview,
   QueueRetentionPolicy,
   StructuredLogRecord,
   SystemLocations,
@@ -86,18 +87,21 @@ export async function apiReadDirectory(
 
 export async function apiReadFilePreview(
   path: string,
-  maxBytes?: number
+  maxBytes?: number,
+  password?: string
 ): Promise<FilePreviewData> {
   return invoke<FilePreviewData>("cmd_read_file_preview", {
     path,
     maxBytes: maxBytes ?? null,
+    password: password ?? null,
   });
 }
 
 export async function apiReadFileChunk(
   path: string,
   offset: number,
-  length: number
+  length: number,
+  password?: string
 ): Promise<FileChunkData> {
   if (!isTauriRuntime()) {
     return {
@@ -110,7 +114,12 @@ export async function apiReadFileChunk(
       hasMore: false,
     };
   }
-  return invoke<FileChunkData>("cmd_read_file_chunk", { path, offset, length });
+  return invoke<FileChunkData>("cmd_read_file_chunk", {
+    path,
+    offset,
+    length,
+    password: password ?? null,
+  });
 }
 
 export async function apiGetItemDetailedInfo(
@@ -293,6 +302,20 @@ export async function apiReadArchiveImage(
   password?: string
 ): Promise<ArchiveImageData> {
   return invoke<ArchiveImageData>("cmd_read_archive_image", {
+    archivePath,
+    entryPath,
+    maxBytes: maxBytes ?? null,
+    password: password ?? null,
+  });
+}
+
+export async function apiPrepareArchivePreview(
+  archivePath: string,
+  entryPath: string,
+  maxBytes?: number,
+  password?: string
+): Promise<PreparedArchivePreview> {
+  return invoke<PreparedArchivePreview>("cmd_prepare_archive_preview", {
     archivePath,
     entryPath,
     maxBytes: maxBytes ?? null,

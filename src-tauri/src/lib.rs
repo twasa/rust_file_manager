@@ -10,7 +10,8 @@ pub mod system_ops;
 
 use archive_preview::{
     list_archive_images_with_password, read_archive_image_with_password, ArchiveImageData,
-    ArchiveImageListResult,
+    ArchiveImageListResult, ArchivePreviewSessionStore, PreparedArchivePreview,
+    ARCHIVE_PREVIEW_SCHEME,
 };
 use batch_rename::{execute_batch_rename, preview_batch_rename, undo_batch_rename};
 use clipboard_ops::{get_system_clipboard_files, set_system_clipboard_files, ClipboardFilesResult};
@@ -20,7 +21,8 @@ use external_plugins::{
 };
 use fs_ops::{
     calculate_dir_stats, calculate_multi_item_stats, get_item_detailed_info, get_system_locations,
-    read_directory_cached_with_password, read_file_chunk, read_file_preview, FsCacheState,
+    read_directory_cached_with_password, read_file_chunk_with_password,
+    read_file_preview_with_password, FsCacheState,
 };
 use logger::{
     diagnose_config_value, resolve_app_directory, resolve_log_directory, AppLogger, LogFormat,
@@ -48,6 +50,7 @@ pub struct AppState {
     pub queue: Arc<QueueManager>,
     pub logger: Arc<AppLogger>,
     pub external_plugins: Arc<ExternalPluginManager>,
+    pub archive_sessions: Arc<ArchivePreviewSessionStore>,
 }
 
 #[tauri::command]
@@ -75,23 +78,33 @@ async fn cmd_read_directory(
 
 #[tauri::command]
 async fn cmd_read_file_preview(
+    state: State<'_, AppState>,
     path: String,
     max_bytes: Option<usize>,
+    password: Option<String>,
 ) -> Result<FilePreviewData, String> {
-    tokio::task::spawn_blocking(move || read_file_preview(&path, max_bytes))
-        .await
-        .map_err(|e| e.to_string())?
+    let sessions = Arc::clone(&state.archive_sessions);
+    tokio::task::spawn_blocking(move || {
+        read_file_preview_with_password(&path, max_bytes, password.as_deref(), Some(&sessions))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 async fn cmd_read_file_chunk(
+    state: State<'_, AppState>,
     path: String,
     offset: u64,
     length: usize,
+    password: Option<String>,
 ) -> Result<FileChunkData, String> {
-    tokio::task::spawn_blocking(move || read_file_chunk(&path, offset, length))
-        .await
-        .map_err(|e| e.to_string())?
+    let sessions = Arc::clone(&state.archive_sessions);
+    tokio::task::spawn_blocking(move || {
+        read_file_chunk_with_password(&path, offset, length, password.as_deref(), Some(&sessions))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -339,6 +352,22 @@ async fn cmd_read_archive_image(
 }
 
 #[tauri::command]
+async fn cmd_prepare_archive_preview(
+    state: State<'_, AppState>,
+    archive_path: String,
+    entry_path: String,
+    max_bytes: Option<u64>,
+    password: Option<String>,
+) -> Result<PreparedArchivePreview, String> {
+    let sessions = Arc::clone(&state.archive_sessions);
+    tokio::task::spawn_blocking(move || {
+        sessions.prepare_entry(&archive_path, &entry_path, max_bytes, password.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn cmd_extract_archive(
     state: State<'_, AppState>,
     archive_path: String,
@@ -378,6 +407,7 @@ async fn cmd_compress_to_zip(
 #[tauri::command]
 fn cmd_clear_cache(state: State<'_, AppState>) {
     state.cache.clear_all();
+    state.archive_sessions.clear();
 }
 
 /// 取得跨平台預設設定檔路徑（可攜版存放於執行檔同層，唯讀安裝版自動儲存至使用者標準 AppData 目錄）
@@ -876,9 +906,40 @@ pub fn run() {
     let external_plugins =
         ExternalPluginManager::new(resolve_plugins_directory(), Arc::clone(&logger));
     let protocol_plugins = Arc::clone(&external_plugins);
+    let archive_sessions = ArchivePreviewSessionStore::new();
+    let protocol_archive_sessions = Arc::clone(&archive_sessions);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_drag::init())
+        .register_uri_scheme_protocol(ARCHIVE_PREVIEW_SCHEME, move |_ctx, request| {
+            let uri_path = request.uri().path();
+            let range_header = request
+                .headers()
+                .get("range")
+                .and_then(|v| v.to_str().ok());
+            let is_head = request.method().as_str().eq_ignore_ascii_case("HEAD");
+            let res = protocol_archive_sessions.resolve_http_request(uri_path, range_header, is_head);
+            let mut builder = tauri::http::Response::builder()
+                .status(res.status)
+                .header("Content-Type", res.content_type)
+                .header("Content-Length", res.content_length.to_string())
+                .header("Access-Control-Allow-Origin", "*")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'")
+                .header("Cache-Control", "no-store");
+            if res.accept_ranges {
+                builder = builder.header("Accept-Ranges", "bytes");
+            }
+            if let Some(content_range) = res.content_range {
+                builder = builder.header("Content-Range", content_range);
+            }
+            builder.body(res.body).unwrap_or_else(|_| {
+                tauri::http::Response::builder()
+                    .status(500)
+                    .body(Vec::new())
+                    .expect("fallback archive response")
+            })
+        })
         .register_uri_scheme_protocol(EXTERNAL_PLUGIN_SCHEME, move |_ctx, request| {
             let uri_path = request.uri().path();
             match protocol_plugins.resolve_request_asset(uri_path) {
@@ -916,6 +977,7 @@ pub fn run() {
             queue: Arc::clone(&queue),
             logger: Arc::clone(&logger),
             external_plugins: Arc::clone(&external_plugins),
+            archive_sessions: Arc::clone(&archive_sessions),
         })
         .setup(move |app| {
             let state = app.state::<AppState>();
@@ -951,6 +1013,7 @@ pub fn run() {
             cmd_reveal_in_shell,
             cmd_list_archive_images,
             cmd_read_archive_image,
+            cmd_prepare_archive_preview,
             cmd_extract_archive,
             cmd_compress_to_zip,
             cmd_clear_cache,

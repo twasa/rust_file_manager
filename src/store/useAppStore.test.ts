@@ -147,6 +147,43 @@ describe("useAppStore delete confirmation and settings", () => {
     expect(useAppStore.getState().previewPanelWidth).toBe(520);
     expect(useAppStore.getState().maxPreviewSizeBytes).toBe(20 * 1024 * 1024);
     expect(useAppStore.getState().pluginsConfig["builtin.media"]).toBe(false);
+
+    // 測試 schemaVersion: 1 舊版內建外掛 ID 遷移至 builtin.*，且匯出使用 schemaVersion: 2
+    expect(parsed.schemaVersion).toBe(2);
+    useAppStore.getState().resetAllSettings();
+    useAppStore.getState().importConfigJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        settings: {
+          pluginsConfig: {
+            "rfm.preview.pdf": false,
+            "rfm.preview.archive-images": false,
+            "rfm.preview.office": true,
+          },
+        },
+      })
+    );
+    expect(useAppStore.getState().pluginsConfig["builtin.pdf"]).toBe(false);
+    expect(useAppStore.getState().pluginsConfig["builtin.archive"]).toBe(false);
+    expect(useAppStore.getState().pluginsConfig["rfm.preview.pdf"]).toBeUndefined();
+    expect(useAppStore.getState().pluginsConfig["rfm.preview.archive-images"]).toBeUndefined();
+    expect(useAppStore.getState().pluginsConfig["rfm.preview.office"]).toBe(true);
+
+    // schemaVersion >= 2 不應重複遷移舊 key
+    useAppStore.getState().resetAllSettings();
+    useAppStore.getState().importConfigJson(
+      JSON.stringify({
+        schemaVersion: 2,
+        settings: {
+          pluginsConfig: {
+            "rfm.preview.pdf": false,
+            "builtin.pdf": true,
+          },
+        },
+      })
+    );
+    expect(useAppStore.getState().pluginsConfig["builtin.pdf"]).toBe(true);
+    expect(useAppStore.getState().pluginsConfig["rfm.preview.pdf"]).toBe(false);
   });
 
   it("caps tab history at 50 during continuous navigation", () => {

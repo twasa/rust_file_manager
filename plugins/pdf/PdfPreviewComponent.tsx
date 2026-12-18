@@ -19,6 +19,9 @@ import { hasValidPdfMagicHeader } from "./pdfValidation";
 export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
   entry,
   onNotify,
+  contentUrl,
+  contentLoading = false,
+  contentError = null,
 }) => {
   const { t } = useTranslation();
   const [zoom, setZoom] = useState(1);
@@ -28,17 +31,30 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
   const [pdfUrl, setPdfUrl] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
 
+  const assetUrl = contentUrl !== undefined ? contentUrl : convertFileSrc(entry.path);
+
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
-    setLoadError(false);
-    setLoading(true);
     setRotation(0);
     setFit(true);
     setZoom(1);
-
-    const assetUrl = convertFileSrc(entry.path);
     setPdfUrl("");
+
+    if (contentLoading) {
+      setLoadError(false);
+      setLoading(true);
+      return;
+    }
+
+    if (contentError || !assetUrl) {
+      setLoadError(true);
+      setLoading(false);
+      return;
+    }
+
+    setLoadError(false);
+    setLoading(true);
 
     // Validate %PDF- magic header before rendering via Blob URL; never fall back to raw assetUrl in iframe
     fetch(assetUrl)
@@ -69,7 +85,7 @@ export const PdfPreviewComponent: React.FC<PreviewPluginProps> = ({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [entry.path]);
+  }, [entry.path, assetUrl, contentLoading, contentError]);
 
   const handleZoomIn = () => {
     setFit(false);

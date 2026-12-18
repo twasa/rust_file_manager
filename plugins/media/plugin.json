@@ -1,5 +1,5 @@
 {
-  "id": "rfm.preview.media",
+  "id": "builtin.media",
   "name": "音訊與影片原生播放器",
   "version": "1.0.0",
   "description": "支援 MP3, WAV, OGG, FLAC, MP4, WebM 等原生多媒體串流播放、音量與進度控制",
