@@ -273,6 +273,10 @@ export interface PreparedArchivePreview {
   size: number;
 }
 
+export interface NativeContextMenuResult {
+  invoked: boolean;
+}
+
 export type ShortcutActionId =
   | "rename_selected"
   | "batch_rename"

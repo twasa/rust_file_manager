@@ -194,6 +194,8 @@ export interface Translations {
     details: string;
     detailsSelected: string;
     showInExplorer: string;
+    nativeContextMenu: string;
+    nativeContextMenuShortcut: string;
     copyPath: string;
     bookmarkDir: string;
     batchBookmarkDirs: string;

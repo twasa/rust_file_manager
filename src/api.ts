@@ -17,6 +17,7 @@ import type {
   ItemDetailedInfo,
   LogFormat,
   LogLevel,
+  NativeContextMenuResult,
   PreparedArchivePreview,
   QueueRetentionPolicy,
   StructuredLogRecord,
@@ -544,6 +545,26 @@ export const toNativePath = (p: string): string => {
   }
   return p;
 };
+
+export async function apiSupportsNativeContextMenu(): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  return invoke<boolean>("cmd_supports_native_context_menu");
+}
+
+export async function apiShowNativeContextMenu(
+  paths: string[],
+  currentDir: string
+): Promise<NativeContextMenuResult> {
+  if (!isTauriRuntime()) {
+    return { invoked: false };
+  }
+  return invoke<NativeContextMenuResult>("cmd_show_native_context_menu", {
+    paths,
+    currentDir,
+  });
+}
 
 export async function apiStartNativeDrag(
   paths: string[],

@@ -123,4 +123,85 @@ describe("ContextMenu strongly-typed action dispatch integration", () => {
     fireEvent.click(pasteBtnEnabled!);
     expect(onAction).toHaveBeenCalledWith("paste_here", null);
   });
+
+  it("shows native_context_menu only when supportsNativeMenu is true for items and empty space", () => {
+    useAppStore.getState().setLanguage("en");
+    const onAction = vi.fn();
+    const itemMenu: ContextMenuState = {
+      visible: true,
+      x: 80,
+      y: 80,
+      pane: "left",
+      targetEntry: sampleDirs[0],
+      selectedEntries: [sampleDirs[0]],
+      currentDirPath: "D:/Demo",
+    };
+    const emptyMenu: ContextMenuState = {
+      visible: true,
+      x: 80,
+      y: 80,
+      pane: "left",
+      targetEntry: null,
+      selectedEntries: [],
+      currentDirPath: "D:/Demo",
+    };
+
+    const { container, rerender } = render(
+      <ContextMenu
+        menu={itemMenu}
+        hasClipboard={false}
+        supportsNativeMenu={false}
+        onClose={vi.fn()}
+        onAction={onAction}
+      />
+    );
+    expect(
+      container.querySelector('button[data-context-action="native_context_menu"]')
+    ).toBeNull();
+
+    rerender(
+      <ContextMenu
+        menu={itemMenu}
+        hasClipboard={false}
+        supportsNativeMenu={true}
+        onClose={vi.fn()}
+        onAction={onAction}
+      />
+    );
+    const itemNativeBtn = container.querySelector<HTMLButtonElement>(
+      'button[data-context-action="native_context_menu"]'
+    );
+    expect(itemNativeBtn).not.toBeNull();
+    fireEvent.click(itemNativeBtn!);
+    expect(onAction).toHaveBeenLastCalledWith("native_context_menu", sampleDirs[0]);
+
+    rerender(
+      <ContextMenu
+        menu={emptyMenu}
+        hasClipboard={false}
+        supportsNativeMenu={true}
+        onClose={vi.fn()}
+        onAction={onAction}
+      />
+    );
+    const emptyNativeBtn = container.querySelector<HTMLButtonElement>(
+      'button[data-context-action="native_context_menu"]'
+    );
+    expect(emptyNativeBtn).not.toBeNull();
+    fireEvent.click(emptyNativeBtn!);
+    expect(onAction).toHaveBeenLastCalledWith("native_context_menu", null);
+
+    rerender(
+      <ContextMenu
+        menu={emptyMenu}
+        hasClipboard={false}
+        supportsNativeMenu={false}
+        onClose={vi.fn()}
+        onAction={onAction}
+      />
+    );
+    expect(
+      container.querySelector('button[data-context-action="native_context_menu"]')
+    ).toBeNull();
+  });
 });

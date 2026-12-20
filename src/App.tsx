@@ -35,6 +35,8 @@ import {
   apiOpenItem,
   apiOpenTerminal,
   apiRevealInShell,
+  apiShowNativeContextMenu,
+  apiSupportsNativeContextMenu,
   apiSetLogFormat,
   apiSetLogLevel,
   apiSetQueueRetention,
@@ -179,6 +181,8 @@ export const App: React.FC = () => {
     setDetailsModalOpen(true);
   }, []);
 
+  const [supportsNativeMenu, setSupportsNativeMenu] = useState(false);
+
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({
     visible: false,
     x: 0,
@@ -222,12 +226,29 @@ export const App: React.FC = () => {
     document.body.style.fontFamily = fontSettings.fontFamily;
   }, [fontSettings.fontFamily, fontSettings.uiFontSizePx]);
 
+  const openNativeContextMenu = useCallback(
+    async (paths: string[], dirPath: string) => {
+      try {
+        const res = await apiShowNativeContextMenu(paths, dirPath);
+        if (res.invoked) {
+          triggerRefresh();
+        }
+      } catch (err) {
+        notify(String(err));
+      }
+    },
+    [triggerRefresh, notify]
+  );
+
   useEffect(() => {
     apiGetAppVersion()
       .then((ver) => {
         if (ver) setAppVersion(ver);
       })
       .catch(() => {});
+    apiSupportsNativeContextMenu()
+      .then((supported) => setSupportsNativeMenu(Boolean(supported)))
+      .catch(() => setSupportsNativeMenu(false));
     loadExternalPlugins().catch(() => {});
   }, []);
 
@@ -1208,6 +1229,15 @@ export const App: React.FC = () => {
         case "reveal_in_shell":
           if (entry) await apiRevealInShell(entry.path);
           break;
+        case "native_context_menu": {
+          const paths = entry
+            ? sel.length > 0
+              ? sel.map((s) => s.path)
+              : [entry.path]
+            : [];
+          await openNativeContextMenu(paths, dirPath);
+          break;
+        }
         case "trash":
           if (sel.length > 0) {
             if (confirmDelete) {
@@ -1555,6 +1585,16 @@ export const App: React.FC = () => {
             }
             onSetInlineRenameTarget={setInlineRenameTargetPath}
             onOpenContextMenu={async (e, p, entry, sel, dirPath) => {
+              if (e.shiftKey && supportsNativeMenu) {
+                setContextMenu((prev) => ({ ...prev, visible: false }));
+                const paths = entry
+                  ? sel.length > 0
+                    ? sel.map((item) => item.path)
+                    : [entry.path]
+                  : [];
+                await openNativeContextMenu(paths, dirPath);
+                return;
+              }
               try {
                 const sys = await apiGetSystemClipboardFiles();
                 if (sys && sys.paths.length > 0) {
@@ -1612,6 +1652,7 @@ export const App: React.FC = () => {
       <ContextMenu
         menu={contextMenu}
         hasClipboard={Boolean(clipboard && clipboard.paths.length > 0)}
+        supportsNativeMenu={supportsNativeMenu}
         onClose={() => setContextMenu((prev) => ({ ...prev, visible: false }))}
         onAction={handleContextMenuAction}
       />

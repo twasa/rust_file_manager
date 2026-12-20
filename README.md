@@ -56,7 +56,7 @@ Download the `.AppImage` (portable) or `.deb` package (Debian/Ubuntu) from [GitH
 - **Single-Pane Layout with Dedicated Archive Inspector**: Keeps the main file list clean and focused alongside Quick Access, Bookmarks, Drives, and multi-tab navigation, while opening a lightweight read-only Archive Pane next to the Preview Panel whenever an archive is inspected.
 - **Color-Coded & Lockable Tabs (`Ctrl+L`)**: Assign tab colors, drag to reorder, and lock tabs to freeze their path (opening subfolders automatically in new deduplicated tabs).
 - **Keyboard-First Navigation**: Arrow-key cursor movement, `Shift` range selection, `Home`/`End`/`PageUp`/`PageDown`, type-to-select quick jump, marquee rubber-band selection, and parent cursor memory when navigating up (`Backspace`).
-- **System-Native Drag & Drop**: Drag files between tabs/bookmarks/drives, drag files in from Windows Explorer / macOS Finder / Linux file managers, and drag files out to external apps (media players, browsers, editors).
+- **System-Native Drag & Drop & OS Context Menu**: Drag files between tabs/bookmarks/drives, drag files in from Windows Explorer / macOS Finder / Linux file managers, drag files out to external apps, and open the OS native context menu via **System Context Menu...** or `Shift+Right-Click` (full Win32 Shell `IContextMenu` with third-party extensions on Windows; native AppKit `NSMenu` with Open With / Quick Look / Get Info / Reveal in Finder on macOS; hidden on Linux).
 
 ### Rich Preview Plugins & Batch Tools
 - **Modular Built-in Preview Architecture (`plugins/`, `src/plugins/`, `src/utils/previewPolicy.ts`)**:

@@ -5,6 +5,7 @@ pub mod external_plugins;
 pub mod fs_ops;
 pub mod logger;
 pub mod models;
+pub mod native_context_menu;
 pub mod queue;
 pub mod system_ops;
 
@@ -35,6 +36,10 @@ use models::{
     FilePreviewData, ItemDetailedInfo, QueueRetentionPolicy, SystemLocations,
     TransferConflictItem, TransferJobSnapshot, TransferJobType,
 };
+use native_context_menu::{
+    handle_tauri_menu_event, show_native_context_menu, supports_native_context_menu,
+    NativeContextMenuResult,
+};
 use queue::QueueManager;
 use serde_json::{json, Value};
 use std::fs;
@@ -53,6 +58,32 @@ pub struct AppState {
     pub logger: Arc<AppLogger>,
     pub external_plugins: Arc<ExternalPluginManager>,
     pub archive_sessions: Arc<ArchivePreviewSessionStore>,
+}
+
+#[tauri::command]
+fn cmd_supports_native_context_menu() -> bool {
+    supports_native_context_menu()
+}
+
+#[tauri::command]
+async fn cmd_show_native_context_menu(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    current_dir: String,
+) -> Result<NativeContextMenuResult, String> {
+    let cache = Arc::clone(&state.cache);
+    let current_dir_for_cache = current_dir.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        show_native_context_menu(&window, &paths, &current_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    if result.invoked && !current_dir_for_cache.trim().is_empty() {
+        cache.invalidate_path(Path::new(&current_dir_for_cache));
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -1040,8 +1071,13 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_menu_event(|_app, event| {
+            handle_tauri_menu_event(event.id().as_ref());
+        })
         .invoke_handler(tauri::generate_handler![
             cmd_get_app_version,
+            cmd_supports_native_context_menu,
+            cmd_show_native_context_menu,
             cmd_get_system_locations,
             cmd_read_directory,
             cmd_read_file_preview,

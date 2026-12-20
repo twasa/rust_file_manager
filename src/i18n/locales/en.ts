@@ -191,6 +191,8 @@ export const en: Translations = {
     details: "Properties / Details",
     detailsSelected: "Properties ({count} items)",
     showInExplorer: "Show in System Explorer",
+    nativeContextMenu: "System Context Menu...",
+    nativeContextMenuShortcut: "Shift+Right",
     copyPath: "Copy Full Path",
     bookmarkDir: "Add to Bookmarks",
     batchBookmarkDirs: "Add Selected Directories to Bookmarks",

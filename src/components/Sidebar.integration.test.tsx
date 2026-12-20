@@ -35,6 +35,8 @@ vi.mock("../api", () => ({
   apiOpenItem: vi.fn().mockResolvedValue(undefined),
   apiOpenTerminal: vi.fn().mockResolvedValue(undefined),
   apiRevealInShell: vi.fn().mockResolvedValue(undefined),
+  apiSupportsNativeContextMenu: vi.fn().mockResolvedValue(true),
+  apiShowNativeContextMenu: vi.fn().mockResolvedValue({ invoked: false }),
   apiCreateDirectory: vi.fn().mockResolvedValue("C:/Users/demo/New"),
   apiCreateFile: vi.fn().mockResolvedValue("C:/Users/demo/new.txt"),
   apiRenameItem: vi.fn().mockResolvedValue("C:/Users/demo/renamed"),

@@ -19,6 +19,7 @@ import {
   RefreshCw,
   CopyCheck,
   Info,
+  AppWindow,
 } from "lucide-react";
 import { useTranslation } from "../i18n";
 import {
@@ -50,6 +51,7 @@ export type ContextMenuActionId =
   | "compress_zip"
   | "copy_path"
   | "reveal_in_shell"
+  | "native_context_menu"
   | "trash"
   | "delete_permanent";
 
@@ -94,6 +96,7 @@ export interface ContextMenuState {
 interface ContextMenuProps {
   menu: ContextMenuState;
   hasClipboard: boolean;
+  supportsNativeMenu?: boolean;
   onClose: () => void;
   onAction: (action: ContextMenuActionId, entry: FileEntry | null) => void;
 }
@@ -101,6 +104,7 @@ interface ContextMenuProps {
 export const ContextMenu: React.FC<ContextMenuProps> = ({
   menu,
   hasClipboard,
+  supportsNativeMenu = false,
   onClose,
   onAction,
 }) => {
@@ -124,7 +128,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         window.innerHeight
       )
     );
-  }, [menu.visible, menu.x, menu.y, menu.targetEntry, menu.selectedEntries, hasClipboard]);
+  }, [menu.visible, menu.x, menu.y, menu.targetEntry, menu.selectedEntries, hasClipboard, supportsNativeMenu]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -348,6 +352,15 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             actionId="refresh_force"
             target={null}
           />
+          {supportsNativeMenu && (
+            <Item
+              icon={<AppWindow size={14} className="text-slate-300" />}
+              label={t.contextMenu.nativeContextMenu}
+              shortcut={t.contextMenu.nativeContextMenuShortcut}
+              actionId="native_context_menu"
+              target={null}
+            />
+          )}
           <div className="my-1 border-t border-slate-800" />
           <Item
             icon={<Info size={14} className="text-sky-400" />}
@@ -429,6 +442,14 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             label={t.contextMenu.showInExplorer}
             actionId="reveal_in_shell"
           />
+          {supportsNativeMenu && (
+            <Item
+              icon={<AppWindow size={14} className="text-slate-300" />}
+              label={t.contextMenu.nativeContextMenu}
+              shortcut={t.contextMenu.nativeContextMenuShortcut}
+              actionId="native_context_menu"
+            />
+          )}
 
           <div className="my-1 border-t border-slate-800" />
           <Item
