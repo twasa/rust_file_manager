@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-21
+
 ### Added
 - **OS Native Context Menu Integration** (`src-tauri/src/native_context_menu.rs`, `src-tauri/src/lib.rs`, `src/components/ContextMenu.tsx`, `src/App.tsx`, `src/api.ts`, `src/i18n/`):
   - Added a hybrid **System Context Menu...** entry inside RFM's custom context menu and direct **`Shift+Right-Click`** support on `FilePane` items (single/multi-select) and directory empty space, while hiding it in `ArchivePane` virtual entries and unsupported platforms.

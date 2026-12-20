@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-21
+
 ### Added
 - **系統原生右鍵選單整合** (`src-tauri/src/native_context_menu.rs`, `src-tauri/src/lib.rs`, `src/components/ContextMenu.tsx`, `src/App.tsx`, `src/api.ts`, `src/i18n/`):
   - 採用混合模式：保留 RFM 自訂右鍵選單，於選單內新增「系統原生選單...」並支援於 `FilePane` 單選、多選與目錄空白處使用 **`Shift+右鍵`** 直接開啟系統原生選單；壓縮檔虛擬清單 (`ArchivePane`) 與不支援平台則自動隱藏。
