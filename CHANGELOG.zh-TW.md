@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **系統原生右鍵選單整合** (`src-tauri/src/native_context_menu.rs`, `src-tauri/src/lib.rs`, `src/components/ContextMenu.tsx`, `src/App.tsx`, `src/api.ts`, `src/i18n/`):
+  - 採用混合模式：保留 RFM 自訂右鍵選單，於選單內新增「系統原生選單...」並支援於 `FilePane` 單選、多選與目錄空白處使用 **`Shift+右鍵`** 直接開啟系統原生選單；壓縮檔虛擬清單 (`ArchivePane`) 與不支援平台則自動隱藏。
+  - **Windows**：透過獨立 STA 執行緒與隱藏輔助視窗實作完整 Win32 Shell `IContextMenu` / `IContextMenu2` / `IContextMenu3`（含 `CMF_EXTENDEDVERBS` 延伸項目、owner-drawn 子選單訊息轉發、`GetCursorPos` 多螢幕 DPI 精準定位、RAII COM 資源釋放與 `AtomicBool` 防重複彈出），完整支援 7-Zip、Git/TortoiseGit、VS Code 等第三方擴充。
+  - **macOS / Linux**：macOS 提供原生 AppKit `NSMenu`（透過 LaunchServices / `NSWorkspace` 列出開啟方式、Quick Look、簡介與在 Finder 中顯示）；Linux 自動隱藏該選單項目。
+  - 僅在使用者實際點選執行系統選單項目時，自動失效目錄快取並重新整理當前目錄；取消關閉則不觸發重整。
+
 ## [0.17.0] - 2026-12-18
 
 ### Added

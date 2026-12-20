@@ -191,6 +191,8 @@ export const zhTW: Translations = {
     details: "詳細資訊 (屬性)",
     detailsSelected: "詳細資訊 ({count} 個項目)",
     showInExplorer: "在系統原生檔案總管中顯示",
+    nativeContextMenu: "系統原生選單...",
+    nativeContextMenuShortcut: "Shift+右鍵",
     copyPath: "複製完整路徑至剪貼簿",
     bookmarkDir: "加入側邊欄書籤捷徑",
     batchBookmarkDirs: "將選取的目錄加入書籤",
