@@ -3520,7 +3520,7 @@ dependencies = [
 
 [[package]]
 name = "rust-file-manager"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "chrono",
  "crc32fast",
