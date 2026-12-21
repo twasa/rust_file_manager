@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **修復 Windows 系統原生選單點選「內容」報錯問題** (`src-tauri/src/native_context_menu.rs`):
+  - 將 Windows 原生選單每次呼叫建立的一次性 STA 執行緒改為常駐型 Shell STA Worker 執行緒（`rfm-win-shell-sta`）並持續執行 `GetMessageW` 訊息迴圈，避免 `IContextMenu::InvokeCommand` 返回後過早銷毀視窗與 `CoUninitialize()`，導致「內容」（`SHMultiFileProperties`）等非同步 Shell 指令因 COM STA Marshaling 失敗而跳出 `"Desktop"` 錯誤對話框（「這個項目的內容無法使用」）。
+  - 補上 `GWLP_USERDATA` RAII 保護及 Windows 單元測試，驗證常駐 STA 執行緒／HWND 重用與檔案、目錄空白處皆能正常暴露 `properties` 指令。
+
 ## [0.18.0] - 2026-12-21
 
 ### Added

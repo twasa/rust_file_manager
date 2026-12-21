@@ -143,9 +143,11 @@ pub fn handle_tauri_menu_event(_menu_id: &str) {}
 #[cfg(target_os = "windows")]
 mod platform {
     use super::{NativeContextMenuResult, NativeMenuTarget};
+    use parking_lot::Mutex;
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
+    use std::sync::{mpsc, OnceLock};
     use windows::core::{w, Interface, PCSTR, PCWSTR};
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::System::Com::{
@@ -160,15 +162,27 @@ mod platform {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-        GetCursorPos, GetWindowLongPtrW, PostMessageW, RegisterClassW, SetForegroundWindow,
-        SetWindowLongPtrW, TrackPopupMenuEx, GWLP_USERDATA, HMENU, SW_SHOWNORMAL, TPM_LEFTALIGN,
-        TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WM_DRAWITEM, WM_INITMENUPOPUP,
-        WM_MEASUREITEM, WM_MENUCHAR, WM_NULL, WNDCLASSW, WS_POPUP,
+        DispatchMessageW, GetCursorPos, GetMessageW, GetWindowLongPtrW, PostMessageW,
+        RegisterClassW, SetForegroundWindow, SetWindowLongPtrW, TrackPopupMenuEx,
+        TranslateMessage, GWLP_USERDATA, HMENU, MSG, SW_SHOWNORMAL, TPM_LEFTALIGN, TPM_RETURNCMD,
+        TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WM_APP, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM,
+        WM_MENUCHAR, WM_NULL, WNDCLASSW, WS_POPUP,
     };
 
     const CMD_ID_FIRST: u32 = 1;
     const CMD_ID_LAST: u32 = 0x7FFF;
+    const WM_APP_RUN_JOB: u32 = WM_APP + 1;
     const HELPER_CLASS_NAME: PCWSTR = w!("RFM_NativeContextMenuHost");
+
+    type StaJob = Box<dyn FnOnce(HWND) + Send + 'static>;
+
+    struct ShellStaWorker {
+        /// Raw HWND stored as `isize` for `Send + Sync`; only used with thread-safe `PostMessageW`.
+        hwnd_raw: isize,
+        tx: Mutex<mpsc::Sender<StaJob>>,
+    }
+
+    static STA_WORKER: OnceLock<Result<ShellStaWorker, String>> = OnceLock::new();
 
     struct CoUninitGuard(bool);
     impl Drop for CoUninitGuard {
@@ -202,6 +216,15 @@ mod platform {
         fn drop(&mut self) {
             if !self.0.is_invalid() {
                 let _ = unsafe { DestroyWindow(self.0) };
+            }
+        }
+    }
+
+    struct UserDataGuard(HWND);
+    impl Drop for UserDataGuard {
+        fn drop(&mut self) {
+            if !self.0.is_invalid() {
+                unsafe { SetWindowLongPtrW(self.0, GWLP_USERDATA, 0) };
             }
         }
     }
@@ -262,7 +285,7 @@ mod platform {
         DefWindowProcW(hwnd, msg, wparam, lparam)
     }
 
-    fn create_helper_window(pt: POINT) -> Result<HwndGuard, String> {
+    fn create_helper_window() -> Result<HwndGuard, String> {
         unsafe {
             let hinstance = GetModuleHandleW(None)
                 .map_err(|e| format!("GetModuleHandleW failed: {}", e))?;
@@ -281,8 +304,8 @@ mod platform {
                 HELPER_CLASS_NAME,
                 w!(""),
                 WS_POPUP,
-                pt.x,
-                pt.y,
+                0,
+                0,
                 0,
                 0,
                 None,
@@ -296,35 +319,105 @@ mod platform {
         }
     }
 
+    /// Lazily spawns a single persistent STA worker thread with a Win32 message loop.
+    ///
+    /// Keeping the STA apartment and message pump alive after `InvokeCommand` returns is
+    /// required by asynchronous Windows Shell verbs such as "Properties" (`SHMultiFileProperties`),
+    /// whose background thread marshals COM calls back to the invoking STA apartment.
+    /// Tearing down the thread or calling `CoUninitialize` prematurely causes the Shell to
+    /// fail with a "Desktop" error dialog ("The properties for this item are not available").
+    fn sta_worker() -> Result<&'static ShellStaWorker, String> {
+        let init = STA_WORKER.get_or_init(|| {
+            let (ready_tx, ready_rx) = mpsc::channel::<Result<isize, String>>();
+            let (job_tx, job_rx) = mpsc::channel::<StaJob>();
+
+            std::thread::Builder::new()
+                .name("rfm-win-shell-sta".to_string())
+                .spawn(move || {
+                    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+                    let _co_guard = CoUninitGuard(hr.is_ok());
+
+                    let hwnd_guard = match create_helper_window() {
+                        Ok(guard) => guard,
+                        Err(err) => {
+                            let _ = ready_tx.send(Err(err));
+                            return;
+                        }
+                    };
+                    let hwnd = hwnd_guard.0;
+                    if ready_tx.send(Ok(hwnd.0 as isize)).is_err() {
+                        return;
+                    }
+
+                    let mut msg = MSG::default();
+                    while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+                        if msg.message == WM_APP_RUN_JOB {
+                            while let Ok(job) = job_rx.try_recv() {
+                                job(hwnd);
+                            }
+                            continue;
+                        }
+                        let _ = unsafe { TranslateMessage(&msg) };
+                        unsafe { DispatchMessageW(&msg) };
+                    }
+                })
+                .map_err(|e| format!("Failed to spawn persistent shell STA thread: {}", e))?;
+
+            let hwnd_raw = ready_rx
+                .recv()
+                .map_err(|_| "Persistent shell STA thread exited during initialization".to_string())??;
+
+            Ok(ShellStaWorker {
+                hwnd_raw,
+                tx: Mutex::new(job_tx),
+            })
+        });
+
+        init.as_ref().map_err(|e| e.clone())
+    }
+
+    pub(super) fn run_on_sta<T, F>(f: F) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(HWND) -> Result<T, String> + Send + 'static,
+    {
+        let worker = sta_worker()?;
+        let (reply_tx, reply_rx) = mpsc::channel::<Result<T, String>>();
+        worker
+            .tx
+            .lock()
+            .send(Box::new(move |hwnd| {
+                let _ = reply_tx.send(f(hwnd));
+            }))
+            .map_err(|_| "Persistent shell STA worker channel closed".to_string())?;
+
+        unsafe {
+            PostMessageW(
+                HWND(worker.hwnd_raw as *mut _),
+                WM_APP_RUN_JOB,
+                WPARAM(0),
+                LPARAM(0),
+            )
+        }
+        .map_err(|e| format!("PostMessageW to shell STA worker failed: {}", e))?;
+
+        reply_rx
+            .recv()
+            .map_err(|_| "Persistent shell STA worker dropped reply channel".to_string())?
+    }
+
     pub fn show_menu(
         _window: &tauri::WebviewWindow,
         target: NativeMenuTarget,
     ) -> Result<NativeContextMenuResult, String> {
-        // Run on a dedicated STA thread so COM apartment & modal TrackPopupMenuEx never
-        // interfere with WebView2 or Tokio worker threads.
-        let handle = std::thread::Builder::new()
-            .name("rfm-win-shell-menu".to_string())
-            .spawn(move || show_menu_on_sta_thread(target))
-            .map_err(|e| format!("Failed to spawn native menu thread: {}", e))?;
-
-        handle
-            .join()
-            .map_err(|_| "Native context menu thread panicked".to_string())?
+        run_on_sta(move |hwnd| show_menu_on_sta_thread(hwnd, target))
     }
 
-    fn show_menu_on_sta_thread(
+    pub(super) fn build_context_menu(
+        hwnd: HWND,
         target: NativeMenuTarget,
-    ) -> Result<NativeContextMenuResult, String> {
-        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        let _co_guard = CoUninitGuard(hr.is_ok());
-
-        let mut pt = POINT::default();
-        unsafe { GetCursorPos(&mut pt) }.map_err(|e| format!("GetCursorPos failed: {}", e))?;
-
-        let hwnd_guard = create_helper_window(pt)?;
-        let hwnd = hwnd_guard.0;
-
-        let (context_menu, working_dir): (IContextMenu, PathBuf) = match target {
+    ) -> Result<(IContextMenu, PathBuf), String> {
+        match target {
             NativeMenuTarget::DirectoryBackground(dir_path) => {
                 let dir_pidl = parse_pidl(&dir_path)?;
                 let folder: IShellFolder =
@@ -332,7 +425,7 @@ mod platform {
                         .map_err(|e| format!("SHBindToObject failed: {}", e))?;
                 let cm: IContextMenu = unsafe { folder.CreateViewObject(hwnd) }
                     .map_err(|e| format!("CreateViewObject(IContextMenu) failed: {}", e))?;
-                (cm, dir_path)
+                Ok((cm, dir_path))
             }
             NativeMenuTarget::Items { parent_dir, items } => {
                 let parent_pidl = parse_pidl(&parent_dir)?;
@@ -357,9 +450,19 @@ mod platform {
                 }
                 .map_err(|e| format!("GetUIObjectOf(IContextMenu) failed: {}", e))?;
                 drop(owned_pidls);
-                (cm, parent_dir)
+                Ok((cm, parent_dir))
             }
-        };
+        }
+    }
+
+    fn show_menu_on_sta_thread(
+        hwnd: HWND,
+        target: NativeMenuTarget,
+    ) -> Result<NativeContextMenuResult, String> {
+        let mut pt = POINT::default();
+        unsafe { GetCursorPos(&mut pt) }.map_err(|e| format!("GetCursorPos failed: {}", e))?;
+
+        let (context_menu, working_dir) = build_context_menu(hwnd, target)?;
 
         let handlers = ActiveMenuHandlers {
             cm2: context_menu.cast::<IContextMenu2>().ok(),
@@ -371,6 +474,7 @@ mod platform {
         );
         let hmenu = hmenu_guard.0;
 
+        let _user_data_guard = UserDataGuard(hwnd);
         unsafe {
             SetWindowLongPtrW(
                 hwnd,
@@ -389,7 +493,6 @@ mod platform {
             )
         };
         if query_hr.is_err() {
-            unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
             return Err(format!("QueryContextMenu failed: {:?}", query_hr));
         }
 
@@ -405,7 +508,7 @@ mod platform {
             )
         };
         let _ = unsafe { PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0)) };
-        unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
+        drop(_user_data_guard);
 
         let selected_cmd = selected_raw.0 as u32;
         if selected_cmd < CMD_ID_FIRST {
@@ -836,5 +939,105 @@ mod tests {
         drop(g1);
         let g3 = NativeMenuGuard::try_acquire();
         assert!(g3.is_some());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn test_windows_persistent_sta_worker_reuses_thread_and_hwnd() {
+        let caller_tid = std::thread::current().id();
+        let (tid1, hwnd1) = platform::run_on_sta(|hwnd| {
+            Ok((std::thread::current().id(), hwnd.0 as isize))
+        })
+        .expect("first STA call should succeed");
+        let (tid2, hwnd2) = platform::run_on_sta(|hwnd| {
+            Ok((std::thread::current().id(), hwnd.0 as isize))
+        })
+        .expect("second STA call should succeed");
+
+        assert_ne!(tid1, caller_tid, "STA worker must run on dedicated thread");
+        assert_eq!(tid1, tid2, "STA worker must reuse the same persistent thread");
+        assert_ne!(hwnd1, 0, "helper HWND must be valid");
+        assert_eq!(hwnd1, hwnd2, "STA worker must reuse the same persistent helper HWND");
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn test_windows_sta_context_menu_exposes_properties_verb() {
+        use windows::Win32::UI::Shell::{
+            CMF_EXPLORE, CMF_EXTENDEDVERBS, CMF_NORMAL, GCS_VERBA,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreatePopupMenu, DestroyMenu, GetMenuItemCount, GetMenuItemID,
+        };
+
+        let base = std::env::temp_dir().join(format!("rfm_win_cm_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&base).unwrap();
+        let file = base.join("sample.txt");
+        fs::write(&file, b"hello").unwrap();
+
+        let has_properties = |target: NativeMenuTarget| -> bool {
+            platform::run_on_sta(move |hwnd| {
+                let (cm, _) = platform::build_context_menu(hwnd, target)?;
+                let hmenu = unsafe { CreatePopupMenu() }
+                    .map_err(|e| format!("CreatePopupMenu failed: {}", e))?;
+                let qhr = unsafe {
+                    cm.QueryContextMenu(
+                        hmenu,
+                        0,
+                        1,
+                        0x7FFF,
+                        CMF_NORMAL | CMF_EXPLORE | CMF_EXTENDEDVERBS,
+                    )
+                };
+                if qhr.is_err() {
+                    let _ = unsafe { DestroyMenu(hmenu) };
+                    return Err(format!("QueryContextMenu failed: {:?}", qhr));
+                }
+
+                let mut found = false;
+                let count = unsafe { GetMenuItemCount(hmenu) };
+                for i in 0..count {
+                    let id = unsafe { GetMenuItemID(hmenu, i) };
+                    if (1..=0x7FFF).contains(&id) {
+                        let offset = (id - 1) as usize;
+                        let mut buf = [0u8; 128];
+                        let ok = unsafe {
+                            cm.GetCommandString(
+                                offset,
+                                GCS_VERBA,
+                                None,
+                                windows::core::PSTR(buf.as_mut_ptr()),
+                                buf.len() as u32,
+                            )
+                            .is_ok()
+                        };
+                        if ok {
+                            let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+                            if String::from_utf8_lossy(&buf[..end]).eq_ignore_ascii_case("properties") {
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                let _ = unsafe { DestroyMenu(hmenu) };
+                Ok(found)
+            })
+            .expect("STA menu query should succeed")
+        };
+
+        assert!(
+            has_properties(NativeMenuTarget::Items {
+                parent_dir: base.clone(),
+                items: vec![file.clone()],
+            }),
+            "file context menu should expose properties verb"
+        );
+        assert!(
+            has_properties(NativeMenuTarget::DirectoryBackground(base.clone())),
+            "directory background context menu should expose properties verb"
+        );
+
+        let _ = fs::remove_dir_all(&base);
     }
 }
