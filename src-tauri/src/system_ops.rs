@@ -1,13 +1,16 @@
-use crate::models::{normalize_path_str, FileChecksumResult};
-use crc32fast::Hasher as Crc32Hasher;
+use crate::models::{normalize_path_str, ChecksumAlgorithm, FileChecksumResult};
 use flate2::read::GzDecoder;
 use md5::Md5;
+use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use walkdir::WalkDir;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -87,39 +90,129 @@ pub fn validate_archive_entries_list(entries_output: &str) -> Result<(), String>
     Ok(())
 }
 
-fn finalize_checksums(
-    path: String,
-    size: u64,
-    md5_hasher: Md5,
-    sha256_hasher: Sha256,
-    crc32_hasher: Crc32Hasher,
-    start: Instant,
-) -> FileChecksumResult {
-    FileChecksumResult {
-        path,
-        size,
-        md5: format!("{:x}", md5_hasher.finalize()),
-        sha256: format!("{:x}", sha256_hasher.finalize()),
-        crc32: format!("{:08x}", crc32_hasher.finalize()),
-        elapsed_ms: start.elapsed().as_millis() as u64,
+const CHECKSUM_PROGRESS_INTERVAL: Duration = Duration::from_millis(80);
+const CHECKSUM_CHUNK_SIZE: usize = 512 * 1024;
+
+/// 追蹤進行中的檔案雜湊計算任務，支援依 `task_id` 即時取消
+#[derive(Default)]
+pub struct ChecksumTaskRegistry {
+    tasks: Mutex<HashMap<String, Arc<AtomicBool>>>,
+}
+
+impl ChecksumTaskRegistry {
+    pub fn register(&self, task_id: &str) -> Arc<AtomicBool> {
+        let flag = Arc::new(AtomicBool::new(false));
+        self.tasks
+            .lock()
+            .insert(task_id.to_string(), Arc::clone(&flag));
+        flag
+    }
+
+    pub fn cancel(&self, task_id: &str) -> bool {
+        if let Some(flag) = self.tasks.lock().get(task_id) {
+            flag.store(true, Ordering::Relaxed);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn unregister(&self, task_id: &str) {
+        self.tasks.lock().remove(task_id);
     }
 }
 
-/// 計算檔案的 MD5、SHA-256 與 CRC32 雜湊值（用於右鍵選單「計算檔案校驗雜湊」）
-pub fn compute_file_checksums(raw_path: &str) -> Result<FileChecksumResult, String> {
-    compute_file_checksums_with_password(raw_path, None)
+pub struct ChecksumTaskGuard {
+    registry: Arc<ChecksumTaskRegistry>,
+    task_id: String,
 }
 
-pub fn compute_file_checksums_with_password(
+impl ChecksumTaskGuard {
+    pub fn new(registry: Arc<ChecksumTaskRegistry>, task_id: String) -> (Self, Arc<AtomicBool>) {
+        let flag = registry.register(&task_id);
+        (Self { registry, task_id }, flag)
+    }
+}
+
+impl Drop for ChecksumTaskGuard {
+    fn drop(&mut self) {
+        self.registry.unregister(&self.task_id);
+    }
+}
+
+enum ActiveHasher {
+    Sha256(Sha256),
+    Md5(Md5),
+}
+
+impl ActiveHasher {
+    fn new(algorithm: ChecksumAlgorithm) -> Self {
+        match algorithm {
+            ChecksumAlgorithm::Sha256 => Self::Sha256(Sha256::new()),
+            ChecksumAlgorithm::Md5 => Self::Md5(Md5::new()),
+        }
+    }
+
+    fn update(&mut self, data: &[u8]) {
+        match self {
+            Self::Sha256(h) => h.update(data),
+            Self::Md5(h) => h.update(data),
+        }
+    }
+
+    fn finalize_hex(self) -> String {
+        match self {
+            Self::Sha256(h) => format!("{:x}", h.finalize()),
+            Self::Md5(h) => format!("{:x}", h.finalize()),
+        }
+    }
+}
+
+fn metadata_modified_ms(meta: &fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 計算單一檔案的指定雜湊演算法（SHA-256 或 MD5），支援進度回呼與即時取消
+pub fn compute_file_checksum_with_progress<F>(
     raw_path: &str,
+    algorithm: ChecksumAlgorithm,
     password: Option<&str>,
-) -> Result<FileChecksumResult, String> {
+    cancel_flag: Option<&AtomicBool>,
+    mut on_progress: F,
+) -> Result<FileChecksumResult, String>
+where
+    F: FnMut(u64, u64),
+{
     let start = Instant::now();
+    let is_cancelled = || {
+        cancel_flag
+            .map(|flag| flag.load(Ordering::Relaxed))
+            .unwrap_or(false)
+    };
+
     if let Some((archive_path, inner_path)) =
         crate::archive_preview::parse_virtual_archive_path(raw_path)
     {
         if inner_path.is_empty() {
             return Err("Checksums can only be computed for files".to_string());
+        }
+        let modified_ms = fs::metadata(&archive_path)
+            .map(|m| metadata_modified_ms(&m))
+            .unwrap_or(0);
+        if is_cancelled() {
+            return Ok(FileChecksumResult {
+                path: raw_path.to_string(),
+                size: 0,
+                modified_ms,
+                algorithm,
+                digest: None,
+                cancelled: true,
+                elapsed_ms: start.elapsed().as_millis() as u64,
+            });
         }
         let entry = crate::archive_preview::read_archive_entry_bytes(
             &archive_path,
@@ -127,20 +220,41 @@ pub fn compute_file_checksums_with_password(
             Some(crate::archive_preview::HARD_MAX_ARCHIVE_ENTRY_BYTES),
             password,
         )?;
-        let mut md5_hasher = Md5::new();
-        let mut sha256_hasher = Sha256::new();
-        let mut crc32_hasher = Crc32Hasher::new();
-        md5_hasher.update(&entry.bytes);
-        sha256_hasher.update(&entry.bytes);
-        crc32_hasher.update(&entry.bytes);
-        return Ok(finalize_checksums(
-            raw_path.to_string(),
-            entry.size,
-            md5_hasher,
-            sha256_hasher,
-            crc32_hasher,
-            start,
-        ));
+        let total_bytes = entry.size;
+        let mut hasher = ActiveHasher::new(algorithm);
+        let mut processed_bytes: u64 = 0;
+        let mut last_emit = Instant::now();
+        on_progress(0, total_bytes);
+
+        for chunk in entry.bytes.chunks(CHECKSUM_CHUNK_SIZE) {
+            if is_cancelled() {
+                return Ok(FileChecksumResult {
+                    path: raw_path.to_string(),
+                    size: total_bytes,
+                    modified_ms,
+                    algorithm,
+                    digest: None,
+                    cancelled: true,
+                    elapsed_ms: start.elapsed().as_millis() as u64,
+                });
+            }
+            hasher.update(chunk);
+            processed_bytes += chunk.len() as u64;
+            if last_emit.elapsed() >= CHECKSUM_PROGRESS_INTERVAL {
+                on_progress(processed_bytes, total_bytes);
+                last_emit = Instant::now();
+            }
+        }
+        on_progress(total_bytes, total_bytes);
+        return Ok(FileChecksumResult {
+            path: raw_path.to_string(),
+            size: total_bytes,
+            modified_ms,
+            algorithm,
+            digest: Some(hasher.finalize_hex()),
+            cancelled: false,
+            elapsed_ms: start.elapsed().as_millis() as u64,
+        });
     }
 
     let path = PathBuf::from(raw_path);
@@ -149,31 +263,51 @@ pub fn compute_file_checksums_with_password(
     }
 
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
+    let total_bytes = meta.len();
+    let modified_ms = metadata_modified_ms(&meta);
+    let normalized_path = normalize_path_str(&path);
     let mut file = fs::File::open(&path).map_err(|e| e.to_string())?;
 
-    let mut md5_hasher = Md5::new();
-    let mut sha256_hasher = Sha256::new();
-    let mut crc32_hasher = Crc32Hasher::new();
+    let mut hasher = ActiveHasher::new(algorithm);
+    let mut buf = vec![0u8; CHECKSUM_CHUNK_SIZE];
+    let mut processed_bytes: u64 = 0;
+    let mut last_emit = Instant::now();
+    on_progress(0, total_bytes);
 
-    let mut buf = vec![0u8; 512 * 1024];
     loop {
+        if is_cancelled() {
+            return Ok(FileChecksumResult {
+                path: normalized_path,
+                size: total_bytes,
+                modified_ms,
+                algorithm,
+                digest: None,
+                cancelled: true,
+                elapsed_ms: start.elapsed().as_millis() as u64,
+            });
+        }
         let n = file.read(&mut buf).map_err(|e| e.to_string())?;
         if n == 0 {
             break;
         }
-        md5_hasher.update(&buf[..n]);
-        sha256_hasher.update(&buf[..n]);
-        crc32_hasher.update(&buf[..n]);
+        hasher.update(&buf[..n]);
+        processed_bytes += n as u64;
+        if last_emit.elapsed() >= CHECKSUM_PROGRESS_INTERVAL {
+            on_progress(processed_bytes, total_bytes);
+            last_emit = Instant::now();
+        }
     }
 
-    Ok(finalize_checksums(
-        normalize_path_str(&path),
-        meta.len(),
-        md5_hasher,
-        sha256_hasher,
-        crc32_hasher,
-        start,
-    ))
+    on_progress(processed_bytes, total_bytes);
+    Ok(FileChecksumResult {
+        path: normalized_path,
+        size: total_bytes,
+        modified_ms,
+        algorithm,
+        digest: Some(hasher.finalize_hex()),
+        cancelled: false,
+        elapsed_ms: start.elapsed().as_millis() as u64,
+    })
 }
 
 /// 跨平台使用系統預設程式開啟檔案或目錄（支援虛擬壓縮檔條目）
@@ -962,7 +1096,7 @@ mod tests {
     }
 
     #[test]
-    fn test_compute_file_checksums_for_virtual_archive_entry() {
+    fn test_compute_file_checksum_for_virtual_archive_entry() {
         let temp_root =
             std::env::temp_dir().join(format!("rfm_arch_hash_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&temp_root).unwrap();
@@ -981,15 +1115,85 @@ mod tests {
         }
 
         let virtual_path = format!("{}::sub/data.bin", normalize_path_str(&zip_path));
-        let err = compute_file_checksums_with_password(&virtual_path, None).unwrap_err();
+        let err = compute_file_checksum_with_progress(
+            &virtual_path,
+            ChecksumAlgorithm::Sha256,
+            None,
+            None,
+            |_, _| {},
+        )
+        .unwrap_err();
         assert!(err.starts_with(crate::archive_preview::ERR_ARCHIVE_PASSWORD_REQUIRED));
 
-        let res = compute_file_checksums_with_password(&virtual_path, Some("hash-pw")).unwrap();
-        assert_eq!(res.path, virtual_path);
+        let sha_res = compute_file_checksum_with_progress(
+            &virtual_path,
+            ChecksumAlgorithm::Sha256,
+            Some("hash-pw"),
+            None,
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(sha_res.path, virtual_path);
+        assert_eq!(sha_res.size, payload.len() as u64);
+        assert!(!sha_res.cancelled);
+        assert_eq!(sha_res.digest.as_deref().unwrap().len(), 64);
+
+        let md5_res = compute_file_checksum_with_progress(
+            &virtual_path,
+            ChecksumAlgorithm::Md5,
+            Some("hash-pw"),
+            None,
+            |_, _| {},
+        )
+        .unwrap();
+        assert!(!md5_res.cancelled);
+        assert_eq!(md5_res.digest.as_deref().unwrap().len(), 32);
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn test_compute_file_checksum_progress_and_cancel() {
+        let temp_root =
+            std::env::temp_dir().join(format!("rfm_file_hash_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_root).unwrap();
+
+        let file_path = temp_root.join("sample.bin");
+        let payload = vec![0xABu8; 1024 * 1024]; // 1 MiB
+        fs::write(&file_path, &payload).unwrap();
+
+        let mut progress_points = Vec::new();
+        let res = compute_file_checksum_with_progress(
+            &file_path.to_string_lossy(),
+            ChecksumAlgorithm::Sha256,
+            None,
+            None,
+            |done, total| progress_points.push((done, total)),
+        )
+        .unwrap();
+        assert!(!res.cancelled);
         assert_eq!(res.size, payload.len() as u64);
-        assert_eq!(res.sha256.len(), 64);
-        assert_eq!(res.md5.len(), 32);
-        assert_eq!(res.crc32.len(), 8);
+        assert_eq!(res.digest.as_deref().unwrap().len(), 64);
+        assert_eq!(progress_points.first(), Some(&(0, payload.len() as u64)));
+        assert_eq!(
+            progress_points.last(),
+            Some(&(payload.len() as u64, payload.len() as u64))
+        );
+
+        let registry = Arc::new(ChecksumTaskRegistry::default());
+        let (_guard, cancel_flag) =
+            ChecksumTaskGuard::new(Arc::clone(&registry), "task-cancel-test".to_string());
+        assert!(registry.cancel("task-cancel-test"));
+        let cancelled = compute_file_checksum_with_progress(
+            &file_path.to_string_lossy(),
+            ChecksumAlgorithm::Md5,
+            None,
+            Some(&cancel_flag),
+            |_, _| {},
+        )
+        .unwrap();
+        assert!(cancelled.cancelled);
+        assert!(cancelled.digest.is_none());
 
         let _ = fs::remove_dir_all(&temp_root);
     }

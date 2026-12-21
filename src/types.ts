@@ -152,13 +152,47 @@ export interface BatchRenameExecutionResult {
   undoPairs: [string, string][];
 }
 
+export type ChecksumAlgorithm = "sha256" | "md5";
+
 export interface FileChecksumResult {
   path: string;
   size: number;
-  md5: string;
-  sha256: string;
-  crc32: string;
+  modifiedMs: number;
+  algorithm: ChecksumAlgorithm;
+  digest: string | null;
+  cancelled: boolean;
   elapsedMs: number;
+}
+
+export interface ChecksumProgressEvent {
+  taskId: string;
+  path: string;
+  algorithm: ChecksumAlgorithm;
+  processedBytes: number;
+  totalBytes: number;
+  percent: number;
+}
+
+export interface CachedAlgorithmDigest {
+  digest: string;
+  elapsedMs: number;
+}
+
+export interface CachedFileChecksum {
+  path: string;
+  size: number;
+  modifiedMs: number;
+  sha256?: CachedAlgorithmDigest;
+  md5?: CachedAlgorithmDigest;
+}
+
+export interface ActiveChecksumTask {
+  taskId: string;
+  path: string;
+  algorithm: ChecksumAlgorithm;
+  processedBytes: number;
+  totalBytes: number;
+  percent: number;
 }
 
 export interface FilePreviewData {

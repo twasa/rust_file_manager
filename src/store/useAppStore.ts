@@ -1,5 +1,13 @@
 import { create } from "zustand";
-import { apiSaveConfigFile } from "../api";
+import {
+  apiCancelChecksum,
+  apiComputeChecksum,
+  apiSaveConfigFile,
+} from "../api";
+import {
+  makeChecksumTaskKey,
+  normalizeChecksumCacheKey,
+} from "../utils/checksumUtils";
 import {
   normalizeExtension,
   normalizeExtensionList,
@@ -7,11 +15,16 @@ import {
 import type { AppLanguage } from "../i18n/types";
 import type {
   AccentColor,
+  ActiveChecksumTask,
   ArchiveInspectorState,
+  CachedFileChecksum,
+  ChecksumAlgorithm,
+  ChecksumProgressEvent,
   ColorPresetId,
   ConflictStrategy,
   DetailsColumnWidths,
   DragPayload,
+  FileChecksumResult,
   FontSettings,
   KeybindingItem,
   LogFormat,
@@ -398,6 +411,8 @@ interface AppStoreState {
   activePane: PaneId;
   archiveInspector: ArchiveInspectorState | null;
   archivePasswords: Record<string, string>;
+  checksumCache: Record<string, CachedFileChecksum>;
+  activeChecksumTasks: Record<string, ActiveChecksumTask>;
   dismissedArchivePath: string | null;
   showHiddenFiles: boolean;
   showPreviewPanel: boolean;
@@ -476,6 +491,16 @@ interface AppStoreState {
   closeArchiveInspector: (options?: { rememberDismissal?: boolean }) => void;
   setArchivePassword: (archivePath: string, password: string) => void;
   clearArchivePassword: (archivePath: string) => void;
+  computeFileChecksum: (
+    path: string,
+    algorithm: ChecksumAlgorithm,
+    password?: string
+  ) => Promise<FileChecksumResult | null>;
+  updateChecksumProgress: (event: ChecksumProgressEvent) => void;
+  cancelFileChecksum: (
+    path: string,
+    algorithm: ChecksumAlgorithm
+  ) => Promise<void>;
   addTab: (pane: PaneId, path?: string, color?: string, forceNew?: boolean) => void;
   closeTab: (pane: PaneId, tabId: string) => void;
   closeOtherTabs: (pane: PaneId, keepTabId: string) => void;
@@ -516,6 +541,8 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   activePane: "left",
   archiveInspector: null,
   archivePasswords: {},
+  checksumCache: {},
+  activeChecksumTasks: {},
   dismissedArchivePath: null,
   showHiddenFiles: false,
   showPreviewPanel: true,
@@ -977,6 +1004,123 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           delete next[key];
           return { archivePasswords: next };
         }),
+
+      computeFileChecksum: async (path, algorithm, password) => {
+        const taskKey = makeChecksumTaskKey(path, algorithm);
+        const existingTask = get().activeChecksumTasks[taskKey];
+        if (existingTask) {
+          return null;
+        }
+        const taskId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+        set((state) => ({
+          activeChecksumTasks: {
+            ...state.activeChecksumTasks,
+            [taskKey]: {
+              taskId,
+              path,
+              algorithm,
+              processedBytes: 0,
+              totalBytes: 0,
+              percent: 0,
+            },
+          },
+        }));
+
+        try {
+          const res = await apiComputeChecksum(path, algorithm, taskId, password);
+          set((state) => {
+            const nextTasks = { ...state.activeChecksumTasks };
+            if (nextTasks[taskKey]?.taskId === taskId) {
+              delete nextTasks[taskKey];
+            }
+            if (res.cancelled || !res.digest) {
+              return { activeChecksumTasks: nextTasks };
+            }
+            const cacheKey = normalizeChecksumCacheKey(path);
+            const prev = state.checksumCache[cacheKey];
+            const isSameFile =
+              prev &&
+              prev.size === res.size &&
+              (prev.modifiedMs === 0 ||
+                res.modifiedMs === 0 ||
+                prev.modifiedMs === res.modifiedMs);
+            const nextEntry: CachedFileChecksum = isSameFile
+              ? {
+                  ...prev,
+                  size: res.size,
+                  modifiedMs: res.modifiedMs || prev.modifiedMs,
+                  [algorithm]: {
+                    digest: res.digest,
+                    elapsedMs: res.elapsedMs,
+                  },
+                }
+              : {
+                  path: res.path,
+                  size: res.size,
+                  modifiedMs: res.modifiedMs,
+                  [algorithm]: {
+                    digest: res.digest,
+                    elapsedMs: res.elapsedMs,
+                  },
+                };
+            return {
+              activeChecksumTasks: nextTasks,
+              checksumCache: {
+                ...state.checksumCache,
+                [cacheKey]: nextEntry,
+              },
+            };
+          });
+          return res;
+        } catch (err) {
+          set((state) => {
+            const nextTasks = { ...state.activeChecksumTasks };
+            if (nextTasks[taskKey]?.taskId === taskId) {
+              delete nextTasks[taskKey];
+            }
+            return { activeChecksumTasks: nextTasks };
+          });
+          throw err;
+        }
+      },
+
+      updateChecksumProgress: (event) =>
+        set((state) => {
+          const taskKey = makeChecksumTaskKey(event.path, event.algorithm);
+          const current = state.activeChecksumTasks[taskKey];
+          if (!current || current.taskId !== event.taskId) {
+            return state;
+          }
+          return {
+            activeChecksumTasks: {
+              ...state.activeChecksumTasks,
+              [taskKey]: {
+                ...current,
+                processedBytes: event.processedBytes,
+                totalBytes: event.totalBytes,
+                percent: event.percent,
+              },
+            },
+          };
+        }),
+
+      cancelFileChecksum: async (path, algorithm) => {
+        const taskKey = makeChecksumTaskKey(path, algorithm);
+        const current = get().activeChecksumTasks[taskKey];
+        if (!current) return;
+        set((state) => {
+          const nextTasks = { ...state.activeChecksumTasks };
+          if (nextTasks[taskKey]?.taskId === current.taskId) {
+            delete nextTasks[taskKey];
+          }
+          return { activeChecksumTasks: nextTasks };
+        });
+        await apiCancelChecksum(current.taskId);
+      },
 
       addTab: (pane, path, color = "none", forceNew = false) =>
         set((state) => {

@@ -6,6 +6,8 @@ import type {
   BatchRenameExecutionResult,
   BatchRenamePreviewItem,
   BatchRenameRule,
+  ChecksumAlgorithm,
+  ChecksumProgressEvent,
   ConflictStrategy,
   DirStats,
   DirectoryListing,
@@ -262,13 +264,26 @@ export async function apiUndoBatchRename(
 
 export async function apiComputeChecksum(
   path: string,
+  algorithm: ChecksumAlgorithm,
+  taskId?: string,
   password?: string
 ): Promise<FileChecksumResult> {
   return invoke<FileChecksumResult>("cmd_compute_checksum", {
     path,
+    algorithm,
+    taskId: taskId ?? null,
     password: password ?? null,
   });
 }
+
+export async function apiCancelChecksum(taskId: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  return invoke<boolean>("cmd_cancel_checksum", { taskId });
+}
+
+export type { ChecksumProgressEvent };
 
 export async function apiOpenItem(
   path: string,

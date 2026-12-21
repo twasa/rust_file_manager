@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState } from "react";
 import {
   X,
   Info,
@@ -15,7 +15,6 @@ import {
 import {
   apiCalculateDirStats,
   apiCalculateMultiItemStats,
-  apiComputeChecksum,
   apiGetItemDetailedInfo,
   apiOpenItem,
   apiOpenTerminal,
@@ -23,8 +22,9 @@ import {
 } from "../api";
 import { useTranslation } from "../i18n";
 import { formatBytes, formatDateTime } from "../utils/formatters";
+import { ChecksumSection } from "./ChecksumSection";
 import { FileEntryIcon } from "./FileEntryIcon";
-import type { DirStats, FileChecksumResult, ItemDetailedInfo } from "../types";
+import type { DirStats, ItemDetailedInfo } from "../types";
 
 interface DetailsModalProps {
   visible: boolean;
@@ -50,8 +50,6 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
   const [dirStats, setDirStats] = useState<DirStats | null>(null);
 
   const [activeTab, setActiveTab] = useState<"general" | "checksum">("general");
-  const [checksum, setChecksum] = useState<FileChecksumResult | null>(null);
-  const [calculatingChecksum, setCalculatingChecksum] = useState(false);
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -62,7 +60,6 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
     if (!visible || targetPaths.length === 0) {
       setItemInfo(null);
       setDirStats(null);
-      setChecksum(null);
       setErrorMsg(null);
       setActiveTab("general");
       return;
@@ -117,31 +114,6 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
       isCancelled = true;
     };
   }, [visible, targetPaths, isMulti, singlePath]);
-
-  const handleComputeChecksum = useCallback(async () => {
-    if (!singlePath || itemInfo?.isDir) return;
-    setCalculatingChecksum(true);
-    try {
-      const res = await apiComputeChecksum(singlePath);
-      setChecksum(res);
-    } catch (err) {
-      onNotify(format(t.toasts.checksumFailed, { error: String(err) }));
-    } finally {
-      setCalculatingChecksum(false);
-    }
-  }, [singlePath, itemInfo?.isDir, onNotify, format, t]);
-
-  useEffect(() => {
-    if (
-      activeTab === "checksum" &&
-      !checksum &&
-      !calculatingChecksum &&
-      itemInfo &&
-      !itemInfo.isDir
-    ) {
-      handleComputeChecksum();
-    }
-  }, [activeTab, checksum, calculatingChecksum, itemInfo, handleComputeChecksum]);
 
   useEffect(() => {
     if (!visible) return;
@@ -607,132 +579,16 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                 <span className="text-slate-300 font-medium text-[11.5px]">
                   {t.detailsModal.checksumHeader}
                 </span>
-                <button
-                  type="button"
-                  disabled={calculatingChecksum}
-                  onClick={handleComputeChecksum}
-                  className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] disabled:opacity-40"
-                >
-                  {calculatingChecksum ? (
-                    <Loader2 size={12} className="animate-spin text-accent-400" />
-                  ) : (
-                    <Hash size={12} />
-                  )}
-                  <span>
-                    {calculatingChecksum
-                      ? t.detailsModal.calculating
-                      : t.detailsModal.recalculate}
-                  </span>
-                </button>
               </div>
 
-              {calculatingChecksum ? (
-                <div className="py-10 flex flex-col items-center justify-center gap-2 text-slate-400">
-                  <Loader2
-                    size={24}
-                    className="animate-spin text-emerald-400"
-                  />
-                  <span>{t.detailsModal.calculatingChecksums}</span>
-                </div>
-              ) : checksum ? (
-                <div className="space-y-2.5">
-                  <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-emerald-400">
-                        SHA-256
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyToClipboard(checksum.sha256, "sha256")
-                        }
-                        className="flex items-center gap-1 text-[10.5px] text-slate-400 hover:text-white"
-                      >
-                        {copiedField === "sha256" ? (
-                          <>
-                            <Check size={11} className="text-emerald-400" />
-                            <span className="text-emerald-400">
-                              {t.common.copied}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={11} />
-                            <span>{t.common.copy}</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    <div className="font-mono text-[11px] text-slate-200 break-all select-text">
-                      {checksum.sha256}
-                    </div>
-                  </div>
-
-                  <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-accent-400">MD5</span>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(checksum.md5, "md5")}
-                        className="flex items-center gap-1 text-[10.5px] text-slate-400 hover:text-white"
-                      >
-                        {copiedField === "md5" ? (
-                          <>
-                            <Check size={11} className="text-emerald-400" />
-                            <span className="text-emerald-400">
-                              {t.common.copied}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={11} />
-                            <span>{t.common.copy}</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    <div className="font-mono text-[11px] text-slate-200 break-all select-text">
-                      {checksum.md5}
-                    </div>
-                  </div>
-
-                  <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-amber-400">
-                        CRC32
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(checksum.crc32, "crc32")}
-                        className="flex items-center gap-1 text-[10.5px] text-slate-400 hover:text-white"
-                      >
-                        {copiedField === "crc32" ? (
-                          <>
-                            <Check size={11} className="text-emerald-400" />
-                            <span className="text-emerald-400">
-                              {t.common.copied}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={11} />
-                            <span>{t.common.copy}</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    <div className="font-mono text-[11px] text-slate-200 break-all select-text">
-                      {checksum.crc32.toUpperCase()}
-                    </div>
-                  </div>
-
-                  <div className="text-[10.5px] text-slate-500 text-right">
-                    {format(t.detailsModal.elapsedTime, {
-                      ms: checksum.elapsedMs,
-                    })}
-                  </div>
-                </div>
-              ) : null}
+              {singlePath && itemInfo && !itemInfo.isDir && (
+                <ChecksumSection
+                  filePath={singlePath}
+                  fileSize={itemInfo.size}
+                  modifiedMs={itemInfo.modifiedMs}
+                  onNotify={onNotify}
+                />
+              )}
             </div>
           )}
         </div>

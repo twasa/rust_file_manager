@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback, useSyncExternalStore } from "react";
 import {
-  Hash,
   ExternalLink,
   Terminal,
   CopyCheck,
@@ -16,7 +15,6 @@ import {
   Ban,
 } from "lucide-react";
 import {
-  apiComputeChecksum,
   apiOpenItem,
   apiOpenTerminal,
   apiPrepareArchivePreview,
@@ -37,6 +35,7 @@ import type { PreviewNavigationAction } from "../plugins/types";
 import "../plugins/builtin";
 import { CodePreviewComponent } from "../plugins/builtin/CodePreviewPlugin";
 import { ArchivePasswordPrompt } from "./ArchivePasswordPrompt";
+import { ChecksumSection } from "./ChecksumSection";
 import { FileEntryIcon } from "./FileEntryIcon";
 import {
   classifyArchivePasswordError,
@@ -45,7 +44,6 @@ import {
   putLruCache,
 } from "../../plugins/archive-images/archiveImageUtils";
 import type {
-  FileChecksumResult,
   FileEntry,
   FilePreviewData,
 } from "../types";
@@ -98,8 +96,6 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   const [archiveContentUrl, setArchiveContentUrl] = useState<string | null>(null);
   const [archiveContentLoading, setArchiveContentLoading] = useState(false);
   const [archiveContentError, setArchiveContentError] = useState<string | null>(null);
-  const [checksum, setChecksum] = useState<FileChecksumResult | null>(null);
-  const [loadingHash, setLoadingHash] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [forceLoadExceeded, setForceLoadExceeded] = useState(false);
   const [manualTextPreview, setManualTextPreview] = useState(false);
@@ -144,7 +140,6 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   ]);
 
   useEffect(() => {
-    setChecksum(null);
     setForceLoadExceeded(false);
     setManualTextPreview(false);
     setPreview(null);
@@ -369,27 +364,6 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
       }
     }
   }, [singleEntry, isVirtualArchiveFile, savedArchivePassword, onNotify]);
-
-  const handleComputeChecksum = async () => {
-    if (!singleEntry) return;
-    setLoadingHash(true);
-    try {
-      const res =
-        isVirtualArchiveFile && savedArchivePassword !== undefined
-          ? await apiComputeChecksum(singleEntry.path, savedArchivePassword)
-          : await apiComputeChecksum(singleEntry.path);
-      setChecksum(res);
-    } catch (err) {
-      const msg = String(err);
-      if (isVirtualArchiveFile && classifyArchivePasswordError(msg)) {
-        setArchiveContentError(msg);
-      } else {
-        onNotify(format(t.toasts.checksumFailed, { error: msg }));
-      }
-    } finally {
-      setLoadingHash(false);
-    }
-  };
 
   const handleMouseDownResize = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -645,40 +619,18 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
 
             {singleEntry.kind !== "directory" && (
               <div className="pt-1">
-                {!checksum ? (
-                  <button
-                    type="button"
-                    disabled={loadingHash}
-                    onClick={handleComputeChecksum}
-                    className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px]"
-                  >
-                    <Hash size={12} />
-                    <span>
-                      {loadingHash
-                        ? t.preview.computingHash
-                        : t.preview.computeHashBtn}
-                    </span>
-                  </button>
-                ) : (
-                  <div className="p-2 rounded bg-slate-950 border border-slate-800 space-y-1 font-mono text-[10px]">
-                    <div className="text-emerald-400 font-sans font-medium flex justify-between">
-                      <span>{t.preview.fileChecksums}</span>
-                      <span>{checksum.elapsedMs} ms</span>
-                    </div>
-                    <div className="break-all text-slate-300">
-                      <span className="text-slate-400">CRC32: </span>
-                      {checksum.crc32}
-                    </div>
-                    <div className="break-all text-slate-300">
-                      <span className="text-slate-400">MD5: </span>
-                      {checksum.md5}
-                    </div>
-                    <div className="break-all text-slate-300">
-                      <span className="text-slate-400">SHA256: </span>
-                      {checksum.sha256}
-                    </div>
-                  </div>
-                )}
+                <ChecksumSection
+                  filePath={singleEntry.path}
+                  fileSize={singleEntry.size}
+                  modifiedMs={singleEntry.modifiedMs}
+                  password={
+                    isVirtualArchiveFile ? savedArchivePassword : undefined
+                  }
+                  isVirtualArchiveFile={isVirtualArchiveFile}
+                  compact
+                  onNotify={onNotify}
+                  onArchivePasswordError={setArchiveContentError}
+                />
               </div>
             )}
           </div>

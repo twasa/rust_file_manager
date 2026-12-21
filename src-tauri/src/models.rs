@@ -297,16 +297,37 @@ pub struct BatchRenameExecutionResult {
     pub undo_pairs: Vec<(String, String)>, // (new_path, old_path)
 }
 
-/// 檔案雜湊與詳細屬性資訊
+/// 支援的檔案雜湊演算法
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChecksumAlgorithm {
+    Sha256,
+    Md5,
+}
+
+/// 檔案雜湊計算結果（單一演算法，支援取消與快取驗證）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChecksumResult {
     pub path: String,
     pub size: u64,
-    pub md5: String,
-    pub sha256: String,
-    pub crc32: String,
+    pub modified_ms: u64,
+    pub algorithm: ChecksumAlgorithm,
+    pub digest: Option<String>,
+    pub cancelled: bool,
     pub elapsed_ms: u64,
+}
+
+/// 檔案雜湊計算進度事件
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChecksumProgressEvent {
+    pub task_id: String,
+    pub path: String,
+    pub algorithm: ChecksumAlgorithm,
+    pub processed_bytes: u64,
+    pub total_bytes: u64,
+    pub percent: f64,
 }
 
 /// 檔案內容預覽結果

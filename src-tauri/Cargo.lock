@@ -3523,7 +3523,6 @@ name = "rust-file-manager"
 version = "0.18.0"
 dependencies = [
  "chrono",
- "crc32fast",
  "dirs 5.0.1",
  "flate2",
  "lru",

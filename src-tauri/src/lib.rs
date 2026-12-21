@@ -32,9 +32,9 @@ use logger::{
 };
 use models::{
     normalize_path_str, BatchRenameExecutionResult, BatchRenamePreviewItem, BatchRenameRule,
-    ConflictStrategy, DirStats, DirectoryListing, FileChecksumResult, FileChunkData,
-    FilePreviewData, ItemDetailedInfo, QueueRetentionPolicy, SystemLocations,
-    TransferConflictItem, TransferJobSnapshot, TransferJobType,
+    ChecksumAlgorithm, ChecksumProgressEvent, ConflictStrategy, DirStats, DirectoryListing,
+    FileChecksumResult, FileChunkData, FilePreviewData, ItemDetailedInfo, QueueRetentionPolicy,
+    SystemLocations, TransferConflictItem, TransferJobSnapshot, TransferJobType,
 };
 use native_context_menu::{
     handle_tauri_menu_event, show_native_context_menu, supports_native_context_menu,
@@ -46,11 +46,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use system_ops::{
-    compress_items_to_zip, compute_file_checksums_with_password,
+    compress_items_to_zip, compute_file_checksum_with_progress,
     extract_archive_to_dir_with_password, open_terminal_in_dir,
     open_with_system_default_with_password, reveal_in_os_shell, validate_safe_entry_name,
+    ChecksumTaskGuard, ChecksumTaskRegistry,
 };
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 pub struct AppState {
     pub cache: Arc<FsCacheState>,
@@ -58,6 +59,7 @@ pub struct AppState {
     pub logger: Arc<AppLogger>,
     pub external_plugins: Arc<ExternalPluginManager>,
     pub archive_sessions: Arc<ArchivePreviewSessionStore>,
+    pub checksum_tasks: Arc<ChecksumTaskRegistry>,
 }
 
 #[tauri::command]
@@ -352,16 +354,50 @@ fn cmd_undo_batch_rename(
 
 #[tauri::command]
 async fn cmd_compute_checksum(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     path: String,
+    algorithm: ChecksumAlgorithm,
+    task_id: Option<String>,
     password: Option<String>,
 ) -> Result<FileChecksumResult, String> {
     let sessions = Arc::clone(&state.archive_sessions);
+    let registry = Arc::clone(&state.checksum_tasks);
+    let effective_task_id = task_id
+        .filter(|id| !id.trim().is_empty())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let emit_task_id = effective_task_id.clone();
+    let emit_path = path.clone();
+
     tokio::task::spawn_blocking(move || {
+        let (_guard, cancel_flag) = ChecksumTaskGuard::new(registry, effective_task_id);
         let effective_pw = parse_virtual_archive_path(&path)
             .and_then(|(arch, _)| sessions.resolve_password(&arch, password.as_deref()));
         let pw_ref = effective_pw.as_deref().or(password.as_deref());
-        let res = compute_file_checksums_with_password(&path, pw_ref)?;
+        let res = compute_file_checksum_with_progress(
+            &path,
+            algorithm,
+            pw_ref,
+            Some(&cancel_flag),
+            |processed_bytes, total_bytes| {
+                let percent = if total_bytes == 0 {
+                    100.0
+                } else {
+                    ((processed_bytes as f64 / total_bytes as f64) * 100.0).min(100.0)
+                };
+                let _ = app.emit(
+                    "checksum-progress",
+                    ChecksumProgressEvent {
+                        task_id: emit_task_id.clone(),
+                        path: emit_path.clone(),
+                        algorithm,
+                        processed_bytes,
+                        total_bytes,
+                        percent,
+                    },
+                );
+            },
+        )?;
         if let Some((arch, _)) = parse_virtual_archive_path(&path) {
             sessions.remember_password(&arch, pw_ref);
         }
@@ -369,6 +405,11 @@ async fn cmd_compute_checksum(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn cmd_cancel_checksum(state: State<'_, AppState>, task_id: String) -> bool {
+    state.checksum_tasks.cancel(&task_id)
 }
 
 #[tauri::command]
@@ -997,6 +1038,7 @@ pub fn run() {
     let protocol_plugins = Arc::clone(&external_plugins);
     let archive_sessions = ArchivePreviewSessionStore::new();
     let protocol_archive_sessions = Arc::clone(&archive_sessions);
+    let checksum_tasks = Arc::new(ChecksumTaskRegistry::default());
 
     tauri::Builder::default()
         .plugin(tauri_plugin_drag::init())
@@ -1067,6 +1109,7 @@ pub fn run() {
             logger: Arc::clone(&logger),
             external_plugins: Arc::clone(&external_plugins),
             archive_sessions: Arc::clone(&archive_sessions),
+            checksum_tasks: Arc::clone(&checksum_tasks),
         })
         .setup(move |app| {
             let state = app.state::<AppState>();
@@ -1103,6 +1146,7 @@ pub fn run() {
             cmd_execute_batch_rename,
             cmd_undo_batch_rename,
             cmd_compute_checksum,
+            cmd_cancel_checksum,
             cmd_open_item,
             cmd_open_terminal,
             cmd_reveal_in_shell,

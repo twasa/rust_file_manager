@@ -226,6 +226,18 @@ export interface Translations {
     copyPathTooltip: string;
     computingHash: string;
     computeHashBtn: string;
+    computeSha256Btn: string;
+    computeMd5Btn: string;
+    computingAlgo: string;
+    cancelHashBtn: string;
+    recalculateHashTooltip: string;
+    verifyHashPlaceholder: string;
+    verifyHashClearTooltip: string;
+    verifyHashMatch: string;
+    verifyHashMismatch: string;
+    verifyHashMissing: string;
+    verifyHashComputeNow: string;
+    verifyHashInvalid: string;
     fileChecksums: string;
     doubleClickToEnter: string;
     sizeExceededTitle: string;
