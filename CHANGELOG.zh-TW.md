@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-21
+
 ### Added
 - **檔案雜湊計算體驗重構（按需 SHA-256 / MD5、跨分頁快取、進度取消與目標比對）** (`src-tauri/src/system_ops.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/models.rs`, `src/store/useAppStore.ts`, `src/components/ChecksumSection.tsx`, `src/components/PreviewPanel.tsx`, `src/components/DetailsModal.tsx`, `src/utils/checksumUtils.ts`):
   - 移除較少使用的 CRC32，將原本一次算三種改為獨立的 **SHA-256** 與 **MD5** 按鈕（按哪個算哪個），單算一種演算法時大幅減少 CPU 計算負擔。
