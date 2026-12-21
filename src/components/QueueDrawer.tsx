@@ -12,12 +12,69 @@ import {
   Maximize2,
   X,
   GripHorizontal,
+  Folder,
+  File as FileIcon,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { apiControlTransferJob } from "../api";
 import { useAppStore } from "../store/useAppStore";
 import { useTranslation } from "../i18n";
 import { formatBytes } from "../utils/formatters";
-import type { TransferJobSnapshot } from "../types";
+import type { TransferJobSnapshot, TransferSourceItem } from "../types";
+
+function normalizeDisplayPath(raw: string): string {
+  return raw.replace(/\\/g, "/");
+}
+
+function extractBaseName(raw: string): string {
+  const normalized = normalizeDisplayPath(raw).replace(/\/+$/, "");
+  const idx = normalized.lastIndexOf("/");
+  return idx >= 0 ? normalized.slice(idx + 1) : normalized;
+}
+
+function extractParentDir(raw: string): string {
+  const normalized = normalizeDisplayPath(raw).replace(/\/+$/, "");
+  const idx = normalized.lastIndexOf("/");
+  if (idx < 0) return "";
+  if (idx === 0) return "/";
+  return normalized.slice(0, idx);
+}
+
+function resolveSourceItems(job: TransferJobSnapshot): TransferSourceItem[] {
+  if (job.sourceItems && job.sourceItems.length > 0) {
+    return job.sourceItems;
+  }
+  return job.sources.map((src) => ({
+    path: normalizeDisplayPath(src),
+    name: extractBaseName(src),
+    isDir: false,
+  }));
+}
+
+function summarizeSourcePath(items: TransferSourceItem[]): string {
+  if (items.length === 0) return "";
+  if (items.length === 1) return items[0].path;
+  const parents = new Set(items.map((item) => extractParentDir(item.path)));
+  if (parents.size === 1) {
+    const commonParent = Array.from(parents)[0];
+    if (commonParent) return commonParent;
+  }
+  return items[0].path;
+}
+
+function formatJobTime(timestampMs: number): string {
+  if (!Number.isFinite(timestampMs) || timestampMs <= 0) return "";
+  const d = new Date(timestampMs);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
 
 export const QueueDrawer: React.FC = () => {
   const { t, format } = useTranslation();
@@ -29,6 +86,7 @@ export const QueueDrawer: React.FC = () => {
 
   const [minimized, setMinimized] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({});
   const [autoHideCountdown, setAutoHideCountdown] = useState<number | null>(
     null
   );
@@ -261,7 +319,7 @@ export const QueueDrawer: React.FC = () => {
           hadActiveJobsRef.current = false;
         }
       }}
-      className="fixed z-40 w-[390px] max-w-[92vw] max-h-[340px] rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-700/90 shadow-2xl flex flex-col overflow-hidden select-none"
+      className="fixed z-40 w-[440px] max-w-[92vw] max-h-[420px] rounded-xl bg-slate-900/95 backdrop-blur-md border border-slate-700/90 shadow-2xl flex flex-col overflow-hidden select-none"
     >
       <div
         onMouseDown={startDrag}
@@ -335,21 +393,30 @@ export const QueueDrawer: React.FC = () => {
                   )
                 : 0;
 
+            const sourceItems = resolveSourceItems(job);
+            const firstItem = sourceItems[0];
+            const sourcePathSummary = summarizeSourcePath(sourceItems);
+            const isExpanded = Boolean(expandedJobs[job.id]);
+            const timeLabel = formatJobTime(job.createdAtMs);
+            const destPath = job.destination
+              ? normalizeDisplayPath(job.destination)
+              : null;
+
             return (
               <div
                 key={job.id}
+                data-queue-job-id={job.id}
                 className="p-2.5 rounded-lg bg-slate-950/85 border border-slate-800/90 flex flex-col gap-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                     {renderJobTypeBadge(job)}
                     {renderStrategyBadge(job)}
-                    <span className="text-slate-200 font-medium truncate text-[11px]">
-                      {format(t.queue.itemsBrief, {
-                        count: job.sources.length,
-                      })}{" "}
-                      {job.destination ? `→ ${job.destination}` : ""}
-                    </span>
+                    {timeLabel && (
+                      <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                        {timeLabel}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -393,6 +460,126 @@ export const QueueDrawer: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {firstItem && (
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {firstItem.isDir ? (
+                        <Folder
+                          size={12}
+                          className="text-amber-400 shrink-0"
+                        />
+                      ) : (
+                        <FileIcon
+                          size={12}
+                          className="text-slate-400 shrink-0"
+                        />
+                      )}
+                      {sourceItems.length === 1 && (
+                        <span className="px-1 py-0.2 rounded bg-slate-800/90 text-slate-400 text-[9px] shrink-0">
+                          {firstItem.isDir
+                            ? t.queue.kindFolder
+                            : t.queue.kindFile}
+                        </span>
+                      )}
+                      <span
+                        className="text-slate-100 font-medium truncate text-[11px] select-text"
+                        title={firstItem.name}
+                      >
+                        {sourceItems.length === 1
+                          ? firstItem.name
+                          : format(t.queue.itemAndMore, {
+                              name: firstItem.name,
+                              count: sourceItems.length,
+                              more: sourceItems.length - 1,
+                            })}
+                      </span>
+                    </div>
+
+                    {sourceItems.length > 1 && (
+                      <button
+                        type="button"
+                        data-queue-toggle-items={job.id}
+                        onClick={() =>
+                          setExpandedJobs((prev) => ({
+                            ...prev,
+                            [job.id]: !prev[job.id],
+                          }))
+                        }
+                        className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-[10px] shrink-0"
+                      >
+                        <span>
+                          {isExpanded
+                            ? t.queue.collapseItems
+                            : format(t.queue.expandItems, {
+                                count: sourceItems.length,
+                              })}
+                        </span>
+                        {isExpanded ? (
+                          <ChevronUp size={11} />
+                        ) : (
+                          <ChevronDown size={11} />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-0.5 text-[10px] font-mono bg-slate-900/70 rounded px-2 py-1 border border-slate-800/70">
+                  {sourcePathSummary && (
+                    <div
+                      className="flex items-center gap-1.5 min-w-0 text-slate-300"
+                      title={sourcePathSummary}
+                    >
+                      <span className="text-slate-500 font-sans shrink-0">
+                        {t.queue.sourceLabel}:
+                      </span>
+                      <span className="truncate select-text">
+                        {sourcePathSummary}
+                      </span>
+                    </div>
+                  )}
+                  {destPath && (
+                    <div
+                      className="flex items-center gap-1.5 min-w-0 text-accent-300"
+                      title={destPath}
+                    >
+                      <span className="text-slate-500 font-sans shrink-0 inline-flex items-center gap-0.5">
+                        <ArrowRight size={10} />
+                        {t.queue.destinationLabel}:
+                      </span>
+                      <span className="truncate select-text">{destPath}</span>
+                    </div>
+                  )}
+                </div>
+
+                {isExpanded && sourceItems.length > 1 && (
+                  <div
+                    data-queue-items-list={job.id}
+                    className="max-h-28 overflow-y-auto rounded bg-slate-900/90 border border-slate-800 px-2 py-1 space-y-1 text-[10px] font-mono"
+                  >
+                    {sourceItems.map((item) => (
+                      <div
+                        key={item.path}
+                        className="flex items-center gap-1.5 min-w-0 text-slate-300"
+                        title={item.path}
+                      >
+                        {item.isDir ? (
+                          <Folder
+                            size={11}
+                            className="text-amber-400 shrink-0"
+                          />
+                        ) : (
+                          <FileIcon
+                            size={11}
+                            className="text-slate-400 shrink-0"
+                          />
+                        )}
+                        <span className="truncate select-text">{item.path}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
                   <div

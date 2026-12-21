@@ -85,10 +85,17 @@ export type JobStatus =
   | "cancelled"
   | "failed";
 
+export interface TransferSourceItem {
+  path: string;
+  name: string;
+  isDir: boolean;
+}
+
 export interface TransferJobSnapshot {
   id: string;
   jobType: TransferJobType;
   sources: string[];
+  sourceItems?: TransferSourceItem[];
   destination: string | null;
   conflictStrategy: ConflictStrategy;
   status: JobStatus;
@@ -102,6 +109,7 @@ export interface TransferJobSnapshot {
   currentFile: string;
   speedBytesPerSec: number;
   createdAtMs: number;
+  completedAtMs?: number | null;
   errorMessage: string | null;
 }
 

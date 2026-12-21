@@ -317,6 +317,13 @@ export interface Translations {
     typeTrash: string;
     typeDelete: string;
     itemsBrief: string;
+    itemAndMore: string;
+    sourceLabel: string;
+    destinationLabel: string;
+    kindFile: string;
+    kindFolder: string;
+    expandItems: string;
+    collapseItems: string;
     pauseTooltip: string;
     resumeTooltip: string;
     cancelTooltip: string;
