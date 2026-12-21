@@ -259,9 +259,14 @@ export const FilePane: React.FC<FilePaneProps> = ({
     []
   );
 
+  const lastRefreshVersionRef = useRef(refreshVersion);
+
   useEffect(() => {
     if (activeTab?.path) {
-      loadDirectory(activeTab.path, false);
+      const isExplicitRefresh =
+        lastRefreshVersionRef.current !== refreshVersion;
+      lastRefreshVersionRef.current = refreshVersion;
+      loadDirectory(activeTab.path, isExplicitRefresh);
     }
   }, [activeTab?.path, refreshVersion, loadDirectory]);
 

@@ -84,6 +84,7 @@ import { SettingsModal } from "./components/SettingsModal";
 import { ConflictDialogModal } from "./components/ConflictDialogModal";
 import { DeleteConfirmModal } from "./components/DeleteConfirmModal";
 import { DetailsModal } from "./components/DetailsModal";
+import { doesDirChangeAffectPanes } from "./utils/dirWatchMatch";
 import type {
   FileEntry,
   PaneId,
@@ -387,6 +388,7 @@ export const App: React.FC = () => {
     }, DRIVES_POLL_INTERVAL_MS);
 
     let unlistenFn: (() => void) | null = null;
+    let unlistenFsFn: (() => void) | null = null;
     const announcedCompletedIds = new Set<string>();
     if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
       listen<TransferJobSnapshot[]>("queue://updated", (event) => {
@@ -416,6 +418,28 @@ export const App: React.FC = () => {
           unlistenFn = fn;
         })
         .catch(console.error);
+
+      listen<{ paths: string[] }>("fs://dir-changed", (event) => {
+        const changedPaths = event.payload?.paths ?? [];
+        if (changedPaths.length === 0) return;
+        const st = useAppStore.getState();
+        const openDirs: string[] = [];
+        const leftTab = st.panes.left.tabs.find(
+          (tab) => tab.id === st.panes.left.activeTabId
+        );
+        if (leftTab?.path) openDirs.push(leftTab.path);
+        const rightTab = st.panes.right.tabs.find(
+          (tab) => tab.id === st.panes.right.activeTabId
+        );
+        if (rightTab?.path) openDirs.push(rightTab.path);
+        if (doesDirChangeAffectPanes(changedPaths, openDirs)) {
+          triggerRefresh();
+        }
+      })
+        .then((fn) => {
+          unlistenFsFn = fn;
+        })
+        .catch(console.error);
     }
 
     return () => {
@@ -423,6 +447,7 @@ export const App: React.FC = () => {
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
       window.clearInterval(drivesTimer);
       if (unlistenFn) unlistenFn();
+      if (unlistenFsFn) unlistenFsFn();
     };
   }, [refreshSystemLocations, notify, setTransferJobs, triggerRefresh]);
 
@@ -1141,6 +1166,8 @@ export const App: React.FC = () => {
               ];
             const outDir = await apiExtractArchive(entry.path, undefined, pw);
             triggerRefresh();
+            const normalizedOut = outDir.replace(/\\/g, "/");
+            setTabSelection(pane, [normalizedOut], normalizedOut);
             notify(format(t.toasts.extractedTo, { dir: outDir }));
           }
           break;
@@ -1212,11 +1239,13 @@ export const App: React.FC = () => {
                 : `Archive_${Date.now()}.zip`;
             const outZip = `${dirPath.replace(/\/+$/, "")}/${baseName}`;
             notify(format(t.toasts.compressing, { name: baseName }));
-            await apiCompressToZip(
+            const createdZip = await apiCompressToZip(
               sel.map((s) => s.path),
               outZip
             );
             triggerRefresh();
+            const normalizedZip = (createdZip || outZip).replace(/\\/g, "/");
+            setTabSelection(pane, [normalizedZip], normalizedZip);
             notify(format(t.toasts.archiveCreated, { name: baseName }));
           }
           break;

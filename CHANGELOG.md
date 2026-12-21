@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Real-Time Directory Watcher Auto-Refresh & Post-Archive Highlighting** (`src-tauri/src/fs_ops.rs`, `src-tauri/src/lib.rs`, `src/App.tsx`, `src/components/FilePane.tsx`, `src/utils/dirWatchMatch.ts`):
+  - Connected `FsCacheState`'s OS filesystem watcher (`notify`) to a debounced `fs://dir-changed` event emitter (250 ms trailing debounce, 1000 ms max wait, ignoring read-only `Access` events, deduplicated watched directories) so any mutation in an open directory — including asynchronous native shell actions (7-Zip, Windows "Compress to ZIP"), built-in ZIP compression/extraction, or external tools — automatically refreshes matching panes without manual F5.
+  - Upgraded explicit `refreshVersion` reloads in `FilePane` to bypass the LRU cache (`force = true`), invalidated extracted output paths in `cmd_extract_archive`, and automatically highlighted newly created `.zip` archives or extracted folders after completion.
 - **Detailed Transfer Queue Path & Action Logging** (`src-tauri/src/models.rs`, `src-tauri/src/queue.rs`, `src/components/QueueDrawer.tsx`, `src/types.ts`, `src/i18n/`):
   - Snapshotted per-source metadata (`TransferSourceItem`: normalized path, basename, and file/directory kind) at enqueue time alongside `completedAtMs` so deleted, trashed, or moved items remain traceable even after disappearing from disk.
   - Enhanced `QueueDrawer` cards to display explicit action badges (`Copy`, `Move`, `Move to Trash`, `Delete Permanently`), timestamps, file/folder icons and kind pills, selectable full `From` / `To` paths, and an expandable per-item path list for multi-item operations.
