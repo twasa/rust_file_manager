@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-21
+
 ### Added
 - **On-Demand File Checksum Workflow (SHA-256 / MD5), Cross-Tab Cache, Progress & Target Verification** (`src-tauri/src/system_ops.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/models.rs`, `src/store/useAppStore.ts`, `src/components/ChecksumSection.tsx`, `src/components/PreviewPanel.tsx`, `src/components/DetailsModal.tsx`, `src/utils/checksumUtils.ts`):
   - Removed CRC32 and replaced all-at-once hashing with independent **SHA-256** and **MD5** buttons so only the selected algorithm is computed, cutting CPU overhead roughly in half when only one digest is needed.
