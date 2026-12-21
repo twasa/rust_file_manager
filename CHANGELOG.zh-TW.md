@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 強化 `QueueDrawer` 卡片介面：明確標示操作動作（複製、搬移、移至回收筒、永久刪除）、執行時間、檔案／目錄圖示與標籤、可反白複製的完整「來源」與「目標」路徑，並為多項目任務提供可展開的逐項路徑清單。
 
 ### Fixed
+- **WinGet 尚未通過審核前自動乾淨跳過發版提交** (`.github/workflows/release.yml`):
+  - 於 `publish-winget` 任務新增前置檢查，先查詢 `microsoft/winget-pkgs` 是否已收錄 `manifests/t/twasa/RustFileManager`；若尚未收錄（HTTP 404）則以 `::notice::` 乾淨跳過 `winget-releaser` 不產生錯誤，待微軟審核收錄後自動恢復提交更新 PR。
 - **修復 Windows 系統原生選單點選「內容」報錯問題** (`src-tauri/src/native_context_menu.rs`):
   - 將 Windows 原生選單每次呼叫建立的一次性 STA 執行緒改為常駐型 Shell STA Worker 執行緒（`rfm-win-shell-sta`）並持續執行 `GetMessageW` 訊息迴圈，避免 `IContextMenu::InvokeCommand` 返回後過早銷毀視窗與 `CoUninitialize()`，導致「內容」（`SHMultiFileProperties`）等非同步 Shell 指令因 COM STA Marshaling 失敗而跳出 `"Desktop"` 錯誤對話框（「這個項目的內容無法使用」）。
   - 補上 `GWLP_USERDATA` RAII 保護及 Windows 單元測試，驗證常駐 STA 執行緒／HWND 重用與檔案、目錄空白處皆能正常暴露 `properties` 指令。

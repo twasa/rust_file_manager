@@ -461,16 +461,31 @@ jobs:
     continue-on-error: true
     env:
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
     steps:
-      - name: Check WINGET_TOKEN secret
+      - name: Check WinGet prerequisites
         id: check
         run: |
           if [[ -z "${WINGET_TOKEN}" ]]; then
             echo "::notice::WINGET_TOKEN secret is not configured; skipping WinGet PR submission."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-          else
+            exit 0
+          fi
+
+          HTTP_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/t/twasa/RustFileManager")
+
+          if [[ "${HTTP_STATUS}" == "200" ]]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${HTTP_STATUS}" == "404" ]]; then
+            echo "::notice::Package twasa.RustFileManager is not yet published in microsoft/winget-pkgs; skipping WinGet update PR."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Unable to verify twasa.RustFileManager in microsoft/winget-pkgs (HTTP ${HTTP_STATUS}); skipping WinGet update PR."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish update PR via winget-releaser
