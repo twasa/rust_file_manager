@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **檔案雜湊計算體驗重構（按需 SHA-256 / MD5、跨分頁快取、進度取消與目標比對）** (`src-tauri/src/system_ops.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/models.rs`, `src/store/useAppStore.ts`, `src/components/ChecksumSection.tsx`, `src/components/PreviewPanel.tsx`, `src/components/DetailsModal.tsx`, `src/utils/checksumUtils.ts`):
+  - 移除較少使用的 CRC32，將原本一次算三種改為獨立的 **SHA-256** 與 **MD5** 按鈕（按哪個算哪個），單算一種演算法時大幅減少 CPU 計算負擔。
+  - 新增串流進度回報（`checksum-progress` 事件）與即時取消機制（`cmd_cancel_checksum` 搭配 `ChecksumTaskRegistry` 與 `AtomicBool`），計算大檔時可即時檢視進度百分比／位元組數並隨時中止。
+  - 將計算結果與進行中任務納入全域記憶體快取（`useAppStore`，以檔案大小與修改時間驗證有效性），切換分頁或重新開啟詳細資訊視窗時皆保留結果與背景進度不流失；右鍵選單「計算 SHA-256 雜湊值」亦整合至同一流程。
+  - 每個算出的雜湊值皆支援一鍵複製，並新增常駐單行目標雜湊驗證輸入框，貼上 64 碼 SHA-256 或 32 碼 MD5 時自動忽略大小寫與空白即時比對相符／不相符，若對應演算法尚未計算亦提供一鍵立即計算。
 - **目錄變更即時自動重整與壓縮／解壓結果自動選取** (`src-tauri/src/fs_ops.rs`, `src-tauri/src/lib.rs`, `src/App.tsx`, `src/components/FilePane.tsx`, `src/utils/dirWatchMatch.ts`):
   - 將 `FsCacheState` 的 OS 檔案系統監聽器（`notify`）串接至防抖事件發送器（250 ms 靜默防抖、最長 1000 ms 強制刷新、忽略純讀取 `Access` 事件並避免重複監聽），透過 `fs://dir-changed` 事件即時通知前端；無論透過內建壓縮／解壓、系統原生選單（如 7-Zip、Windows「壓縮為 ZIP 檔案」）或外部工具異動當前目錄，皆會自動重整對應面板，免手動按 F5。
   - 強化 `FilePane` 顯式重整改以 `force = true` 強制穿透快取、補齊 `cmd_extract_archive` 輸出目錄快取失效，並於壓縮為 ZIP 或解壓縮完成後自動反白選取新產生的壓縮檔或資料夾。

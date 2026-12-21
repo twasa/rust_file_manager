@@ -21,7 +21,6 @@ import {
 import {
   apiCheckTransferConflicts,
   apiCompressToZip,
-  apiComputeChecksum,
   apiCreateDirectory,
   apiCreateFile,
   apiEnqueueTransfer,
@@ -389,6 +388,7 @@ export const App: React.FC = () => {
 
     let unlistenFn: (() => void) | null = null;
     let unlistenFsFn: (() => void) | null = null;
+    let unlistenChecksumFn: (() => void) | null = null;
     const announcedCompletedIds = new Set<string>();
     if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
       listen<TransferJobSnapshot[]>("queue://updated", (event) => {
@@ -440,6 +440,19 @@ export const App: React.FC = () => {
           unlistenFsFn = fn;
         })
         .catch(console.error);
+
+      listen<import("./types").ChecksumProgressEvent>(
+        "checksum-progress",
+        (event) => {
+          if (event.payload) {
+            useAppStore.getState().updateChecksumProgress(event.payload);
+          }
+        }
+      )
+        .then((fn) => {
+          unlistenChecksumFn = fn;
+        })
+        .catch(console.error);
     }
 
     return () => {
@@ -448,6 +461,7 @@ export const App: React.FC = () => {
       window.clearInterval(drivesTimer);
       if (unlistenFn) unlistenFn();
       if (unlistenFsFn) unlistenFsFn();
+      if (unlistenChecksumFn) unlistenChecksumFn();
     };
   }, [refreshSystemLocations, notify, setTransferJobs, triggerRefresh]);
 
@@ -1174,12 +1188,16 @@ export const App: React.FC = () => {
         case "compute_checksum":
           if (entry) {
             setShowPreviewPanel(true);
-            const res = await apiComputeChecksum(entry.path);
-            notify(
-              format(t.toasts.checksumShort, {
-                hash: res.sha256.slice(0, 16),
-              })
-            );
+            const res = await useAppStore
+              .getState()
+              .computeFileChecksum(entry.path, "sha256");
+            if (res && !res.cancelled && res.digest) {
+              notify(
+                format(t.toasts.checksumShort, {
+                  hash: res.digest.slice(0, 16),
+                })
+              );
+            }
           }
           break;
         case "new_folder": {
