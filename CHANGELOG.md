@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Detailed Transfer Queue Path & Action Logging** (`src-tauri/src/models.rs`, `src-tauri/src/queue.rs`, `src/components/QueueDrawer.tsx`, `src/types.ts`, `src/i18n/`):
+  - Snapshotted per-source metadata (`TransferSourceItem`: normalized path, basename, and file/directory kind) at enqueue time alongside `completedAtMs` so deleted, trashed, or moved items remain traceable even after disappearing from disk.
+  - Enhanced `QueueDrawer` cards to display explicit action badges (`Copy`, `Move`, `Move to Trash`, `Delete Permanently`), timestamps, file/folder icons and kind pills, selectable full `From` / `To` paths, and an expandable per-item path list for multi-item operations.
+
 ### Fixed
 - **Windows Native Context Menu "Properties" Dialog Error** (`src-tauri/src/native_context_menu.rs`):
   - Replaced the per-invocation one-shot Win32 STA thread with a lazily initialized persistent Shell STA worker thread (`rfm-win-shell-sta`) running a continuous `GetMessageW` message pump. Keeping the COM STA apartment and helper window alive after `IContextMenu::InvokeCommand` returns prevents asynchronous Shell verbs such as **Properties** (`SHMultiFileProperties`) from failing with a "Desktop" error dialog ("The properties for this item are not available").

@@ -1,7 +1,7 @@
 use crate::fs_ops::FsCacheState;
 use crate::models::{
     normalize_path_str, ConflictStrategy, JobStatus, QueueRetentionPolicy, TransferJobSnapshot,
-    TransferJobType,
+    TransferJobType, TransferSourceItem,
 };
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -112,16 +112,16 @@ impl QueueManager {
         conflict_strategy: ConflictStrategy,
     ) -> TransferJobSnapshot {
         let id = Uuid::new_v4().to_string();
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
+        let now_ms = current_timestamp_ms();
+        let source_items = snapshot_source_items(&sources);
+        let normalized_destination = destination.map(|d| normalize_path_str(Path::new(&d)));
 
         let snapshot = TransferJobSnapshot {
             id: id.clone(),
             job_type,
             sources,
-            destination,
+            source_items,
+            destination: normalized_destination,
             conflict_strategy,
             status: JobStatus::Queued,
             total_bytes: 0,
@@ -134,6 +134,7 @@ impl QueueManager {
             current_file: "Queued...".to_string(),
             speed_bytes_per_sec: 0,
             created_at_ms: now_ms,
+            completed_at_ms: None,
             error_message: None,
         };
 
@@ -235,6 +236,7 @@ impl QueueManager {
                 self.update_job(job_id, |j| {
                     if j.status != JobStatus::Completed && j.status != JobStatus::Failed {
                         j.status = JobStatus::Cancelled;
+                        j.completed_at_ms = Some(current_timestamp_ms());
                         j.current_file = "Cancelled".to_string();
                     }
                 });
@@ -399,6 +401,7 @@ impl QueueManager {
                         j.overwritten_files = counters.overwritten_files;
                         j.renamed_files = counters.renamed_files;
                         j.speed_bytes_per_sec = speed;
+                        j.completed_at_ms = Some(current_timestamp_ms());
                         j.current_file = summary;
                     });
                     self.emit_update();
@@ -428,6 +431,7 @@ impl QueueManager {
     fn fail_job(&self, job_id: &str, err: String) {
         self.update_job(job_id, |j| {
             j.status = JobStatus::Failed;
+            j.completed_at_ms = Some(current_timestamp_ms());
             j.error_message = Some(err.clone());
             j.current_file = format!("Error: {}", err);
         });
@@ -772,6 +776,38 @@ impl QueueManager {
     }
 }
 
+fn current_timestamp_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 於任務入列時快照每個來源項目的正規化路徑、名稱與是否為目錄，
+/// 避免後續刪除或搬移後無法辨識項目類型與完整路徑。
+pub fn snapshot_source_items(sources: &[String]) -> Vec<TransferSourceItem> {
+    sources
+        .iter()
+        .map(|src| {
+            let path = PathBuf::from(src);
+            let normalized = normalize_path_str(&path);
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| normalized.clone());
+            let is_dir = fs::symlink_metadata(&path)
+                .map(|m| m.is_dir())
+                .unwrap_or(false);
+            TransferSourceItem {
+                path: normalized,
+                name,
+                is_dir,
+            }
+        })
+        .collect()
+}
+
 /// 安全刪除單一路徑：優先檢查 symlink_metadata，遇符號連結僅移除連結本身而不深入目標
 pub fn delete_path_safely(p: &Path) -> Result<Option<u64>, String> {
     let sym_meta = match fs::symlink_metadata(p) {
@@ -931,5 +967,33 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_snapshot_source_items_captures_file_and_dir_metadata() {
+        let temp_dir = env::temp_dir().join(format!("rfm_src_snap_{}", Uuid::new_v4()));
+        let sub_dir = temp_dir.join("docs");
+        fs::create_dir_all(&sub_dir).unwrap();
+        let file_path = temp_dir.join("report.pdf");
+        fs::write(&file_path, b"pdf-bytes").unwrap();
+
+        let items = snapshot_source_items(&[
+            file_path.to_string_lossy().to_string(),
+            sub_dir.to_string_lossy().to_string(),
+        ]);
+
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].name, "report.pdf");
+        assert!(!items[0].is_dir);
+        assert!(items[0].path.ends_with("/report.pdf"));
+
+        assert_eq!(items[1].name, "docs");
+        assert!(items[1].is_dir);
+        assert!(items[1].path.ends_with("/docs"));
+
+        // Removing items afterward does not affect already-captured snapshot
+        let _ = fs::remove_dir_all(&temp_dir);
+        assert_eq!(items[0].name, "report.pdf");
+        assert!(items[1].is_dir);
     }
 }

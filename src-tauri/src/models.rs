@@ -187,6 +187,15 @@ pub enum JobStatus {
     Failed,
 }
 
+/// 佇列任務來源項目快照（於入列時記錄名稱與檔案/目錄類型，即使刪除或搬移後仍可追溯）
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferSourceItem {
+    pub path: String,
+    pub name: String,
+    pub is_dir: bool,
+}
+
 /// 檔案搬移/複製/刪除佇列任務狀態快照
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -194,6 +203,8 @@ pub struct TransferJobSnapshot {
     pub id: String,
     pub job_type: TransferJobType,
     pub sources: Vec<String>,
+    #[serde(default)]
+    pub source_items: Vec<TransferSourceItem>,
     pub destination: Option<String>,
     pub conflict_strategy: ConflictStrategy,
     pub status: JobStatus,
@@ -207,6 +218,8 @@ pub struct TransferJobSnapshot {
     pub current_file: String,
     pub speed_bytes_per_sec: u64,
     pub created_at_ms: u64,
+    #[serde(default)]
+    pub completed_at_ms: Option<u64>,
     pub error_message: Option<String>,
 }
 

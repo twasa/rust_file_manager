@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **檔案傳輸佇列完整路徑與操作記錄強化** (`src-tauri/src/models.rs`, `src-tauri/src/queue.rs`, `src/components/QueueDrawer.tsx`, `src/types.ts`, `src/i18n/`):
+  - 於任務入列時即時快照每個來源項目的正規化路徑、名稱與檔案／目錄類型（`TransferSourceItem`）並記錄完成時間戳記（`completedAtMs`），確保項目在刪除、移至回收筒或搬移後仍能完整追溯。
+  - 強化 `QueueDrawer` 卡片介面：明確標示操作動作（複製、搬移、移至回收筒、永久刪除）、執行時間、檔案／目錄圖示與標籤、可反白複製的完整「來源」與「目標」路徑，並為多項目任務提供可展開的逐項路徑清單。
+
 ### Fixed
 - **修復 Windows 系統原生選單點選「內容」報錯問題** (`src-tauri/src/native_context_menu.rs`):
   - 將 Windows 原生選單每次呼叫建立的一次性 STA 執行緒改為常駐型 Shell STA Worker 執行緒（`rfm-win-shell-sta`）並持續執行 `GetMessageW` 訊息迴圈，避免 `IContextMenu::InvokeCommand` 返回後過早銷毀視窗與 `CoUninitialize()`，導致「內容」（`SHMultiFileProperties`）等非同步 Shell 指令因 COM STA Marshaling 失敗而跳出 `"Desktop"` 錯誤對話框（「這個項目的內容無法使用」）。
