@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Enhanced `QueueDrawer` cards to display explicit action badges (`Copy`, `Move`, `Move to Trash`, `Delete Permanently`), timestamps, file/folder icons and kind pills, selectable full `From` / `To` paths, and an expandable per-item path list for multi-item operations.
 
 ### Fixed
+- **Skip WinGet Release PR Cleanly Until Package Is Published** (`.github/workflows/release.yml`):
+  - Added a preflight check in `publish-winget` against `microsoft/winget-pkgs` (`manifests/t/twasa/RustFileManager`) so releases cleanly skip `winget-releaser` with a notice (zero errors) while the initial Microsoft WinGet submission is not yet approved, and automatically resume once published.
 - **Windows Native Context Menu "Properties" Dialog Error** (`src-tauri/src/native_context_menu.rs`):
   - Replaced the per-invocation one-shot Win32 STA thread with a lazily initialized persistent Shell STA worker thread (`rfm-win-shell-sta`) running a continuous `GetMessageW` message pump. Keeping the COM STA apartment and helper window alive after `IContextMenu::InvokeCommand` returns prevents asynchronous Shell verbs such as **Properties** (`SHMultiFileProperties`) from failing with a "Desktop" error dialog ("The properties for this item are not available").
   - Added RAII `GWLP_USERDATA` restoration and Windows unit tests verifying persistent STA thread/HWND reuse and `"properties"` verb availability for both file items and directory backgrounds.
