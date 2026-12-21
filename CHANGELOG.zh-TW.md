@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **目錄變更即時自動重整與壓縮／解壓結果自動選取** (`src-tauri/src/fs_ops.rs`, `src-tauri/src/lib.rs`, `src/App.tsx`, `src/components/FilePane.tsx`, `src/utils/dirWatchMatch.ts`):
+  - 將 `FsCacheState` 的 OS 檔案系統監聽器（`notify`）串接至防抖事件發送器（250 ms 靜默防抖、最長 1000 ms 強制刷新、忽略純讀取 `Access` 事件並避免重複監聽），透過 `fs://dir-changed` 事件即時通知前端；無論透過內建壓縮／解壓、系統原生選單（如 7-Zip、Windows「壓縮為 ZIP 檔案」）或外部工具異動當前目錄，皆會自動重整對應面板，免手動按 F5。
+  - 強化 `FilePane` 顯式重整改以 `force = true` 強制穿透快取、補齊 `cmd_extract_archive` 輸出目錄快取失效，並於壓縮為 ZIP 或解壓縮完成後自動反白選取新產生的壓縮檔或資料夾。
 - **檔案傳輸佇列完整路徑與操作記錄強化** (`src-tauri/src/models.rs`, `src-tauri/src/queue.rs`, `src/components/QueueDrawer.tsx`, `src/types.ts`, `src/i18n/`):
   - 於任務入列時即時快照每個來源項目的正規化路徑、名稱與檔案／目錄類型（`TransferSourceItem`）並記錄完成時間戳記（`completedAtMs`），確保項目在刪除、移至回收筒或搬移後仍能完整追溯。
   - 強化 `QueueDrawer` 卡片介面：明確標示操作動作（複製、搬移、移至回收筒、永久刪除）、執行時間、檔案／目錄圖示與標籤、可反白複製的完整「來源」與「目標」路徑，並為多項目任務提供可展開的逐項路徑清單。

@@ -467,6 +467,11 @@ async fn cmd_extract_archive(
     if let Some(parent) = Path::new(&archive_path).parent() {
         cache.invalidate_path(parent);
     }
+    let out_path = Path::new(&out);
+    cache.invalidate_path(out_path);
+    if let Some(out_parent) = out_path.parent() {
+        cache.invalidate_path(out_parent);
+    }
     Ok(out)
 }
 
@@ -1066,6 +1071,7 @@ pub fn run() {
         .setup(move |app| {
             let state = app.state::<AppState>();
             state.queue.set_app_handle(app.handle().clone());
+            state.cache.set_app_handle(app.handle().clone());
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title(&format_window_title(APP_VERSION));
             }

@@ -3,18 +3,51 @@ use crate::models::{
     FilePreviewData, ItemDetailedInfo, SpecialLocation, SystemLocations, VolumeInfo,
 };
 use lru::LruCache;
-use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
 use rayon::prelude::*;
+use serde::Serialize;
+use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::Disks;
+use tauri::{AppHandle, Emitter};
 
 const CACHE_TTL_MS: u128 = 12_000; // 12 秒智慧快取，搭配檔案變更監聽即時失效
+const FS_CHANGE_DEBOUNCE_MS: u64 = 250;
+const FS_CHANGE_MAX_WAIT_MS: u64 = 1_000;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirChangedEvent {
+    pub paths: Vec<String>,
+}
+
+/// Returns true when a `notify` event represents a real filesystem mutation
+/// (ignoring read-only `Access` events that would otherwise cause spurious reloads).
+pub fn is_relevant_fs_event(kind: &EventKind) -> bool {
+    !matches!(kind, EventKind::Access(_))
+}
+
+/// Normalizes a directory path key for watcher tracking & frontend matching.
+pub fn normalize_dir_watch_key(path: &Path) -> String {
+    let normalized = normalize_path_str(path);
+    if normalized.len() <= 1 {
+        return normalized;
+    }
+    // Preserve Windows drive root like "C:/"
+    let bytes = normalized.as_bytes();
+    if bytes.len() == 3 && bytes[1] == b':' && bytes[2] == b'/' {
+        return normalized;
+    }
+    normalized.trim_end_matches('/').to_string()
+}
+
+pub type DirChangeCallback = Arc<dyn Fn(DirChangedEvent) + Send + Sync>;
 
 #[derive(Clone)]
 struct CachedDir {
@@ -25,25 +58,75 @@ struct CachedDir {
 pub struct FsCacheState {
     cache: Mutex<LruCache<String, CachedDir>>,
     _watcher: Mutex<Option<RecommendedWatcher>>,
+    watched_dirs: Mutex<HashSet<String>>,
+    on_dir_changed: Arc<Mutex<Option<DirChangeCallback>>>,
 }
 
 impl FsCacheState {
     pub fn new(capacity: usize) -> Arc<Self> {
         let cap = NonZeroUsize::new(capacity.max(16)).unwrap();
+        let on_dir_changed: Arc<Mutex<Option<DirChangeCallback>>> = Arc::new(Mutex::new(None));
+        let (change_tx, change_rx) = mpsc::channel::<String>();
+
+        let cb_for_debouncer = Arc::clone(&on_dir_changed);
+        let _ = std::thread::Builder::new()
+            .name("rfm-fs-watch-debouncer".to_string())
+            .spawn(move || {
+                let debounce = Duration::from_millis(FS_CHANGE_DEBOUNCE_MS);
+                let max_wait = Duration::from_millis(FS_CHANGE_MAX_WAIT_MS);
+                let mut pending: HashSet<String> = HashSet::new();
+
+                while let Ok(first_path) = change_rx.recv() {
+                    pending.insert(first_path);
+                    let batch_start = Instant::now();
+
+                    loop {
+                        let remaining = max_wait.saturating_sub(batch_start.elapsed());
+                        if remaining.is_zero() {
+                            break;
+                        }
+                        let wait = debounce.min(remaining);
+                        match change_rx.recv_timeout(wait) {
+                            Ok(next_path) => {
+                                pending.insert(next_path);
+                            }
+                            Err(mpsc::RecvTimeoutError::Timeout) => break,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                        }
+                    }
+
+                    if !pending.is_empty() {
+                        let mut paths: Vec<String> = pending.drain().collect();
+                        paths.sort();
+                        let cb_opt = cb_for_debouncer.lock().clone();
+                        if let Some(cb) = cb_opt {
+                            cb(DirChangedEvent { paths });
+                        }
+                    }
+                }
+            });
+
         let state = Arc::new(Self {
             cache: Mutex::new(LruCache::new(cap)),
             _watcher: Mutex::new(None),
+            watched_dirs: Mutex::new(HashSet::new()),
+            on_dir_changed,
         });
 
         let state_clone = Arc::clone(&state);
         if let Ok(watcher) = RecommendedWatcher::new(
             move |res: Result<notify::Event, notify::Error>| {
                 if let Ok(event) = res {
+                    if !is_relevant_fs_event(&event.kind) {
+                        return;
+                    }
                     for p in event.paths {
                         if let Some(parent) = p.parent() {
                             state_clone.invalidate_path(parent);
+                            let _ = change_tx.send(normalize_dir_watch_key(parent));
                         }
                         state_clone.invalidate_path(&p);
+                        let _ = change_tx.send(normalize_dir_watch_key(&p));
                     }
                 }
             },
@@ -53,6 +136,16 @@ impl FsCacheState {
         }
 
         state
+    }
+
+    pub fn set_on_dir_changed(&self, callback: DirChangeCallback) {
+        *self.on_dir_changed.lock() = Some(callback);
+    }
+
+    pub fn set_app_handle(&self, handle: AppHandle) {
+        self.set_on_dir_changed(Arc::new(move |event| {
+            let _ = handle.emit("fs://dir-changed", event);
+        }));
     }
 
     pub fn invalidate_path(&self, path: &Path) {
@@ -70,8 +163,18 @@ impl FsCacheState {
     }
 
     pub fn watch_dir(&self, path: &Path) {
+        let key = normalize_dir_watch_key(path);
+        if key.is_empty() {
+            return;
+        }
+        let mut watched = self.watched_dirs.lock();
+        if watched.contains(&key) {
+            return;
+        }
         if let Some(watcher) = self._watcher.lock().as_mut() {
-            let _ = watcher.watch(path, RecursiveMode::NonRecursive);
+            if watcher.watch(path, RecursiveMode::NonRecursive).is_ok() {
+                watched.insert(key);
+            }
         }
     }
 
@@ -1358,6 +1461,42 @@ mod tests {
             }
         }
         assert_eq!(combined, code_text);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_is_relevant_fs_event_filters_access_only() {
+        use notify::event::{AccessKind, CreateKind, ModifyKind, RemoveKind};
+        assert!(!is_relevant_fs_event(&EventKind::Access(AccessKind::Any)));
+        assert!(is_relevant_fs_event(&EventKind::Create(CreateKind::File)));
+        assert!(is_relevant_fs_event(&EventKind::Modify(ModifyKind::Any)));
+        assert!(is_relevant_fs_event(&EventKind::Remove(RemoveKind::File)));
+    }
+
+    #[test]
+    fn test_normalize_dir_watch_key_handles_roots_and_trailing_slashes() {
+        assert_eq!(normalize_dir_watch_key(Path::new("/")), "/");
+        assert_eq!(
+            normalize_dir_watch_key(Path::new("/tmp/rfm_demo/")),
+            "/tmp/rfm_demo"
+        );
+        assert_eq!(normalize_dir_watch_key(Path::new("C:\\")), "C:/");
+        assert_eq!(
+            normalize_dir_watch_key(Path::new("D:\\work\\demo\\")),
+            "D:/work/demo"
+        );
+    }
+
+    #[test]
+    fn test_watch_dir_deduplicates_watched_directories() {
+        let temp_dir = std::env::temp_dir().join(format!("rfm_watch_dedup_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        let cache = FsCacheState::new(16);
+        cache.watch_dir(&temp_dir);
+        cache.watch_dir(&temp_dir);
+        assert_eq!(cache.watched_dirs.lock().len(), 1);
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
