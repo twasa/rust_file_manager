@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-23
+
 ### Added
 - **Customizable & Resizable Sidebar (Level 1 Layout)** (`src/components/Sidebar.tsx`, `src/utils/sidebarLayout.ts`, `src/store/useAppStore.ts`, `src/App.tsx`, `src/i18n/`):
   - Added a toolbar Sidebar toggle and customizable `Ctrl+B` shortcut (`toggle_sidebar`) to show or hide the left navigation sidebar.
