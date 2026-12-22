@@ -138,6 +138,7 @@ export interface Translations {
     folder: string;
     file: string;
     resizeColumnTooltip: string;
+    reorderColumnTooltip: string;
   };
   filePane: {
     backLockedTooltip: string;

@@ -135,6 +135,7 @@ export const zhTW: Translations = {
     folder: "資料夾",
     file: "檔案",
     resizeColumnTooltip: "拖曳調整欄寬；雙擊還原預設寬度",
+    reorderColumnTooltip: "點擊排序；左右拖曳調整欄位位置",
   },
   filePane: {
     backLockedTooltip: "分頁已鎖定，路徑固定",

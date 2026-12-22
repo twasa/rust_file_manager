@@ -135,6 +135,7 @@ export const en: Translations = {
     folder: "Folder",
     file: "File",
     resizeColumnTooltip: "Drag to resize column; double-click to reset",
+    reorderColumnTooltip: "Click to sort; drag horizontally to reorder column",
   },
   filePane: {
     backLockedTooltip: "Tab is locked (path frozen)",

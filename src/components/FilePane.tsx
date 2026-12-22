@@ -69,7 +69,7 @@ import {
   MarqueeModifierMode,
 } from "../utils/marquee";
 import { FileEntryIcon } from "./FileEntryIcon";
-import type { ViewMode } from "../types";
+import type { DetailsColumnId, ViewMode } from "../types";
 
 const EntryThumbnail: React.FC<{ entry: import("../types").FileEntry }> = ({
   entry,
@@ -149,6 +149,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const setTabSort = useAppStore((s) => s.setTabSort);
   const detailsColumnWidths = useAppStore((s) => s.detailsColumnWidths);
   const setDetailsColumnWidth = useAppStore((s) => s.setDetailsColumnWidth);
+  const detailsColumnOrder = useAppStore((s) => s.detailsColumnOrder);
+  const reorderDetailsColumns = useAppStore((s) => s.reorderDetailsColumns);
   const setTabViewMode = useAppStore((s) => s.setTabViewMode);
   const setTabFilterQuery = useAppStore((s) => s.setTabFilterQuery);
   const setTabSelection = useAppStore((s) => s.setTabSelection);
@@ -177,19 +179,96 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const [newEntryName, setNewEntryName] = useState("");
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
   const [dragOverPaneBg, setDragOverPaneBg] = useState(false);
-  const [resizingColumn, setResizingColumn] = useState<
-    "name" | "size" | "extension" | "modifiedMs" | null
-  >(null);
+  const [resizingColumn, setResizingColumn] = useState<DetailsColumnId | null>(
+    null
+  );
+  const [draggingColumn, setDraggingColumn] = useState<DetailsColumnId | null>(
+    null
+  );
+  const [dragOverColumn, setDragOverColumn] = useState<DetailsColumnId | null>(
+    null
+  );
+  const justDraggedColumnRef = useRef(false);
+  const colHeaderRefs = useRef<Partial<Record<DetailsColumnId, HTMLDivElement | null>>>({});
 
   const parentRef = useRef<HTMLDivElement>(null);
   const headerScrollRef = useRef<HTMLDivElement>(null);
-  const detailsGridTemplate = `${detailsColumnWidths.name}px ${detailsColumnWidths.size}px ${detailsColumnWidths.extension}px ${detailsColumnWidths.modifiedMs}px`;
+  const detailsGridTemplate = detailsColumnOrder
+    .map((col) => `${detailsColumnWidths[col]}px`)
+    .join(" ");
   const detailsMinWidth =
-    detailsColumnWidths.name +
-    detailsColumnWidths.size +
-    detailsColumnWidths.extension +
-    detailsColumnWidths.modifiedMs +
+    detailsColumnOrder.reduce((acc, col) => acc + detailsColumnWidths[col], 0) +
     24;
+
+  const resolveColumnAtClientX = (
+    clientX: number,
+    orderedCols: DetailsColumnId[]
+  ): DetailsColumnId | null => {
+    if (orderedCols.length === 0) return null;
+    let closestId: DetailsColumnId = orderedCols[0];
+    let closestDist = Number.POSITIVE_INFINITY;
+    for (const id of orderedCols) {
+      const el = colHeaderRefs.current[id];
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (clientX >= rect.left && clientX <= rect.right) {
+        return id;
+      }
+      const centerX = (rect.left + rect.right) / 2;
+      const dist = Math.abs(clientX - centerX);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestId = id;
+      }
+    }
+    return closestId;
+  };
+
+  const handleColumnDragStart = (
+    e: React.MouseEvent,
+    field: DetailsColumnId
+  ) => {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    let hasDragged = false;
+    let currentTarget: DetailsColumnId | null = null;
+    const orderedCols = [...useAppStore.getState().detailsColumnOrder];
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      if (!hasDragged) {
+        if (Math.abs(moveEvent.clientX - startX) < 4) return;
+        hasDragged = true;
+        justDraggedColumnRef.current = true;
+        setDraggingColumn(field);
+        document.body.style.cursor = "grabbing";
+      }
+      const target = resolveColumnAtClientX(moveEvent.clientX, orderedCols);
+      if (target !== currentTarget) {
+        currentTarget = target;
+        setDragOverColumn(target);
+      }
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+      document.body.style.cursor = "";
+
+      if (hasDragged) {
+        if (currentTarget && currentTarget !== field) {
+          reorderDetailsColumns(field, currentTarget);
+        }
+        setDraggingColumn(null);
+        setDragOverColumn(null);
+        setTimeout(() => {
+          justDraggedColumnRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  };
 
   const handleColumnResizeStart = (
     e: React.MouseEvent,
@@ -1379,39 +1458,56 @@ export const FilePane: React.FC<FilePaneProps> = ({
             }}
             className="grid px-3 text-[11px] font-semibold text-slate-300"
           >
-            {(
-              [
-                { field: "name", label: t.fileTable.name, align: "pr-3" },
-                {
-                  field: "size",
-                  label: t.fileTable.size,
-                  align: "justify-end px-3",
-                },
-                {
-                  field: "extension",
-                  label: t.fileTable.type,
-                  align: "px-3",
-                },
-                {
-                  field: "modifiedMs",
-                  label: t.fileTable.dateModified,
-                  align: "px-3",
-                },
-              ] as {
-                field: "name" | "size" | "extension" | "modifiedMs";
-                label: string;
-                align: string;
-              }[]
-            ).map((col) => {
-              const isResizing = resizingColumn === col.field;
+            {detailsColumnOrder.map((field, colIdx) => {
+              const labelMap: Record<DetailsColumnId, string> = {
+                name: t.fileTable.name,
+                size: t.fileTable.size,
+                extension: t.fileTable.type,
+                modifiedMs: t.fileTable.dateModified,
+              };
+              const label = labelMap[field];
+              const align =
+                field === "size"
+                  ? colIdx === 0
+                    ? "justify-end pr-3"
+                    : "justify-end px-3"
+                  : colIdx === 0
+                  ? "pr-3"
+                  : "px-3";
+              const isResizing = resizingColumn === field;
+              const isDragging = draggingColumn === field;
+              const isDropTarget =
+                dragOverColumn === field &&
+                draggingColumn !== null &&
+                draggingColumn !== field;
+              const draggingIdx = draggingColumn
+                ? detailsColumnOrder.indexOf(draggingColumn)
+                : -1;
+              const dropIndicatorClass = isDropTarget
+                ? draggingIdx > colIdx
+                  ? "border-l-2 border-l-accent-400 bg-accent-500/15"
+                  : "border-r-2 border-r-accent-400 bg-accent-500/15"
+                : "";
+
               return (
                 <div
-                  key={col.field}
-                  onClick={() => setTabSort(pane, col.field)}
-                  className={`relative flex items-center gap-1 min-w-0 py-2 cursor-pointer hover:text-slate-100 hover:bg-slate-800/50 transition-colors ${col.align}`}
+                  key={field}
+                  ref={(el) => {
+                    colHeaderRefs.current[field] = el;
+                  }}
+                  data-testid={`details-col-header-${field}`}
+                  onMouseDown={(e) => handleColumnDragStart(e, field)}
+                  onClick={() => {
+                    if (justDraggedColumnRef.current) return;
+                    setTabSort(pane, field);
+                  }}
+                  title={t.fileTable.reorderColumnTooltip}
+                  className={`relative flex items-center gap-1 min-w-0 py-2 cursor-grab active:cursor-grabbing hover:text-slate-100 hover:bg-slate-800/50 transition-colors ${align} ${
+                    isDragging ? "opacity-50 bg-accent-500/10" : ""
+                  } ${dropIndicatorClass}`}
                 >
-                  <span className="truncate">{col.label}</span>
-                  {activeTab?.sortField === col.field && (
+                  <span className="truncate">{label}</span>
+                  {activeTab?.sortField === field && (
                     <ArrowUpDown
                       size={11}
                       className={`shrink-0 ${
@@ -1424,17 +1520,17 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   <div
                     role="separator"
                     aria-orientation="vertical"
-                    aria-label={col.label}
+                    aria-label={label}
                     title={t.fileTable.resizeColumnTooltip}
-                    data-col-resize={col.field}
+                    data-col-resize={field}
                     data-resizing={isResizing ? "true" : "false"}
-                    onMouseDown={(e) => handleColumnResizeStart(e, col.field)}
+                    onMouseDown={(e) => handleColumnResizeStart(e, field)}
                     onClick={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => {
                       e.stopPropagation();
                       setDetailsColumnWidth(
-                        col.field,
-                        DEFAULT_DETAILS_COLUMN_WIDTHS[col.field]
+                        field,
+                        DEFAULT_DETAILS_COLUMN_WIDTHS[field]
                       );
                     }}
                     className={`group/resizer absolute -right-1.5 top-0 bottom-0 w-3 z-10 flex items-center justify-center cursor-col-resize transition-colors ${
@@ -1901,73 +1997,87 @@ export const FilePane: React.FC<FilePaneProps> = ({
                       : "hover:bg-slate-900/80 text-slate-200"
                   } ${entry.isHidden ? "opacity-60" : ""}`}
                 >
-                  {/* 名稱與圖示 */}
-                  <div
-                    data-file-body="true"
-                    className={`flex items-center gap-2.5 min-w-0 h-full pr-3 border-r transition-colors ${
-                      resizingColumn === "name"
+                  {detailsColumnOrder.map((colField, colIdx) => {
+                    const borderClass =
+                      resizingColumn === colField
                         ? "border-accent-500/70"
-                        : "border-slate-800/80"
-                    }`}
-                  >
-                    <FileEntryIcon
-                      kind={entry.kind}
-                      size={Math.max(16, fontSettings.fontSizePx + 3)}
-                    />
-                    {isRenaming ? (
-                      <input
-                        ref={inlineInputRef}
-                        type="text"
-                        value={inlineNameValue}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => setInlineNameValue(e.target.value)}
-                        onBlur={() => commitInlineRename(entry)}
-                        onKeyDown={(e) => handleInlineRenameKeyDown(e, entry)}
-                        className="w-full px-2 py-0.5 rounded bg-slate-900 border border-accent-500 text-white focus:outline-none"
-                      />
-                    ) : (
-                      <span className="truncate font-medium">{entry.name}</span>
-                    )}
-                  </div>
+                        : "border-slate-800/80";
+                    const padClass = colIdx === 0 ? "pr-3" : "px-3";
 
-                  {/* 大小 */}
-                  <div
-                    className={`min-w-0 h-full flex items-center justify-end px-3 font-mono text-[0.88em] text-slate-400 border-r transition-colors ${
-                      resizingColumn === "size"
-                        ? "border-accent-500/70"
-                        : "border-slate-800/80"
-                    }`}
-                  >
-                    <span className="truncate">
-                      {entry.isDir ? "--" : formatBytes(entry.size)}
-                    </span>
-                  </div>
+                    if (colField === "name") {
+                      return (
+                        <div
+                          key="name"
+                          data-file-body="true"
+                          data-col-cell="name"
+                          className={`flex items-center gap-2.5 min-w-0 h-full ${padClass} border-r transition-colors ${borderClass}`}
+                        >
+                          <FileEntryIcon
+                            kind={entry.kind}
+                            size={Math.max(16, fontSettings.fontSizePx + 3)}
+                          />
+                          {isRenaming ? (
+                            <input
+                              ref={inlineInputRef}
+                              type="text"
+                              value={inlineNameValue}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => setInlineNameValue(e.target.value)}
+                              onBlur={() => commitInlineRename(entry)}
+                              onKeyDown={(e) =>
+                                handleInlineRenameKeyDown(e, entry)
+                              }
+                              className="w-full px-2 py-0.5 rounded bg-slate-900 border border-accent-500 text-white focus:outline-none"
+                            />
+                          ) : (
+                            <span className="truncate font-medium">
+                              {entry.name}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    }
 
-                  {/* 副檔名類型 */}
-                  <div
-                    className={`min-w-0 h-full flex items-center px-3 text-[0.85em] text-slate-400 uppercase border-r transition-colors ${
-                      resizingColumn === "extension"
-                        ? "border-accent-500/70"
-                        : "border-slate-800/80"
-                    }`}
-                  >
-                    <span className="truncate">
-                      {entry.isDir ? "DIR" : entry.extension || "-"}
-                    </span>
-                  </div>
+                    if (colField === "size") {
+                      return (
+                        <div
+                          key="size"
+                          data-col-cell="size"
+                          className={`min-w-0 h-full flex items-center justify-end ${padClass} font-mono text-[0.88em] text-slate-400 border-r transition-colors ${borderClass}`}
+                        >
+                          <span className="truncate">
+                            {entry.isDir ? "--" : formatBytes(entry.size)}
+                          </span>
+                        </div>
+                      );
+                    }
 
-                  {/* 修改時間 */}
-                  <div
-                    className={`min-w-0 h-full flex items-center px-3 font-mono text-[0.85em] text-slate-400 border-r transition-colors ${
-                      resizingColumn === "modifiedMs"
-                        ? "border-accent-500/70"
-                        : "border-slate-800/80"
-                    }`}
-                  >
-                    <span className="truncate">
-                      {formatDateTime(entry.modifiedMs)}
-                    </span>
-                  </div>
+                    if (colField === "extension") {
+                      return (
+                        <div
+                          key="extension"
+                          data-col-cell="extension"
+                          className={`min-w-0 h-full flex items-center ${padClass} text-[0.85em] text-slate-400 uppercase border-r transition-colors ${borderClass}`}
+                        >
+                          <span className="truncate">
+                            {entry.isDir ? "DIR" : entry.extension || "-"}
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key="modifiedMs"
+                        data-col-cell="modifiedMs"
+                        className={`min-w-0 h-full flex items-center ${padClass} font-mono text-[0.85em] text-slate-400 border-r transition-colors ${borderClass}`}
+                      >
+                        <span className="truncate">
+                          {formatDateTime(entry.modifiedMs)}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}

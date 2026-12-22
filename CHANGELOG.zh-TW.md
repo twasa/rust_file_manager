@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **五大檔案檢視模式（詳細資料、精簡清單、並排卡片、中圖示網格、大縮圖）** (`src/components/FilePane.tsx`, `src/utils/viewModes.ts`, `src/utils/keyboardNavigation.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
   - 將各分頁獨立記憶的 `ViewMode` 擴充為 5 種模式：**詳細資料（Details）**、**精簡清單（Compact List，高密度虛擬滾動列）**、**並排卡片（Tiles，橫向卡片顯示圖示、類型與大小）**、**中圖示網格（Medium Grid）**與**大縮圖（Large Thumbnails，圖片檔透過 `convertFileSrc` 懶載入顯示實際縮圖並具圖示回退）**。
   - 工具列升級為 5 模式一鍵切換列，完整支援多欄方向鍵導覽、滑鼠框選與 `settings.json` 持久化與向下相容。
+- **詳細資料檢視欄位拖拉排序** (`src/components/FilePane.tsx`, `src/utils/detailsColumns.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
+  - 支援直接左右拖曳「名稱」、「大小」、「類型」、「修改時間」欄位標題列自由調整欄位順序（附即時插入線提示、保留點擊排序與拖拉欄寬），並自動持久化 `detailsColumnOrder` 至 `settings.json`。
 
 ## [0.19.0] - 2026-12-21
 
