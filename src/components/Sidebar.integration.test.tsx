@@ -196,4 +196,99 @@ describe("App & Sidebar live refresh + bilingual switching integration", () => {
       expect(screen.getByText("C: (Local Disk)")).toBeInTheDocument();
     });
   });
+
+  it("supports toggling sidebar visibility via toolbar and Ctrl+B, plus horizontal drag-resize and double-click reset", async () => {
+    render(<App />);
+
+    const sidebar = await screen.findByTestId("sidebar");
+    expect(sidebar).toHaveStyle({ width: "224px" });
+
+    // Drag right-edge handle to resize sidebar width
+    const widthHandle = screen.getByTestId("sidebar-width-resize-handle");
+    fireEvent.mouseDown(widthHandle, { clientX: 224 });
+    fireEvent.mouseMove(window, { clientX: 300 });
+    fireEvent.mouseUp(window);
+    expect(screen.getByTestId("sidebar")).toHaveStyle({ width: "300px" });
+
+    // Double-click resets back to default 224px
+    fireEvent.doubleClick(widthHandle);
+    expect(screen.getByTestId("sidebar")).toHaveStyle({ width: "224px" });
+
+    // Hide via toolbar button
+    fireEvent.click(screen.getByTestId("toolbar-sidebar-toggle"));
+    expect(screen.queryByTestId("sidebar")).not.toBeInTheDocument();
+
+    // Show via Ctrl+B shortcut
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(await screen.findByTestId("sidebar")).toBeInTheDocument();
+  });
+
+  it("supports customizing sidebar blocks: show/hide, collapse, reorder, vertical height resize, and empty-state restore", async () => {
+    render(<App />);
+    expect(await screen.findByText("C: (Local Disk)")).toBeInTheDocument();
+
+    // Collapse Quick Access block
+    fireEvent.click(screen.getByTestId("sidebar-collapse-quickAccess"));
+    expect(
+      screen.queryByTestId("sidebar-block-content-quickAccess")
+    ).not.toBeInTheDocument();
+
+    // Expand Quick Access block again
+    fireEvent.click(screen.getByTestId("sidebar-collapse-quickAccess"));
+    expect(
+      screen.getByTestId("sidebar-block-content-quickAccess")
+    ).toBeInTheDocument();
+
+    // Vertically resize Drives block height and double-click to restore auto height
+    const drivesResize = screen.getByTestId("sidebar-block-resize-drives");
+    fireEvent.mouseDown(drivesResize, { clientY: 200 });
+    fireEvent.mouseMove(window, { clientY: 280 });
+    fireEvent.mouseUp(window);
+    expect(useAppStore.getState().sidebarBlocks.find((b) => b.id === "drives")?.heightPx).not.toBeNull();
+
+    fireEvent.doubleClick(drivesResize);
+    expect(useAppStore.getState().sidebarBlocks.find((b) => b.id === "drives")?.heightPx).toBeNull();
+
+    // Verify mouse-event drag-and-drop reordering directly on block headers (WebView2-safe)
+    const quickAccessBlock = screen.getByTestId("sidebar-block-quickAccess");
+    const bookmarksBlock = screen.getByTestId("sidebar-block-bookmarks");
+    const drivesBlock = screen.getByTestId("sidebar-block-drives");
+    vi.spyOn(quickAccessBlock, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 40, top: 40, bottom: 140, left: 0, right: 224, width: 224, height: 100, toJSON: () => ({}),
+    });
+    vi.spyOn(bookmarksBlock, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 140, top: 140, bottom: 240, left: 0, right: 224, width: 224, height: 100, toJSON: () => ({}),
+    });
+    vi.spyOn(drivesBlock, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 240, top: 240, bottom: 340, left: 0, right: 224, width: 224, height: 100, toJSON: () => ({}),
+    });
+
+    const drivesHeader = screen.getByTestId("sidebar-block-header-drives");
+    fireEvent.mouseDown(drivesHeader, { button: 0, clientY: 250 });
+    fireEvent.mouseMove(window, { clientY: 80 });
+    fireEvent.mouseUp(window);
+
+    expect(useAppStore.getState().sidebarBlocks.map((b) => b.id)).toEqual([
+      "drives",
+      "quickAccess",
+      "bookmarks",
+    ]);
+
+    // Close all three blocks directly via each block header's X button
+    fireEvent.click(screen.getByTestId("sidebar-close-quickAccess"));
+    fireEvent.click(screen.getByTestId("sidebar-close-bookmarks"));
+    fireEvent.click(screen.getByTestId("sidebar-close-drives"));
+
+    expect(screen.getByTestId("sidebar-empty-state")).toBeInTheDocument();
+
+    // Restore default blocks
+    fireEvent.click(screen.getByTestId("sidebar-restore-blocks"));
+    expect(screen.getByTestId("sidebar-block-quickAccess")).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-block-bookmarks")).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-block-drives")).toBeInTheDocument();
+
+    // Close entire sidebar directly from sidebar header button
+    fireEvent.click(screen.getByTestId("sidebar-close-panel"));
+    expect(screen.queryByTestId("sidebar")).not.toBeInTheDocument();
+  });
 });

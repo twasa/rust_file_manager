@@ -245,7 +245,7 @@ export interface DirStats {
 
 export type SortField = "name" | "size" | "modifiedMs" | "extension";
 export type SortDirection = "asc" | "desc";
-export type ViewMode = "details" | "grid";
+export type ViewMode = "details" | "compact" | "tiles" | "grid" | "largeGrid";
 export type ThemeMode = "dark" | "light" | "system";
 export type ResolvedTheme = "dark" | "light";
 export type ColorPresetId =
@@ -336,6 +336,7 @@ export type ShortcutActionId =
   | "focus_search"
   | "go_up"
   | "toggle_queue"
+  | "toggle_sidebar"
   | "toggle_hidden"
   | "open_terminal"
   | "open_details";
@@ -360,6 +361,15 @@ export interface DetailsColumnWidths {
   size: number;
   extension: number;
   modifiedMs: number;
+}
+
+export type SidebarBlockId = "quickAccess" | "bookmarks" | "drives";
+
+export interface SidebarBlockConfig {
+  id: SidebarBlockId;
+  visible: boolean;
+  collapsed: boolean;
+  heightPx: number | null;
 }
 
 export interface DragPayload {

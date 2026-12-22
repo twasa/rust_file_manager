@@ -46,6 +46,8 @@ export interface Translations {
     fontSizeTooltip: string;
     hiddenFiles: string;
     hiddenFilesTooltip: string;
+    sidebar: string;
+    sidebarTooltip: string;
     previewPanel: string;
     previewPanelTooltip: string;
     queueLabel: string;
@@ -69,6 +71,21 @@ export interface Translations {
     freeSpace: string;
     totalSpace: string;
     localDisk: string;
+    customize: string;
+    customizeTitle: string;
+    resetLayout: string;
+    moveUp: string;
+    moveDown: string;
+    dragToReorder: string;
+    closeSidebar: string;
+    showBlock: string;
+    hideBlock: string;
+    collapseBlock: string;
+    expandBlock: string;
+    resizeWidthTooltip: string;
+    resizeBlockTooltip: string;
+    allBlocksHidden: string;
+    restoreDefaultBlocks: string;
     specialLocations: {
       home: string;
       desktop: string;
@@ -135,6 +152,13 @@ export interface Translations {
     newFolderDefaultName: string;
     newFileTooltip: string;
     toggleViewTooltip: string;
+    viewModes: {
+      details: string;
+      compact: string;
+      tiles: string;
+      grid: string;
+      largeGrid: string;
+    };
     creatingFolderLabel: string;
     creatingFileLabel: string;
     emptyTitle: string;

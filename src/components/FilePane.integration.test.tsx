@@ -292,7 +292,7 @@ describe("FilePane React integration tests", () => {
     expect(tabs[1].path).toBe("D:/Workspace/SubFolder");
   });
 
-  it("switches between details and grid view via language-independent testid", async () => {
+  it("switches across all five view modes (details, compact, tiles, grid, largeGrid) via segmented switcher", async () => {
     mockApiReadDirectory.mockResolvedValue(
       makeListing("D:/Gallery", [
         makeEntry({ name: "banner.svg", path: "D:/Gallery/banner.svg", extension: "svg", kind: "image" }),
@@ -313,11 +313,23 @@ describe("FilePane React integration tests", () => {
     expect(await screen.findByText("banner.svg")).toBeInTheDocument();
     expect(useAppStore.getState().panes.left.tabs[0].viewMode).toBe("details");
 
-    const toggleBtn = screen.getByTestId("toggle-view-mode");
-    fireEvent.click(toggleBtn);
-    expect(useAppStore.getState().panes.left.tabs[0].viewMode).toBe("grid");
+    fireEvent.click(screen.getByTestId("view-mode-compact"));
+    expect(useAppStore.getState().panes.left.tabs[0].viewMode).toBe("compact");
+    expect(screen.getByTestId("file-view-compact")).toBeInTheDocument();
 
-    fireEvent.click(toggleBtn);
+    fireEvent.click(screen.getByTestId("view-mode-tiles"));
+    expect(useAppStore.getState().panes.left.tabs[0].viewMode).toBe("tiles");
+    expect(screen.getByTestId("file-view-tiles")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("view-mode-grid"));
+    expect(useAppStore.getState().panes.left.tabs[0].viewMode).toBe("grid");
+    expect(screen.getByTestId("file-view-grid")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("view-mode-largeGrid"));
+    expect(useAppStore.getState().panes.left.tabs[0].viewMode).toBe("largeGrid");
+    expect(screen.getByTestId("file-view-largeGrid")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("view-mode-details"));
     expect(useAppStore.getState().panes.left.tabs[0].viewMode).toBe("details");
   });
 

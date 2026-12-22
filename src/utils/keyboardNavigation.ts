@@ -1,4 +1,5 @@
-import type { FileEntry } from "../types";
+import type { FileEntry, ViewMode } from "../types";
+import { isGridLikeViewMode } from "./viewModes";
 
 export type NavigationKey =
   | "ArrowUp"
@@ -16,7 +17,7 @@ export interface KeyboardNavigationOptions {
   entries: FileEntry[];
   currentSelectedPath?: string | null;
   anchorPath?: string | null;
-  viewMode?: "details" | "grid";
+  viewMode?: ViewMode;
   gridColumns?: number;
   pageSize?: number;
 }
@@ -60,8 +61,10 @@ export function computeKeyboardNavigation({
   if (!entries || entries.length === 0) return null;
   if (!isKeyboardNavigationKey(key)) return null;
 
+  const isGridMode = isGridLikeViewMode(viewMode);
+
   // 清單模式下左右鍵不進行項目移動，交由系統或維持預設
-  if (viewMode !== "grid" && (key === "ArrowLeft" || key === "ArrowRight")) {
+  if (!isGridMode && (key === "ArrowLeft" || key === "ArrowRight")) {
     return null;
   }
 
@@ -97,8 +100,8 @@ export function computeKeyboardNavigation({
     };
   }
 
-  // 計算步進量 (在網格檢視下上下鍵以每欄數量為步進單位)
-  const step = viewMode === "grid" ? Math.max(1, gridColumns) : 1;
+  // 計算步進量 (在網格/卡片檢視下上下鍵以每欄數量為步進單位)
+  const step = isGridMode ? Math.max(1, gridColumns) : 1;
   const pageStep = Math.max(1, pageSize);
 
   let nextIdx = currentIdx;
@@ -111,12 +114,12 @@ export function computeKeyboardNavigation({
       nextIdx = Math.min(total - 1, currentIdx + step);
       break;
     case "ArrowLeft":
-      if (viewMode === "grid") {
+      if (isGridMode) {
         nextIdx = Math.max(0, currentIdx - 1);
       }
       break;
     case "ArrowRight":
-      if (viewMode === "grid") {
+      if (isGridMode) {
         nextIdx = Math.min(total - 1, currentIdx + 1);
       }
       break;

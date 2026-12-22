@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Customizable & Resizable Sidebar (Level 1 Layout)** (`src/components/Sidebar.tsx`, `src/utils/sidebarLayout.ts`, `src/store/useAppStore.ts`, `src/App.tsx`, `src/i18n/`):
+  - Added a toolbar Sidebar toggle and customizable `Ctrl+B` shortcut (`toggle_sidebar`) to show or hide the left navigation sidebar.
+  - Added horizontal drag-resize on the right edge of the sidebar (`160–420px`, double-click to reset to `224px`).
+  - Added per-block customization for **Quick Access**, **Bookmarks**, and **Drives & Devices**: drag-and-drop block headers directly to reorder, one-click Close (`×`) button on every block header (plus a close-sidebar button in the sidebar header), clickable section headers to collapse/expand, vertical drag-resize handles for per-block height (`72–600px`, double-click for auto height), a compact restore menu with hidden-block badge, and an empty-state restore action when all blocks are hidden.
+  - Persisted `showSidebar`, `sidebarWidth`, and `sidebarBlocks` in `settings.json` with clamping, deduplication, backward compatibility for older configs, and factory-reset support.
+- **Five File View Modes (Details, Compact List, Tiles, Medium Grid, Large Thumbnails)** (`src/components/FilePane.tsx`, `src/utils/viewModes.ts`, `src/utils/keyboardNavigation.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
+  - Expanded per-tab `ViewMode` from 2 modes to 5 modes: **Details**, **Compact List** (high-density virtualized rows), **Tiles** (multi-column horizontal cards with icon, type, and size), **Medium Grid**, and **Large Thumbnails** (lazy-loaded image previews via `convertFileSrc` with icon fallback).
+  - Replaced the binary view toggle with a compact 5-mode segmented switcher in the `FilePane` toolbar, with full 2D arrow-key navigation, marquee selection, and `settings.json` sanitization/persistence.
+
 ## [0.19.0] - 2026-12-21
 
 ### Added
