@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-23
+
 ### Added
 - **可自訂與可縮放左側邊欄（Level 1 佈局客製化）** (`src/components/Sidebar.tsx`, `src/utils/sidebarLayout.ts`, `src/store/useAppStore.ts`, `src/App.tsx`, `src/i18n/`):
   - 工具列新增側邊欄開關按鈕與可自訂快捷鍵 `Ctrl+B`（`toggle_sidebar`），可快速顯示或隱藏左側導覽邊欄。
