@@ -12,6 +12,17 @@ import {
   normalizeExtension,
   normalizeExtensionList,
 } from "../utils/previewPolicy";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  clampSidebarBlockHeight,
+  clampSidebarWidth,
+  createDefaultSidebarBlocks,
+  moveSidebarBlockInList,
+  reorderSidebarBlocksInList,
+  sanitizeSidebarBlocks,
+  sanitizeSidebarWidth,
+} from "../utils/sidebarLayout";
+import { sanitizeViewMode } from "../utils/viewModes";
 import type { AppLanguage } from "../i18n/types";
 import type {
   AccentColor,
@@ -33,6 +44,8 @@ import type {
   PendingDeletePrompt,
   QueueRetentionPolicy,
   ShortcutActionId,
+  SidebarBlockConfig,
+  SidebarBlockId,
   SortDirection,
   SortField,
   TabItem,
@@ -229,6 +242,13 @@ export const DEFAULT_KEYBINDINGS: KeybindingItem[] = [
     defaultCombo: "Ctrl+Q",
   },
   {
+    id: "toggle_sidebar",
+    label: "Toggle Sidebar",
+    description: "Show or hide the left navigation sidebar",
+    keyCombo: "Ctrl+B",
+    defaultCombo: "Ctrl+B",
+  },
+  {
     id: "toggle_hidden",
     label: "Toggle Hidden Files",
     description: "Show or hide dotfiles and OS-hidden files",
@@ -415,6 +435,9 @@ interface AppStoreState {
   activeChecksumTasks: Record<string, ActiveChecksumTask>;
   dismissedArchivePath: string | null;
   showHiddenFiles: boolean;
+  showSidebar: boolean;
+  sidebarWidth: number;
+  sidebarBlocks: SidebarBlockConfig[];
   showPreviewPanel: boolean;
   previewPanelWidth: number;
   detailsColumnWidths: DetailsColumnWidths;
@@ -451,6 +474,14 @@ interface AppStoreState {
   resetColorStyle: () => void;
   setActivePane: (pane: PaneId) => void;
   setShowHiddenFiles: (show: boolean) => void;
+  setShowSidebar: (show: boolean) => void;
+  setSidebarWidth: (width: number) => void;
+  toggleSidebarBlockVisible: (id: SidebarBlockId) => void;
+  toggleSidebarBlockCollapsed: (id: SidebarBlockId) => void;
+  moveSidebarBlock: (id: SidebarBlockId, direction: "up" | "down") => void;
+  reorderSidebarBlocks: (fromId: SidebarBlockId, toId: SidebarBlockId) => void;
+  setSidebarBlockHeight: (id: SidebarBlockId, heightPx: number | null) => void;
+  resetSidebarLayout: () => void;
   setShowPreviewPanel: (show: boolean) => void;
   setPreviewPanelWidth: (width: number) => void;
   setDetailsColumnWidth: (field: keyof DetailsColumnWidths, width: number) => void;
@@ -545,6 +576,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   activeChecksumTasks: {},
   dismissedArchivePath: null,
   showHiddenFiles: false,
+  showSidebar: true,
+  sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+  sidebarBlocks: createDefaultSidebarBlocks(),
   showPreviewPanel: true,
   previewPanelWidth: 360,
   detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
@@ -612,6 +646,64 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   },
   setActivePane: () => set({ activePane: "left" }),
       setShowHiddenFiles: (show) => set({ showHiddenFiles: show }),
+      setShowSidebar: (show) => {
+        set({ showSidebar: show });
+        scheduleAutoSave();
+      },
+      setSidebarWidth: (width) => {
+        set({ sidebarWidth: clampSidebarWidth(width) });
+        scheduleAutoSave();
+      },
+      toggleSidebarBlockVisible: (id) => {
+        set((state) => ({
+          sidebarBlocks: state.sidebarBlocks.map((block) =>
+            block.id === id ? { ...block, visible: !block.visible } : block
+          ),
+        }));
+        scheduleAutoSave();
+      },
+      toggleSidebarBlockCollapsed: (id) => {
+        set((state) => ({
+          sidebarBlocks: state.sidebarBlocks.map((block) =>
+            block.id === id ? { ...block, collapsed: !block.collapsed } : block
+          ),
+        }));
+        scheduleAutoSave();
+      },
+      moveSidebarBlock: (id, direction) => {
+        set((state) => ({
+          sidebarBlocks: moveSidebarBlockInList(state.sidebarBlocks, id, direction),
+        }));
+        scheduleAutoSave();
+      },
+      reorderSidebarBlocks: (fromId, toId) => {
+        set((state) => ({
+          sidebarBlocks: reorderSidebarBlocksInList(
+            state.sidebarBlocks,
+            fromId,
+            toId
+          ),
+        }));
+        scheduleAutoSave();
+      },
+      setSidebarBlockHeight: (id, heightPx) => {
+        set((state) => ({
+          sidebarBlocks: state.sidebarBlocks.map((block) =>
+            block.id === id
+              ? { ...block, heightPx: clampSidebarBlockHeight(heightPx) }
+              : block
+          ),
+        }));
+        scheduleAutoSave();
+      },
+      resetSidebarLayout: () => {
+        set({
+          showSidebar: true,
+          sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+          sidebarBlocks: createDefaultSidebarBlocks(),
+        });
+        scheduleAutoSave();
+      },
       setShowPreviewPanel: (show) => set({ showPreviewPanel: show }),
       setPreviewPanelWidth: (width) =>
         set({ previewPanelWidth: Math.max(260, Math.min(800, width)) }),
@@ -749,6 +841,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           archiveInspector: null,
           dismissedArchivePath: null,
           showHiddenFiles: false,
+          showSidebar: true,
+          sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+          sidebarBlocks: createDefaultSidebarBlocks(),
           showPreviewPanel: true,
           previewPanelWidth: 360,
           detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
@@ -791,6 +886,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           archiveInspector: null,
           dismissedArchivePath: null,
           showHiddenFiles: false,
+          showSidebar: true,
+          sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+          sidebarBlocks: createDefaultSidebarBlocks(),
           showPreviewPanel: true,
           previewPanelWidth: 360,
           detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
@@ -1731,6 +1829,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             colorPreset: state.colorPreset,
             accentColor: state.accentColor,
             showHiddenFiles: state.showHiddenFiles,
+            showSidebar: state.showSidebar,
+            sidebarWidth: state.sidebarWidth,
+            sidebarBlocks: state.sidebarBlocks,
             showPreviewPanel: state.showPreviewPanel,
             previewPanelWidth: state.previewPanelWidth,
             detailsColumnWidths: state.detailsColumnWidths,
@@ -1814,7 +1915,12 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
               t.historyIndex,
               t.path
             );
-            return { ...t, history, historyIndex };
+            return {
+              ...t,
+              viewMode: sanitizeViewMode(t.viewMode),
+              history,
+              historyIndex,
+            };
           });
         };
 
@@ -1859,6 +1965,14 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             typeof cfg.showHiddenFiles === "boolean"
               ? cfg.showHiddenFiles
               : state.showHiddenFiles,
+          showSidebar:
+            typeof cfg.showSidebar === "boolean"
+              ? cfg.showSidebar
+              : state.showSidebar,
+          sidebarWidth: sanitizeSidebarWidth(cfg.sidebarWidth, state.sidebarWidth),
+          sidebarBlocks: Array.isArray(cfg.sidebarBlocks)
+            ? sanitizeSidebarBlocks(cfg.sidebarBlocks)
+            : state.sidebarBlocks,
           showPreviewPanel:
             typeof cfg.showPreviewPanel === "boolean"
               ? cfg.showPreviewPanel

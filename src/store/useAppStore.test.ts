@@ -758,5 +758,66 @@ describe("useAppStore delete confirmation and settings", () => {
       expect(useAppStore.getState().colorPreset).toBe("slate");
       expect(useAppStore.getState().accentColor).toBe("blue");
     });
+
+    it("manages and persists sidebar visibility, width, block order, collapse, and height", () => {
+      const store = useAppStore.getState();
+      expect(store.showSidebar).toBe(true);
+      expect(store.sidebarWidth).toBe(224);
+      expect(store.sidebarBlocks.map((b) => b.id)).toEqual([
+        "quickAccess",
+        "bookmarks",
+        "drives",
+      ]);
+
+      store.setShowSidebar(false);
+      store.setSidebarWidth(100);
+      expect(useAppStore.getState().sidebarWidth).toBe(160);
+      store.setSidebarWidth(999);
+      expect(useAppStore.getState().sidebarWidth).toBe(420);
+      store.setSidebarWidth(280);
+
+      store.toggleSidebarBlockVisible("quickAccess");
+      store.toggleSidebarBlockCollapsed("bookmarks");
+      store.moveSidebarBlock("drives", "up");
+      store.setSidebarBlockHeight("drives", 200);
+
+      const exported = useAppStore.getState().exportConfigJson();
+      const parsed = JSON.parse(exported);
+      expect(parsed.settings.showSidebar).toBe(false);
+      expect(parsed.settings.sidebarWidth).toBe(280);
+      expect(parsed.settings.sidebarBlocks).toEqual([
+        { id: "quickAccess", visible: false, collapsed: false, heightPx: null },
+        { id: "drives", visible: true, collapsed: false, heightPx: 200 },
+        { id: "bookmarks", visible: true, collapsed: true, heightPx: null },
+      ]);
+
+      useAppStore.getState().resetSidebarLayout();
+      expect(useAppStore.getState().showSidebar).toBe(true);
+      expect(useAppStore.getState().sidebarWidth).toBe(224);
+      expect(useAppStore.getState().sidebarBlocks.map((b) => b.id)).toEqual([
+        "quickAccess",
+        "bookmarks",
+        "drives",
+      ]);
+
+      useAppStore.getState().importConfigJson(exported);
+      expect(useAppStore.getState().showSidebar).toBe(false);
+      expect(useAppStore.getState().sidebarWidth).toBe(280);
+      expect(useAppStore.getState().sidebarBlocks[1]).toEqual({
+        id: "drives",
+        visible: true,
+        collapsed: false,
+        heightPx: 200,
+      });
+
+      // Legacy config without sidebar fields preserves current valid state
+      useAppStore.getState().resetToFactoryDefaults();
+      useAppStore.getState().importConfigJson(
+        JSON.stringify({ settings: { showHiddenFiles: true } })
+      );
+      expect(useAppStore.getState().showSidebar).toBe(true);
+      expect(useAppStore.getState().sidebarWidth).toBe(224);
+      expect(useAppStore.getState().sidebarBlocks.length).toBe(3);
+    });
   });
 });

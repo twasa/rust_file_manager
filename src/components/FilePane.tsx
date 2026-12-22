@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,7 +16,10 @@ import {
   FolderPlus,
   FilePlus,
   LayoutList,
+  List,
+  Rows2,
   LayoutGrid,
+  Image as ImageIcon,
   ArrowUpDown,
   Zap,
   Check,
@@ -30,6 +34,7 @@ import {
   apiReadDirectory,
   apiRenameItem,
   apiStartNativeDrag,
+  isTauriRuntime,
 } from "../api";
 import {
   DEFAULT_DETAILS_COLUMN_WIDTHS,
@@ -51,6 +56,12 @@ import {
   isKeyboardNavigationKey,
 } from "../utils/keyboardNavigation";
 import {
+  getCardEstimatedHeight,
+  getCompactRowHeight,
+  isGridLikeViewMode,
+  isThumbnailSupportedEntry,
+} from "../utils/viewModes";
+import {
   calculateMarqueeBox,
   getDetailsIntersectedIndices,
   computeMarqueeSelection,
@@ -58,6 +69,29 @@ import {
   MarqueeModifierMode,
 } from "../utils/marquee";
 import { FileEntryIcon } from "./FileEntryIcon";
+import type { ViewMode } from "../types";
+
+const EntryThumbnail: React.FC<{ entry: import("../types").FileEntry }> = ({
+  entry,
+}) => {
+  const [failed, setFailed] = useState(false);
+
+  if (!isThumbnailSupportedEntry(entry) || failed || !isTauriRuntime()) {
+    return <FileEntryIcon kind={entry.kind} size={44} />;
+  }
+
+  return (
+    <img
+      src={convertFileSrc(entry.path)}
+      alt={entry.name}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onError={() => setFailed(true)}
+      className="w-full h-full object-contain rounded"
+    />
+  );
+};
 import { TabBar } from "./TabBar";
 import type {
   DirectoryListing,
@@ -208,9 +242,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
     navAnchorRef.current = null;
   }, [activeTab?.path]);
 
-  // 動態偵測網格檢視每列包含的卡片欄數
+  // 動態偵測網格/卡片檢視每列包含的卡片欄數
   const getGridColumns = useCallback((): number => {
-    if (activeTab?.viewMode !== "grid" || !parentRef.current) return 1;
+    if (!isGridLikeViewMode(activeTab?.viewMode) || !parentRef.current) return 1;
     const cards = parentRef.current.querySelectorAll<HTMLElement>(
       "[data-file-grid-card='true']"
     );
@@ -319,17 +353,24 @@ export const FilePane: React.FC<FilePaneProps> = ({
     onEntriesLoaded?.(pane, processedEntries);
   }, [pane, processedEntries, onEntriesLoaded]);
 
+  const currentViewMode: ViewMode = activeTab?.viewMode || "details";
+  const isGridLike = isGridLikeViewMode(currentViewMode);
+  const effectiveRowHeight =
+    currentViewMode === "compact"
+      ? getCompactRowHeight(fontSettings.rowHeightPx)
+      : fontSettings.rowHeightPx;
+
   // 啟動虛擬捲動器 (@tanstack/react-virtual)，支援數萬筆檔案零卡頓
   const rowVirtualizer = useVirtualizer({
     count: processedEntries.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => fontSettings.rowHeightPx,
+    estimateSize: () => effectiveRowHeight,
     overscan: 18,
   });
 
   useEffect(() => {
     rowVirtualizer.measure();
-  }, [fontSettings.rowHeightPx, rowVirtualizer]);
+  }, [effectiveRowHeight, currentViewMode, rowVirtualizer]);
 
   // 當回到上一層或歷史導覽時，等待目標目錄真正載入完成後再自動選取該子目錄並滾動至可見區域
   useEffect(() => {
@@ -363,7 +404,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
       }
       pendingScrollRafRef.current = requestAnimationFrame(() => {
         pendingScrollRafRef.current = null;
-        if (activeTab?.viewMode !== "grid") {
+        if (!isGridLikeViewMode(activeTab?.viewMode)) {
           rowVirtualizer.scrollToIndex(targetIndex, { align: "center" });
         } else {
           const gridItems = parentRef.current?.querySelectorAll<HTMLElement>(
@@ -745,8 +786,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
           1,
           Math.floor(
             (parentRef.current?.clientHeight || 400) /
-              (activeTab?.viewMode === "grid" ? 140 : fontSettings.rowHeightPx)
-          ) * (activeTab?.viewMode === "grid" ? getGridColumns() : 1)
+              (isGridLike
+                ? getCardEstimatedHeight(currentViewMode)
+                : effectiveRowHeight)
+          ) * (isGridLike ? getGridColumns() : 1)
         );
 
         const navResult = computeKeyboardNavigation({
@@ -755,7 +798,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
           entries: processedEntries,
           currentSelectedPath,
           anchorPath,
-          viewMode: activeTab?.viewMode,
+          viewMode: currentViewMode,
           gridColumns: getGridColumns(),
           pageSize,
         });
@@ -768,7 +811,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
           };
           setTabSelection(pane, navResult.selectedPaths, navResult.nextPath);
 
-          if (activeTab?.viewMode !== "grid") {
+          if (!isGridLike) {
             rowVirtualizer.scrollToIndex(navResult.nextIndex, { align: "auto" });
           } else {
             const gridItems =
@@ -838,7 +881,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
           cursorPath: matched.path,
         };
         setTabSelection(pane, [matched.path], matched.path);
-        if (activeTab?.viewMode !== "grid") {
+        if (!isGridLike) {
           rowVirtualizer.scrollToIndex(matchIdx, { align: "auto" });
         } else {
           const gridItems =
@@ -960,11 +1003,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
       setMarqueeBox(box);
 
       let intersectedPaths: string[] = [];
-      if (activeTab?.viewMode !== "grid") {
-        const rowHeight = fontSettings.rowHeightPx;
+      if (!isGridLike) {
         const indices = getDetailsIntersectedIndices(
           box,
-          rowHeight,
+          effectiveRowHeight,
           processedEntries.length
         );
         intersectedPaths = indices.map((idx) => processedEntries[idx].path);
@@ -1230,24 +1272,62 @@ export const FilePane: React.FC<FilePaneProps> = ({
         >
           <FilePlus size={15} />
         </button>
-        <button
-          type="button"
-          data-testid="toggle-view-mode"
-          onClick={() =>
-            setTabViewMode(
-              pane,
-              activeTab?.viewMode === "grid" ? "details" : "grid"
-            )
-          }
-          className="p-1.5 rounded hover:bg-slate-800 text-slate-300"
-          title={t.filePane.toggleViewTooltip}
+        <div
+          data-testid="view-mode-switcher"
+          className="flex items-center p-0.5 rounded-md bg-slate-950 border border-slate-800 gap-0.5 shrink-0"
+          role="group"
+          aria-label={t.filePane.toggleViewTooltip}
         >
-          {activeTab?.viewMode === "grid" ? (
-            <LayoutList size={15} />
-          ) : (
-            <LayoutGrid size={15} />
-          )}
-        </button>
+          {(
+            [
+              {
+                mode: "details" as const,
+                icon: <LayoutList size={13} />,
+                label: t.filePane.viewModes.details,
+              },
+              {
+                mode: "compact" as const,
+                icon: <List size={13} />,
+                label: t.filePane.viewModes.compact,
+              },
+              {
+                mode: "tiles" as const,
+                icon: <Rows2 size={13} />,
+                label: t.filePane.viewModes.tiles,
+              },
+              {
+                mode: "grid" as const,
+                icon: <LayoutGrid size={13} />,
+                label: t.filePane.viewModes.grid,
+              },
+              {
+                mode: "largeGrid" as const,
+                icon: <ImageIcon size={13} />,
+                label: t.filePane.viewModes.largeGrid,
+              },
+            ] as const
+          ).map(({ mode, icon, label }) => {
+            const active = currentViewMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                data-testid={`view-mode-${mode}`}
+                onClick={() => setTabViewMode(pane, mode)}
+                className={`p-1 rounded transition-colors ${
+                  active
+                    ? "bg-accent-600/25 text-accent-300"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+                }`}
+                title={label}
+                aria-label={label}
+                aria-pressed={active}
+              >
+                {icon}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* 新增資料夾 / 檔案快速輸入列 */}
@@ -1286,8 +1366,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
         </div>
       )}
 
-      {/* 欄位標題列 (Details 模式 - 支援拖曳調整欄寬) */}
-      {activeTab?.viewMode !== "grid" && (
+      {/* 欄位標題列 (僅 Details 模式 - 支援拖曳調整欄寬) */}
+      {currentViewMode === "details" && (
         <div
           ref={headerScrollRef}
           className="overflow-hidden bg-slate-900/90 border-b border-slate-700/80 select-none shrink-0"
@@ -1427,12 +1507,28 @@ export const FilePane: React.FC<FilePaneProps> = ({
             <p>{t.filePane.emptyTitle}</p>
             <p className="text-[11px] mt-1">{t.filePane.emptyHint}</p>
           </div>
-        ) : activeTab?.viewMode === "grid" ? (
-          /* 網格檢視模式 */
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 p-3">
+        ) : isGridLike ? (
+          /* 並排卡片 / 中圖示網格 / 大縮圖檢視模式 */
+          <div
+            data-testid={`file-view-${currentViewMode}`}
+            className={
+              currentViewMode === "tiles"
+                ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 p-3"
+                : currentViewMode === "largeGrid"
+                ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 p-3"
+                : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 p-3"
+            }
+          >
             {processedEntries.map((entry, index) => {
               const isSelected = selectedSet.has(entry.path);
               const isRenaming = inlineRenameTargetPath === entry.path;
+              const cardClasses =
+                dragOverFolder === entry.path
+                  ? "ring-2 ring-amber-400 bg-amber-500/20 border-amber-400"
+                  : isSelected
+                  ? "bg-accent-600/25 border-accent-500 text-white"
+                  : "bg-slate-900/40 border-slate-800/80 hover:bg-slate-800/60 text-slate-200";
+
               return (
                 <div
                   key={entry.path}
@@ -1488,33 +1584,228 @@ export const FilePane: React.FC<FilePaneProps> = ({
                       activeTab.path
                     );
                   }}
-                  className={`flex flex-col items-center p-3 rounded-lg border text-center cursor-pointer transition-all ${
-                    dragOverFolder === entry.path
-                      ? "ring-2 ring-amber-400 bg-amber-500/20 border-amber-400"
-                      : isSelected
-                      ? "bg-accent-600/25 border-accent-500 text-white"
-                      : "bg-slate-900/40 border-slate-800/80 hover:bg-slate-800/60 text-slate-200"
-                  }`}
+                  className={
+                    currentViewMode === "tiles"
+                      ? `flex items-center gap-2.5 p-2.5 rounded-lg border text-left cursor-pointer transition-all ${cardClasses} ${
+                          entry.isHidden ? "opacity-60" : ""
+                        }`
+                      : `flex flex-col items-center p-3 rounded-lg border text-center cursor-pointer transition-all ${cardClasses} ${
+                          entry.isHidden ? "opacity-60" : ""
+                        }`
+                  }
                 >
-                  <FileEntryIcon kind={entry.kind} size={32} />
-                  {isRenaming ? (
-                    <input
-                      ref={inlineInputRef}
-                      type="text"
-                      value={inlineNameValue}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => setInlineNameValue(e.target.value)}
-                      onBlur={() => commitInlineRename(entry)}
-                      onKeyDown={(e) => handleInlineRenameKeyDown(e, entry)}
-                      className="mt-2 w-full px-1.5 py-0.5 rounded bg-slate-900 border border-accent-500 text-xs text-white text-center focus:outline-none"
-                    />
+                  {currentViewMode === "tiles" ? (
+                    <>
+                      <div className="shrink-0">
+                        <FileEntryIcon kind={entry.kind} size={28} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        {isRenaming ? (
+                          <input
+                            ref={inlineInputRef}
+                            type="text"
+                            value={inlineNameValue}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setInlineNameValue(e.target.value)}
+                            onBlur={() => commitInlineRename(entry)}
+                            onKeyDown={(e) =>
+                              handleInlineRenameKeyDown(e, entry)
+                            }
+                            className="w-full px-1.5 py-0.5 rounded bg-slate-900 border border-accent-500 text-xs text-white focus:outline-none"
+                          />
+                        ) : (
+                          <div className="truncate text-xs font-medium">
+                            {entry.name}
+                          </div>
+                        )}
+                        <div className="text-[10px] text-slate-400 truncate mt-0.5 flex items-center gap-1.5">
+                          <span className="uppercase">
+                            {entry.isDir
+                              ? t.fileTable.folder
+                              : entry.extension || t.fileTable.file}
+                          </span>
+                          {!entry.isDir && (
+                            <>
+                              <span>·</span>
+                              <span className="font-mono">
+                                {formatBytes(entry.size)}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  ) : currentViewMode === "largeGrid" ? (
+                    <>
+                      <div className="w-full h-28 flex items-center justify-center rounded bg-slate-950/50 overflow-hidden p-1.5">
+                        <EntryThumbnail entry={entry} />
+                      </div>
+                      {isRenaming ? (
+                        <input
+                          ref={inlineInputRef}
+                          type="text"
+                          value={inlineNameValue}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setInlineNameValue(e.target.value)}
+                          onBlur={() => commitInlineRename(entry)}
+                          onKeyDown={(e) => handleInlineRenameKeyDown(e, entry)}
+                          className="mt-2 w-full px-1.5 py-0.5 rounded bg-slate-900 border border-accent-500 text-xs text-white text-center focus:outline-none"
+                        />
+                      ) : (
+                        <span className="mt-2 w-full truncate text-xs font-medium">
+                          {entry.name}
+                        </span>
+                      )}
+                      <span className="text-[10px] text-slate-400 mt-0.5">
+                        {entry.isDir
+                          ? t.fileTable.folder
+                          : formatBytes(entry.size)}
+                      </span>
+                    </>
                   ) : (
-                    <span className="mt-2 w-full truncate text-xs font-medium">
-                      {entry.name}
-                    </span>
+                    <>
+                      <FileEntryIcon kind={entry.kind} size={32} />
+                      {isRenaming ? (
+                        <input
+                          ref={inlineInputRef}
+                          type="text"
+                          value={inlineNameValue}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setInlineNameValue(e.target.value)}
+                          onBlur={() => commitInlineRename(entry)}
+                          onKeyDown={(e) => handleInlineRenameKeyDown(e, entry)}
+                          className="mt-2 w-full px-1.5 py-0.5 rounded bg-slate-900 border border-accent-500 text-xs text-white text-center focus:outline-none"
+                        />
+                      ) : (
+                        <span className="mt-2 w-full truncate text-xs font-medium">
+                          {entry.name}
+                        </span>
+                      )}
+                      <span className="text-[10px] text-slate-400 mt-0.5">
+                        {entry.isDir
+                          ? t.fileTable.folder
+                          : formatBytes(entry.size)}
+                      </span>
+                    </>
                   )}
-                  <span className="text-[10px] text-slate-400 mt-0.5">
-                    {entry.isDir ? t.fileTable.folder : formatBytes(entry.size)}
+                </div>
+              );
+            })}
+          </div>
+        ) : currentViewMode === "compact" ? (
+          /* 高密度精簡清單模式 (虛擬捲動) */
+          <div
+            data-testid="file-view-compact"
+            style={{
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              width: "100%",
+              position: "relative",
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const entry = processedEntries[virtualRow.index];
+              const isSelected = selectedSet.has(entry.path);
+              const isRenaming = inlineRenameTargetPath === entry.path;
+              const isDropTarget = dragOverFolder === entry.path;
+
+              return (
+                <div
+                  key={entry.path}
+                  data-file-row="true"
+                  data-file-row-path={entry.path}
+                  data-drop-folder-path={entry.isDir ? entry.path : undefined}
+                  draggable={!isRenaming}
+                  onDragStart={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    const paths = isSelected
+                      ? activeTab.selectedPaths
+                      : [entry.path];
+                    setDragPayload({ sourcePane: pane, paths });
+                    apiStartNativeDrag(paths, false);
+                  }}
+                  onDragOver={(e) => {
+                    if (entry.isDir) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDragOverFolder(entry.path);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverFolder === entry.path) setDragOverFolder(null);
+                  }}
+                  onDrop={(e) => {
+                    if (entry.isDir) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleDropToDestination(
+                        entry.path,
+                        e.ctrlKey || e.metaKey
+                      );
+                    }
+                  }}
+                  onClick={(e) => handleRowClick(e, entry, virtualRow.index)}
+                  onDoubleClick={() => handleRowDoubleClick(entry)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setActivePane(pane);
+                    let selEntries = processedEntries.filter((item) =>
+                      selectedSet.has(item.path)
+                    );
+                    if (!selectedSet.has(entry.path)) {
+                      setTabSelection(pane, [entry.path], entry.path);
+                      selEntries = [entry];
+                    }
+                    onOpenContextMenu(
+                      e,
+                      pane,
+                      entry,
+                      selEntries,
+                      activeTab.path
+                    );
+                  }}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    height: `${virtualRow.size}px`,
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }}
+                  className={`flex items-center justify-between gap-2 px-3 border-b border-slate-900/40 cursor-pointer transition-colors ${
+                    isDropTarget
+                      ? "bg-amber-500/25 ring-1 ring-amber-400 text-white"
+                      : isSelected
+                      ? "bg-accent-600/25 ring-1 ring-inset ring-accent-500/40 text-white"
+                      : "hover:bg-slate-900/80 text-slate-200"
+                  } ${entry.isHidden ? "opacity-60" : ""}`}
+                >
+                  <div
+                    data-file-body="true"
+                    className="flex items-center gap-2 min-w-0 flex-1"
+                  >
+                    <FileEntryIcon
+                      kind={entry.kind}
+                      size={Math.max(14, fontSettings.fontSizePx + 1)}
+                    />
+                    {isRenaming ? (
+                      <input
+                        ref={inlineInputRef}
+                        type="text"
+                        value={inlineNameValue}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setInlineNameValue(e.target.value)}
+                        onBlur={() => commitInlineRename(entry)}
+                        onKeyDown={(e) => handleInlineRenameKeyDown(e, entry)}
+                        className="w-full px-1.5 py-0.5 rounded bg-slate-900 border border-accent-500 text-white focus:outline-none"
+                      />
+                    ) : (
+                      <span className="truncate font-medium">{entry.name}</span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                    {entry.isDir ? "DIR" : formatBytes(entry.size)}
                   </span>
                 </div>
               );

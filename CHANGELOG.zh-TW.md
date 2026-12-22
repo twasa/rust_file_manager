@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **可自訂與可縮放左側邊欄（Level 1 佈局客製化）** (`src/components/Sidebar.tsx`, `src/utils/sidebarLayout.ts`, `src/store/useAppStore.ts`, `src/App.tsx`, `src/i18n/`):
+  - 工具列新增側邊欄開關按鈕與可自訂快捷鍵 `Ctrl+B`（`toggle_sidebar`），可快速顯示或隱藏左側導覽邊欄。
+  - 側邊欄右緣新增水平拖拉縮放把手（`160–420px`，雙擊重設為預設 `224px`）。
+  - 支援對「快速存取」、「我的書籤」、「磁碟代號與裝置」三大區塊直接**拖拉標題列調換順序**、每個區塊標題列右側一鍵**關閉 (`×`)**（側邊欄頂部亦可一鍵關閉整個側邊欄）、點擊標題折疊/展開、底部拖拉調整個別區塊高度（`72–600px`，雙擊恢復自動高度）、帶隱藏數量提示的還原選單，以及全部隱藏時的空狀態一鍵還原。
+  - 將 `showSidebar`、`sidebarWidth` 與 `sidebarBlocks` 納入 `settings.json` 自動持久化與匯出/匯入，內建超界夾緊、去重防呆、舊版設定向下相容與出廠重置。
+- **五大檔案檢視模式（詳細資料、精簡清單、並排卡片、中圖示網格、大縮圖）** (`src/components/FilePane.tsx`, `src/utils/viewModes.ts`, `src/utils/keyboardNavigation.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
+  - 將各分頁獨立記憶的 `ViewMode` 擴充為 5 種模式：**詳細資料（Details）**、**精簡清單（Compact List，高密度虛擬滾動列）**、**並排卡片（Tiles，橫向卡片顯示圖示、類型與大小）**、**中圖示網格（Medium Grid）**與**大縮圖（Large Thumbnails，圖片檔透過 `convertFileSrc` 懶載入顯示實際縮圖並具圖示回退）**。
+  - 工具列升級為 5 模式一鍵切換列，完整支援多欄方向鍵導覽、滑鼠框選與 `settings.json` 持久化與向下相容。
+
 ## [0.19.0] - 2026-12-21
 
 ### Added

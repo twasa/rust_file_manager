@@ -369,12 +369,11 @@ async function main() {
 
     // === SCENE 5: Grid View ===
     await setCaption(page, opts.captions, "5. Visual Grid View Mode", "Grid View");
-    const gridToggle = page.locator('[data-testid="toggle-view-mode"]').first();
-    await gridToggle.click();
+    await page.locator('[data-testid="view-mode-grid"]').first().click();
     await sleep(1200);
     await captureShot("05-grid-view-locked-tabs.png");
     // Return to details view for batch rename
-    await gridToggle.click();
+    await page.locator('[data-testid="view-mode-details"]').first().click();
     await sleep(600);
 
     // === SCENE 6: Batch Rename Tool & Live Conflict Preview ===

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   Eye,
   EyeOff,
+  PanelLeft,
   PanelRight,
   Settings,
   Type,
@@ -110,6 +111,8 @@ export const App: React.FC = () => {
   const selectArchiveEntry = useAppStore((s) => s.selectArchiveEntry);
   const showHiddenFiles = useAppStore((s) => s.showHiddenFiles);
   const setShowHiddenFiles = useAppStore((s) => s.setShowHiddenFiles);
+  const showSidebar = useAppStore((s) => s.showSidebar);
+  const setShowSidebar = useAppStore((s) => s.setShowSidebar);
   const showPreviewPanel = useAppStore((s) => s.showPreviewPanel);
   const setShowPreviewPanel = useAppStore((s) => s.setShowPreviewPanel);
   const showQueueDrawer = useAppStore((s) => s.showQueueDrawer);
@@ -981,6 +984,10 @@ export const App: React.FC = () => {
           setShowQueueDrawer(!showQueueDrawer);
           break;
         }
+        case "toggle_sidebar": {
+          setShowSidebar(!showSidebar);
+          break;
+        }
         case "toggle_hidden": {
           setShowHiddenFiles(!showHiddenFiles);
           break;
@@ -1008,6 +1015,7 @@ export const App: React.FC = () => {
       confirmDelete,
       setPendingDeletePrompt,
       showQueueDrawer,
+      showSidebar,
       showHiddenFiles,
       addTab,
       closeTab,
@@ -1016,6 +1024,7 @@ export const App: React.FC = () => {
       setTabSelection,
       navigateTab,
       setShowHiddenFiles,
+      setShowSidebar,
       setClipboard,
       setShowQueueDrawer,
       executePasteToDir,
@@ -1513,6 +1522,21 @@ export const App: React.FC = () => {
 
           <button
             type="button"
+            data-testid="toolbar-sidebar-toggle"
+            onClick={() => setShowSidebar(!showSidebar)}
+            className={`flex items-center gap-1 px-2 py-1 rounded border transition-colors ${
+              showSidebar
+                ? "bg-accent-600/20 border-accent-500/50 text-accent-300"
+                : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
+            }`}
+            title={t.toolbar.sidebarTooltip}
+          >
+            <PanelLeft size={13} />
+            <span className="hidden xl:inline">{t.toolbar.sidebar}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowPreviewPanel(!showPreviewPanel)}
             className={`flex items-center gap-1 px-2 py-1 rounded border transition-colors ${
               showPreviewPanel
@@ -1584,44 +1608,46 @@ export const App: React.FC = () => {
 
       {/* 主工作區：左側邊欄 + 單/雙欄虛擬列表 + 右側預覽面板 */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        <Sidebar
-          systemLocations={systemLocations}
-          refreshingDrives={refreshingDrives}
-          onRefreshDrives={() => refreshSystemLocations({ showSpinner: true })}
-          onDropFilesToDir={async (targetDirPath) => {
-            if (!dragPayload || dragPayload.paths.length === 0) return;
-            const sources = dragPayload.paths;
-            setDragPayload(null);
-            if (conflictStrategy === "ask") {
-              const conflicts = await apiCheckTransferConflicts(
-                sources,
-                targetDirPath
-              );
-              if (conflicts.length > 0) {
-                setPendingConflictPrompt({
-                  jobType: "move",
+        {showSidebar && (
+          <Sidebar
+            systemLocations={systemLocations}
+            refreshingDrives={refreshingDrives}
+            onRefreshDrives={() => refreshSystemLocations({ showSpinner: true })}
+            onDropFilesToDir={async (targetDirPath) => {
+              if (!dragPayload || dragPayload.paths.length === 0) return;
+              const sources = dragPayload.paths;
+              setDragPayload(null);
+              if (conflictStrategy === "ask") {
+                const conflicts = await apiCheckTransferConflicts(
                   sources,
-                  destination: targetDirPath,
-                  conflicts,
-                });
-                return;
+                  targetDirPath
+                );
+                if (conflicts.length > 0) {
+                  setPendingConflictPrompt({
+                    jobType: "move",
+                    sources,
+                    destination: targetDirPath,
+                    conflicts,
+                  });
+                  return;
+                }
               }
-            }
-            await apiEnqueueTransfer(
-              "move",
-              sources,
-              targetDirPath,
-              conflictStrategy
-            );
-            setShowQueueDrawer(true);
-            notify(
-              format(t.toasts.dropEnqueuedInternal, {
-                count: sources.length,
-                dest: targetDirPath,
-              })
-            );
-          }}
-        />
+              await apiEnqueueTransfer(
+                "move",
+                sources,
+                targetDirPath,
+                conflictStrategy
+              );
+              setShowQueueDrawer(true);
+              notify(
+                format(t.toasts.dropEnqueuedInternal, {
+                  count: sources.length,
+                  dest: targetDirPath,
+                })
+              );
+            }}
+          />
+        )}
 
         <main className="flex-1 flex min-w-0 h-full overflow-hidden">
           <FilePane
