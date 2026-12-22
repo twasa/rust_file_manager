@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Five File View Modes (Details, Compact List, Tiles, Medium Grid, Large Thumbnails)** (`src/components/FilePane.tsx`, `src/utils/viewModes.ts`, `src/utils/keyboardNavigation.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
   - Expanded per-tab `ViewMode` from 2 modes to 5 modes: **Details**, **Compact List** (high-density virtualized rows), **Tiles** (multi-column horizontal cards with icon, type, and size), **Medium Grid**, and **Large Thumbnails** (lazy-loaded image previews via `convertFileSrc` with icon fallback).
   - Replaced the binary view toggle with a compact 5-mode segmented switcher in the `FilePane` toolbar, with full 2D arrow-key navigation, marquee selection, and `settings.json` sanitization/persistence.
+- **Drag-Reorderable Details View Columns** (`src/components/FilePane.tsx`, `src/utils/detailsColumns.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
+  - Added horizontal mouse-event drag-and-drop reordering on Details column headers (`Name`, `Size`, `Type`, `Date Modified`) with live drop indicators, click-to-sort preservation, and `detailsColumnOrder` persistence in `settings.json`.
 
 ## [0.19.0] - 2026-12-21
 

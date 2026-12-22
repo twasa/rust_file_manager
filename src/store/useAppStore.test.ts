@@ -819,5 +819,40 @@ describe("useAppStore delete confirmation and settings", () => {
       expect(useAppStore.getState().sidebarWidth).toBe(224);
       expect(useAppStore.getState().sidebarBlocks.length).toBe(3);
     });
+
+    it("persists and sanitizes detailsColumnOrder in config JSON", () => {
+      const store = useAppStore.getState();
+      expect(store.detailsColumnOrder).toEqual([
+        "name",
+        "size",
+        "extension",
+        "modifiedMs",
+      ]);
+
+      store.reorderDetailsColumns("modifiedMs", "size");
+      expect(useAppStore.getState().detailsColumnOrder).toEqual([
+        "name",
+        "modifiedMs",
+        "size",
+        "extension",
+      ]);
+
+      const exported = useAppStore.getState().exportConfigJson();
+      useAppStore.getState().resetDetailsColumnOrder();
+      expect(useAppStore.getState().detailsColumnOrder).toEqual([
+        "name",
+        "size",
+        "extension",
+        "modifiedMs",
+      ]);
+
+      useAppStore.getState().importConfigJson(exported);
+      expect(useAppStore.getState().detailsColumnOrder).toEqual([
+        "name",
+        "modifiedMs",
+        "size",
+        "extension",
+      ]);
+    });
   });
 });

@@ -375,4 +375,54 @@ describe("FilePane React integration tests", () => {
     fireEvent.doubleClick(nameSeparator!);
     expect(useAppStore.getState().detailsColumnWidths.name).toBe(initialWidth);
   });
+
+  it("reorders Details columns by dragging column headers horizontally", async () => {
+    mockApiReadDirectory.mockResolvedValue(
+      makeListing("D:/Docs", [
+        makeEntry({ name: "report.pdf", path: "D:/Docs/report.pdf", extension: "pdf", kind: "document" }),
+      ])
+    );
+    useAppStore.getState().initDefaultPaths("D:/Docs");
+
+    render(
+      <FilePane
+        pane="left"
+        inlineRenameTargetPath={null}
+        onSetInlineRenameTarget={vi.fn()}
+        onOpenContextMenu={vi.fn()}
+        onNotify={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText("report.pdf")).toBeInTheDocument();
+
+    const nameHeader = screen.getByTestId("details-col-header-name");
+    const sizeHeader = screen.getByTestId("details-col-header-size");
+    const extHeader = screen.getByTestId("details-col-header-extension");
+    const modHeader = screen.getByTestId("details-col-header-modifiedMs");
+
+    vi.spyOn(nameHeader, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 0, left: 0, right: 260, top: 0, bottom: 32, width: 260, height: 32, toJSON: () => ({}),
+    });
+    vi.spyOn(sizeHeader, "getBoundingClientRect").mockReturnValue({
+      x: 260, y: 0, left: 260, right: 348, top: 0, bottom: 32, width: 88, height: 32, toJSON: () => ({}),
+    });
+    vi.spyOn(extHeader, "getBoundingClientRect").mockReturnValue({
+      x: 348, y: 0, left: 348, right: 420, top: 0, bottom: 32, width: 72, height: 32, toJSON: () => ({}),
+    });
+    vi.spyOn(modHeader, "getBoundingClientRect").mockReturnValue({
+      x: 420, y: 0, left: 420, right: 568, top: 0, bottom: 32, width: 148, height: 32, toJSON: () => ({}),
+    });
+
+    fireEvent.mouseDown(modHeader, { button: 0, clientX: 460 });
+    fireEvent.mouseMove(window, { clientX: 300 });
+    fireEvent.mouseUp(window);
+
+    expect(useAppStore.getState().detailsColumnOrder).toEqual([
+      "name",
+      "modifiedMs",
+      "size",
+      "extension",
+    ]);
+  });
 });

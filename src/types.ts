@@ -363,6 +363,8 @@ export interface DetailsColumnWidths {
   modifiedMs: number;
 }
 
+export type DetailsColumnId = keyof DetailsColumnWidths;
+
 export type SidebarBlockId = "quickAccess" | "bookmarks" | "drives";
 
 export interface SidebarBlockConfig {

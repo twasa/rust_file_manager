@@ -23,6 +23,11 @@ import {
   sanitizeSidebarWidth,
 } from "../utils/sidebarLayout";
 import { sanitizeViewMode } from "../utils/viewModes";
+import {
+  createDefaultDetailsColumnOrder,
+  reorderDetailsColumnsInList,
+  sanitizeDetailsColumnOrder,
+} from "../utils/detailsColumns";
 import type { AppLanguage } from "../i18n/types";
 import type {
   AccentColor,
@@ -33,6 +38,7 @@ import type {
   ChecksumProgressEvent,
   ColorPresetId,
   ConflictStrategy,
+  DetailsColumnId,
   DetailsColumnWidths,
   DragPayload,
   FileChecksumResult,
@@ -441,6 +447,7 @@ interface AppStoreState {
   showPreviewPanel: boolean;
   previewPanelWidth: number;
   detailsColumnWidths: DetailsColumnWidths;
+  detailsColumnOrder: DetailsColumnId[];
   maxPreviewSizeBytes: number;
   pluginsConfig: Record<string, boolean>;
   previewAllowedExtensions: string[];
@@ -486,6 +493,8 @@ interface AppStoreState {
   setPreviewPanelWidth: (width: number) => void;
   setDetailsColumnWidth: (field: keyof DetailsColumnWidths, width: number) => void;
   resetDetailsColumnWidths: () => void;
+  reorderDetailsColumns: (fromId: DetailsColumnId, toId: DetailsColumnId) => void;
+  resetDetailsColumnOrder: () => void;
   setMaxPreviewSizeBytes: (bytes: number) => void;
   setPluginEnabled: (pluginId: string, enabled: boolean) => void;
   addPreviewAllowedExtension: (ext: string) => void;
@@ -582,6 +591,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   showPreviewPanel: true,
   previewPanelWidth: 360,
   detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
+  detailsColumnOrder: createDefaultDetailsColumnOrder(),
   maxPreviewSizeBytes: 5 * 1024 * 1024,
   pluginsConfig: {},
   previewAllowedExtensions: [],
@@ -720,6 +730,20 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         set({ detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS } });
         scheduleAutoSave();
       },
+      reorderDetailsColumns: (fromId, toId) => {
+        set((state) => ({
+          detailsColumnOrder: reorderDetailsColumnsInList(
+            state.detailsColumnOrder,
+            fromId,
+            toId
+          ),
+        }));
+        scheduleAutoSave();
+      },
+      resetDetailsColumnOrder: () => {
+        set({ detailsColumnOrder: createDefaultDetailsColumnOrder() });
+        scheduleAutoSave();
+      },
       setMaxPreviewSizeBytes: (bytes) =>
         set({ maxPreviewSizeBytes: Math.max(1024, bytes) }),
       setPluginEnabled: (pluginId, enabled) =>
@@ -847,6 +871,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           showPreviewPanel: true,
           previewPanelWidth: 360,
           detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
+          detailsColumnOrder: createDefaultDetailsColumnOrder(),
           maxPreviewSizeBytes: 5 * 1024 * 1024,
           pluginsConfig: {},
           previewAllowedExtensions: [],
@@ -892,6 +917,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           showPreviewPanel: true,
           previewPanelWidth: 360,
           detailsColumnWidths: { ...DEFAULT_DETAILS_COLUMN_WIDTHS },
+          detailsColumnOrder: createDefaultDetailsColumnOrder(),
           maxPreviewSizeBytes: 5 * 1024 * 1024,
           pluginsConfig: {},
           previewAllowedExtensions: [],
@@ -1835,6 +1861,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             showPreviewPanel: state.showPreviewPanel,
             previewPanelWidth: state.previewPanelWidth,
             detailsColumnWidths: state.detailsColumnWidths,
+            detailsColumnOrder: state.detailsColumnOrder,
             maxPreviewSizeBytes: state.maxPreviewSizeBytes,
             pluginsConfig: state.pluginsConfig,
             previewAllowedExtensions: state.previewAllowedExtensions,
@@ -2005,6 +2032,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
                       : state.detailsColumnWidths.modifiedMs,
                 }
               : state.detailsColumnWidths,
+          detailsColumnOrder: Array.isArray(cfg.detailsColumnOrder)
+            ? sanitizeDetailsColumnOrder(cfg.detailsColumnOrder)
+            : state.detailsColumnOrder,
           maxPreviewSizeBytes:
             typeof cfg.maxPreviewSizeBytes === "number" &&
             cfg.maxPreviewSizeBytes >= 1024
