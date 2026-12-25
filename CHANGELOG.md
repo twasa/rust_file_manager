@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-25
+
 ### Added
 - **Bookmarks A–Z Sort & Drag-to-Reorder** (`src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/i18n/`):
   - Added a one-click **Sort A–Z / Z–A** toggle (`ArrowDownAZ` / `ArrowUpZA`) button in the Sidebar **Bookmarks** header using consistent Latin-first natural collation (`en`, so ASCII/English labels precede CJK regardless of OS locale) with path tie-breaking; clicking toggles between A–Z and Z–A and is disabled when no section has ≥ 2 bookmarks.
