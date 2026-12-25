@@ -373,6 +373,41 @@ describe("useAppStore delete confirmation and settings", () => {
     expect(useAppStore.getState().bookmarks).toEqual([{ label: "Valid", path: "E:/data" }]);
   });
 
+  it("supports sorting bookmarks A-Z and manual drag-reordering with persistence round-trip", () => {
+    useAppStore.getState().addBookmarks([
+      { label: "Zebra", path: "D:/zebra" },
+      { label: "alpha", path: "D:/alpha" },
+      { label: "Middle", path: "D:/middle" },
+    ]);
+
+    // 1. Sort A-Z
+    useAppStore.getState().sortBookmarksAlphabetically();
+    expect(useAppStore.getState().bookmarks.map((b) => b.label)).toEqual([
+      "alpha",
+      "Middle",
+      "Zebra",
+    ]);
+
+    // 2. Manual reorder (move Zebra to top)
+    useAppStore.getState().reorderBookmarks("D:/zebra", "D:/alpha");
+    expect(useAppStore.getState().bookmarks.map((b) => b.label)).toEqual([
+      "Zebra",
+      "alpha",
+      "Middle",
+    ]);
+
+    // 3. Round-trip persistence preserves exact custom order
+    const exported = useAppStore.getState().exportConfigJson();
+    useAppStore.getState().resetToFactoryDefaults();
+    expect(useAppStore.getState().bookmarks).toEqual([]);
+    useAppStore.getState().importConfigJson(exported);
+    expect(useAppStore.getState().bookmarks.map((b) => b.label)).toEqual([
+      "Zebra",
+      "alpha",
+      "Middle",
+    ]);
+  });
+
   describe("Locked Tab Navigation & Path Deduplication", () => {
     it("normalizes tab paths correctly with normalizeTabPath", () => {
       expect(normalizeTabPath("d:\\projects\\repo\\")).toBe("D:/projects/repo");

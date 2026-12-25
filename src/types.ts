@@ -374,6 +374,11 @@ export interface SidebarBlockConfig {
   heightPx: number | null;
 }
 
+export interface BookmarkItem {
+  label: string;
+  path: string;
+}
+
 export interface DragPayload {
   sourcePane: PaneId;
   paths: string[];

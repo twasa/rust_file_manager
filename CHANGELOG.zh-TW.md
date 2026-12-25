@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **書籤一鍵 A–Z 排序與拖拉調整順序** (`src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/i18n/`):
+  - 於側邊欄「我的書籤」標題列新增一鍵 **A–Z 排序** (`ArrowDownAZ`) 按鈕（採用不分大小寫之自然數字排序並以路徑作為同名次序依據；書籤少於 2 筆時自動停用）。
+  - 支援以滑鼠事件垂直拖拉書籤列自由調整位置（附即時上下插入線提示與防誤觸導航保護，與拖放檔案至書籤零衝突），並自動持久化自訂順序至 `settings.json`。
+
 ## [0.20.0] - 2026-12-23
 
 ### Added

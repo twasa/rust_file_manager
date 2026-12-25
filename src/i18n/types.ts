@@ -84,6 +84,8 @@ export interface Translations {
     expandBlock: string;
     resizeWidthTooltip: string;
     resizeBlockTooltip: string;
+    sortBookmarksAZ: string;
+    dragBookmarkToReorder: string;
     allBlocksHidden: string;
     restoreDefaultBlocks: string;
     specialLocations: {

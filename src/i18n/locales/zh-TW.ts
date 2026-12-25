@@ -81,6 +81,8 @@ export const zhTW: Translations = {
     expandBlock: "展開區塊",
     resizeWidthTooltip: "拖拉調整側邊欄寬度（雙擊重設預設寬度）",
     resizeBlockTooltip: "拖拉調整此區塊高度（雙擊恢復自動高度）",
+    sortBookmarksAZ: "依名稱 A–Z 排序書籤",
+    dragBookmarkToReorder: "拖拉調整書籤順序",
     allBlocksHidden: "所有側邊欄區塊皆已隱藏。",
     restoreDefaultBlocks: "還原預設區塊",
     specialLocations: {
