@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **書籤一鍵 A–Z 排序與拖拉調整順序** (`src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/i18n/`):
-  - 於側邊欄「我的書籤」標題列新增一鍵 **A–Z 排序** (`ArrowDownAZ`) 按鈕（採用不分大小寫之自然數字排序並以路徑作為同名次序依據；書籤少於 2 筆時自動停用）。
+  - 於側邊欄「我的書籤」標題列新增一鍵 **A–Z ↔ Z–A 切換排序** (`ArrowDownAZ` / `ArrowUpZA`) 按鈕，採用跨語系一致的英數優先自然排序（`en` 規則，確保英文字母固定排在中文之前，不因 Windows `zh-TW` 語系將中文置頂）；重複點擊即時切換 A–Z 與 Z–A，無任何區塊達 2 筆書籤時自動停用。
   - 支援以滑鼠事件垂直拖拉書籤列自由調整位置（附即時上下插入線提示與防誤觸導航保護，與拖放檔案至書籤零衝突），並自動持久化自訂順序至 `settings.json`。
 - **書籤群組、右鍵專屬選單、行內改名與開新分頁導航** (`src/components/BookmarkContextMenu.tsx`, `src/components/Sidebar.tsx`, `src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
   - 新增單層可折疊**書籤群組**（顯示於未分類書籤上方，於 `settings.json` 以 `bookmarkGroups` 與選用 `bookmarks[].groupId` 向下相容持久化；刪除群組時自動將成員移回未分類，零資料遺失）。

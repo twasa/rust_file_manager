@@ -82,6 +82,7 @@ export const zhTW: Translations = {
     resizeWidthTooltip: "拖拉調整側邊欄寬度（雙擊重設預設寬度）",
     resizeBlockTooltip: "拖拉調整此區塊高度（雙擊恢復自動高度）",
     sortBookmarksAZ: "依名稱 A–Z 排序書籤",
+    sortBookmarksZA: "依名稱 Z–A 排序書籤",
     dragBookmarkToReorder: "拖拉調整書籤順序",
     newBookmarkGroup: "新增書籤群組",
     newBookmarkGroupPlaceholder: "輸入群組名稱...",

@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Bookmarks A–Z Sort & Drag-to-Reorder** (`src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/i18n/`):
-  - Added a one-click **Sort A–Z** (`ArrowDownAZ`) button in the Sidebar **Bookmarks** header (natural, case-insensitive label sorting with path tie-breaking; disabled when fewer than 2 bookmarks exist).
+  - Added a one-click **Sort A–Z / Z–A** toggle (`ArrowDownAZ` / `ArrowUpZA`) button in the Sidebar **Bookmarks** header using consistent Latin-first natural collation (`en`, so ASCII/English labels precede CJK regardless of OS locale) with path tie-breaking; clicking toggles between A–Z and Z–A and is disabled when no section has ≥ 2 bookmarks.
   - Added WebView2-safe mouse-event vertical drag-and-drop reordering on bookmark rows with live top/bottom drop indicators and accidental-click suppression, preserving file drag-and-drop onto bookmarks and persisting exact custom order in `settings.json`.
 - **Bookmark Groups, Context Menus, Inline Rename & New-Tab Navigation** (`src/components/BookmarkContextMenu.tsx`, `src/components/Sidebar.tsx`, `src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
   - Added 1-level collapsible **Bookmark Groups** rendered above ungrouped bookmarks (persisted backward-compatibly via `bookmarkGroups` and optional `bookmarks[].groupId` in `settings.json`; deleting a group safely ungroups its bookmarks with zero data loss).

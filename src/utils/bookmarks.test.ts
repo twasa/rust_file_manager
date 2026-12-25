@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canSortAnyBookmarkSection,
+  isBookmarksSortedAsc,
   moveBookmarkToGroupInList,
   reorderBookmarkGroupsInList,
   reorderBookmarksInList,
@@ -8,6 +9,7 @@ import {
   sanitizeBookmarks,
   sortBookmarkGroupAlphabetically,
   sortBookmarksAlphabetically,
+  toggleBookmarksSortOrder,
 } from "./bookmarks";
 import type { BookmarkGroup, BookmarkItem } from "../types";
 
@@ -75,6 +77,41 @@ describe("bookmarks utils", () => {
       expect(sortBookmarksAlphabetically([])).toEqual([]);
       const single = [{ label: "Only", path: "C:/only" }];
       expect(sortBookmarksAlphabetically(single)).toEqual(single);
+    });
+
+    it("places English/Latin labels before CJK labels in A-Z order and reverses cleanly in Z-A", () => {
+      const input: BookmarkItem[] = [
+        { label: "我的雲端硬碟", path: "G:/我的雲端硬碟" },
+        { label: "william", path: "C:/Users/william" },
+        { label: "devops_workspace", path: "D:/devops_workspace" },
+        { label: "Lyrics", path: "G:/Lyrics" },
+      ];
+
+      const asc = sortBookmarksAlphabetically(input, "asc");
+      expect(asc.map((b) => b.label)).toEqual([
+        "devops_workspace",
+        "Lyrics",
+        "william",
+        "我的雲端硬碟",
+      ]);
+      expect(isBookmarksSortedAsc(asc)).toBe(true);
+
+      const toggledToDesc = toggleBookmarksSortOrder(asc);
+      expect(toggledToDesc.map((b) => b.label)).toEqual([
+        "我的雲端硬碟",
+        "william",
+        "Lyrics",
+        "devops_workspace",
+      ]);
+      expect(isBookmarksSortedAsc(toggledToDesc)).toBe(false);
+
+      const toggledBackToAsc = toggleBookmarksSortOrder(toggledToDesc);
+      expect(toggledBackToAsc.map((b) => b.label)).toEqual([
+        "devops_workspace",
+        "Lyrics",
+        "william",
+        "我的雲端硬碟",
+      ]);
     });
   });
 

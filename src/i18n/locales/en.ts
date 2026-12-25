@@ -82,6 +82,7 @@ export const en: Translations = {
     resizeWidthTooltip: "Drag to resize sidebar width (double-click to reset)",
     resizeBlockTooltip: "Drag to resize section height (double-click for auto)",
     sortBookmarksAZ: "Sort bookmarks A–Z",
+    sortBookmarksZA: "Sort bookmarks Z–A",
     dragBookmarkToReorder: "Drag to reorder bookmark",
     newBookmarkGroup: "New bookmark group",
     newBookmarkGroupPlaceholder: "Group name...",

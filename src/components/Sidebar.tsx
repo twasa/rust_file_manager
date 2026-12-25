@@ -22,13 +22,17 @@ import {
   X,
   PanelLeftClose,
   ArrowDownAZ,
+  ArrowUpZA,
   Folder,
   FolderPlus,
 } from "lucide-react";
 import { apiOpenTerminal, apiRevealInShell } from "../api";
 import { useAppStore } from "../store/useAppStore";
 import { translations, useTranslation } from "../i18n";
-import { canSortAnyBookmarkSection } from "../utils/bookmarks";
+import {
+  canSortAnyBookmarkSection,
+  isBookmarksSortedAsc,
+} from "../utils/bookmarks";
 import { formatBytes } from "../utils/formatters";
 import { DEFAULT_SIDEBAR_WIDTH } from "../utils/sidebarLayout";
 import {
@@ -1220,13 +1224,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           type="button"
                           data-testid="sidebar-sort-bookmarks"
                           onMouseDown={(e) => e.stopPropagation()}
-                          onClick={sortBookmarksAlphabetically}
+                          onClick={() => sortBookmarksAlphabetically()}
                           disabled={!canSortAnyBookmarkSection(bookmarks)}
                           className="p-0.5 rounded text-slate-500 hover:text-slate-200 hover:bg-slate-800 transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
-                          title={t.sidebar.sortBookmarksAZ}
-                          aria-label={t.sidebar.sortBookmarksAZ}
+                          title={
+                            isBookmarksSortedAsc(bookmarks)
+                              ? t.sidebar.sortBookmarksZA
+                              : t.sidebar.sortBookmarksAZ
+                          }
+                          aria-label={
+                            isBookmarksSortedAsc(bookmarks)
+                              ? t.sidebar.sortBookmarksZA
+                              : t.sidebar.sortBookmarksAZ
+                          }
                         >
-                          <ArrowDownAZ size={12} />
+                          {isBookmarksSortedAsc(bookmarks) ? (
+                            <ArrowUpZA size={12} />
+                          ) : (
+                            <ArrowDownAZ size={12} />
+                          )}
                         </button>
                       </>
                     )}
