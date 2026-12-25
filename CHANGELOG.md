@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added a one-click **Sort A–Z** (`ArrowDownAZ`) button in the Sidebar **Bookmarks** header (natural, case-insensitive label sorting with path tie-breaking; disabled when fewer than 2 bookmarks exist).
   - Added WebView2-safe mouse-event vertical drag-and-drop reordering on bookmark rows with live top/bottom drop indicators and accidental-click suppression, preserving file drag-and-drop onto bookmarks and persisting exact custom order in `settings.json`.
 
+### Fixed
+- **Duplicate Copy on External or Cross-Disk Drag-and-Drop** (`src/App.tsx`, `src/dragDropDeduplication.integration.test.tsx`):
+  - Fixed an async `useEffect` listener leak in `getCurrentWebview().onDragDropEvent` (and Tauri `listen` hooks) where cleanup ran before the async registration resolved (e.g., when startup `settings.json` updated language or conflict strategy, or under `React.StrictMode`), leaving duplicate drop listeners active and enqueuing two identical copy jobs per drop.
+  - Stored `handleExternalDroppedFiles` in a ref so `onDragDropEvent` registers once per mount with a `disposed` cancellation guard, plus a 500 ms identical-payload drop deduplication guard as defense-in-depth.
+
 ## [0.20.0] - 2026-12-23
 
 ### Added

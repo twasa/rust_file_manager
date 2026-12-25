@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 於側邊欄「我的書籤」標題列新增一鍵 **A–Z 排序** (`ArrowDownAZ`) 按鈕（採用不分大小寫之自然數字排序並以路徑作為同名次序依據；書籤少於 2 筆時自動停用）。
   - 支援以滑鼠事件垂直拖拉書籤列自由調整位置（附即時上下插入線提示與防誤觸導航保護，與拖放檔案至書籤零衝突），並自動持久化自訂順序至 `settings.json`。
 
+### Fixed
+- **修復從外部拖曳檔案或拖曳目錄至其他磁碟時複製兩份的問題** (`src/App.tsx`, `src/dragDropDeduplication.integration.test.tsx`):
+  - 修復 `getCurrentWebview().onDragDropEvent`（及 Tauri `listen` 事件）在非同步註冊尚未 resolve 前即觸發 `useEffect` cleanup（例如啟動載入 `settings.json` 切換語系／衝突策略，或 `React.StrictMode` 二次掛載）導致舊監聽器洩漏未取消，進而對單次拖放排入兩筆相同複製任務的缺陷。
+  - 改用 `ref` 持有最新 `handleExternalDroppedFiles` 讓 `onDragDropEvent` 僅於掛載時註冊一次並加上 `disposed` 取消防護，同時加入 500 ms 同目標同來源去重防護作為縱深防禦。
+
 ## [0.20.0] - 2026-12-23
 
 ### Added

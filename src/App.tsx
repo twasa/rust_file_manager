@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   Eye,
   EyeOff,
@@ -389,6 +390,7 @@ export const App: React.FC = () => {
       }
     }, DRIVES_POLL_INTERVAL_MS);
 
+    let disposed = false;
     let unlistenFn: (() => void) | null = null;
     let unlistenFsFn: (() => void) | null = null;
     let unlistenChecksumFn: (() => void) | null = null;
@@ -418,7 +420,11 @@ export const App: React.FC = () => {
         }
       })
         .then((fn) => {
-          unlistenFn = fn;
+          if (disposed) {
+            fn();
+          } else {
+            unlistenFn = fn;
+          }
         })
         .catch(console.error);
 
@@ -440,7 +446,11 @@ export const App: React.FC = () => {
         }
       })
         .then((fn) => {
-          unlistenFsFn = fn;
+          if (disposed) {
+            fn();
+          } else {
+            unlistenFsFn = fn;
+          }
         })
         .catch(console.error);
 
@@ -453,12 +463,17 @@ export const App: React.FC = () => {
         }
       )
         .then((fn) => {
-          unlistenChecksumFn = fn;
+          if (disposed) {
+            fn();
+          } else {
+            unlistenChecksumFn = fn;
+          }
         })
         .catch(console.error);
     }
 
     return () => {
+      disposed = true;
       window.removeEventListener("focus", handleVisibilityOrFocus);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
       window.clearInterval(drivesTimer);
@@ -717,16 +732,22 @@ export const App: React.FC = () => {
   panesRef.current = panes;
   const activePaneRef = useRef(activePane);
   activePaneRef.current = activePane;
+  const handleExternalDroppedFilesRef = useRef(handleExternalDroppedFiles);
+  handleExternalDroppedFilesRef.current = handleExternalDroppedFiles;
+  const lastNativeDropRef = useRef<{ signature: string; atMs: number } | null>(
+    null
+  );
 
   // 監聽外部實體檔案拖入 (Tauri 2 原生 onDragDropEvent，跨 Windows / Linux / macOS)
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    let disposed = false;
     let unlistenFn: (() => void) | null = null;
 
     async function registerNativeDragDrop() {
       try {
-        const { getCurrentWebview } = await import("@tauri-apps/api/webview");
-        unlistenFn = await getCurrentWebview().onDragDropEvent((event) => {
+        if (disposed) return;
+        const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
           if (event.payload.type === "drop") {
             const droppedPaths = event.payload.paths;
             if (!droppedPaths || droppedPaths.length === 0) return;
@@ -765,10 +786,32 @@ export const App: React.FC = () => {
             }
 
             if (targetDir) {
-              handleExternalDroppedFiles(droppedPaths, targetDir);
+              const normTarget = targetDir
+                .replace(/\\/g, "/")
+                .replace(/\/+$/, "")
+                .toLowerCase();
+              const normPaths = [...droppedPaths]
+                .map((p) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase())
+                .sort();
+              const signature = `${normTarget}|${normPaths.join("\0")}`;
+              const now = Date.now();
+              if (
+                lastNativeDropRef.current &&
+                lastNativeDropRef.current.signature === signature &&
+                now - lastNativeDropRef.current.atMs < 500
+              ) {
+                return;
+              }
+              lastNativeDropRef.current = { signature, atMs: now };
+              handleExternalDroppedFilesRef.current(droppedPaths, targetDir);
             }
           }
         });
+        if (disposed) {
+          unlisten();
+          return;
+        }
+        unlistenFn = unlisten;
       } catch (err) {
         console.error("Failed to register onDragDropEvent:", err);
       }
@@ -776,9 +819,10 @@ export const App: React.FC = () => {
 
     registerNativeDragDrop();
     return () => {
+      disposed = true;
       if (unlistenFn) unlistenFn();
     };
-  }, [handleExternalDroppedFiles]);
+  }, []);
 
   // 視窗獲得焦點或載入時，同步檢查系統剪貼簿是否有複製的實體檔案
   useEffect(() => {
