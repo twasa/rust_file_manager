@@ -370,4 +370,113 @@ describe("App & Sidebar live refresh + bilingual switching integration", () => {
       expect(currentPath).toBe("D:/zebra");
     });
   });
+
+  it("supports bookmark groups, right-click context menus, inline rename, drag-into-group, and Ctrl/Middle-click new tab", async () => {
+    render(<App />);
+    expect(await screen.findByText("C: (Local Disk)")).toBeInTheDocument();
+
+    act(() => {
+      useAppStore.getState().addBookmarks([
+        { label: "Z-App", path: "D:/z-app" },
+        { label: "A-App", path: "D:/a-app" },
+        { label: "Docs", path: "D:/docs" },
+      ]);
+    });
+
+    // 1. Create a new bookmark group via header '+' button
+    fireEvent.click(screen.getByTestId("sidebar-add-bookmark-group"));
+    const newGroupInput = screen.getByTestId("sidebar-new-group-input");
+    fireEvent.change(newGroupInput, { target: { value: "Work" } });
+    fireEvent.keyDown(newGroupInput, { key: "Enter" });
+
+    expect(useAppStore.getState().bookmarkGroups.map((g) => g.name)).toEqual([
+      "Work",
+    ]);
+    const workGroupId = useAppStore.getState().bookmarkGroups[0].id;
+
+    // 2. Right-click bookmark -> Move to Group "Work"
+    const zAppRow = screen.getByText("Z-App").closest("[data-bookmark-path]")!;
+    fireEvent.contextMenu(zAppRow, { clientX: 60, clientY: 160 });
+    expect(screen.getByTestId("bookmark-context-menu")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByTestId(`bookmark-ctx-move-group-${workGroupId}`)
+    );
+    expect(
+      useAppStore.getState().bookmarks.find((b) => b.path === "D:/z-app")
+        ?.groupId
+    ).toBe(workGroupId);
+
+    // 3. Verify Groups render at top, ungrouped below
+    const listEl = screen.getByTestId("sidebar-bookmarks-list");
+    const groupEl = screen.getByTestId(`sidebar-bookmark-group-${workGroupId}`);
+    const docsEl = screen.getByText("Docs").closest("[data-bookmark-path]")!;
+    expect(
+      groupEl.compareDocumentPosition(docsEl) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(listEl).toContainElement(groupEl);
+
+    // 4. Right-click bookmark -> Inline Rename
+    fireEvent.contextMenu(docsEl, { clientX: 60, clientY: 220 });
+    fireEvent.click(screen.getByTestId("bookmark-ctx-rename"));
+    const renameInput = screen.getByTestId("sidebar-rename-bookmark-input");
+    fireEvent.change(renameInput, { target: { value: "Team Docs" } });
+    fireEvent.keyDown(renameInput, { key: "Enter" });
+    expect(
+      useAppStore.getState().bookmarks.find((b) => b.path === "D:/docs")?.label
+    ).toBe("Team Docs");
+
+    // 5. Drag A-App onto Work group header -> moves A-App into Work group
+    const workHeader = screen.getByTestId(
+      `sidebar-bookmark-group-header-${workGroupId}`
+    );
+    const aAppRow = screen.getByText("A-App").closest("[data-bookmark-path]")!;
+    vi.spyOn(workHeader, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 100, top: 100, bottom: 124, left: 0, right: 224, width: 224, height: 24, toJSON: () => ({}),
+    });
+    vi.spyOn(aAppRow, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 200, top: 200, bottom: 228, left: 0, right: 224, width: 224, height: 28, toJSON: () => ({}),
+    });
+    fireEvent.mouseDown(aAppRow, { button: 0, clientY: 214 });
+    fireEvent.mouseMove(window, { clientY: 112 });
+    fireEvent.mouseUp(window);
+    expect(
+      useAppStore.getState().bookmarks.find((b) => b.path === "D:/a-app")
+        ?.groupId
+    ).toBe(workGroupId);
+
+    // 6. Right-click Work group header -> Sort Group A-Z, then Delete Group (ungroups items)
+    fireEvent.contextMenu(workHeader, { clientX: 60, clientY: 112 });
+    fireEvent.click(screen.getByTestId("bookmark-group-ctx-sort"));
+    expect(
+      useAppStore
+        .getState()
+        .bookmarks.filter((b) => b.groupId === workGroupId)
+        .map((b) => b.label)
+    ).toEqual(["A-App", "Z-App"]);
+
+    fireEvent.contextMenu(workHeader, { clientX: 60, clientY: 112 });
+    fireEvent.click(screen.getByTestId("bookmark-group-ctx-delete"));
+    expect(useAppStore.getState().bookmarkGroups).toEqual([]);
+    expect(useAppStore.getState().bookmarks.length).toBe(3);
+
+    // 7. Ctrl+Click and Middle-Click on a bookmark open new tabs
+    const pane = useAppStore.getState().activePane;
+    const initialTabCount = useAppStore.getState().panes[pane].tabs.length;
+    await new Promise((r) => setTimeout(r, 10));
+    fireEvent.click(screen.getByText("Team Docs"), { ctrlKey: true });
+    expect(useAppStore.getState().panes[pane].tabs.length).toBe(
+      initialTabCount + 1
+    );
+
+    const aAppRowAfter = screen
+      .getByText("A-App")
+      .closest("[data-bookmark-path]")!;
+    fireEvent(
+      aAppRowAfter,
+      new MouseEvent("auxclick", { bubbles: true, button: 1 })
+    );
+    expect(useAppStore.getState().panes[pane].tabs.length).toBe(
+      initialTabCount + 2
+    );
+  });
 });
