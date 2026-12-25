@@ -17,6 +17,7 @@ import {
   ClipboardPaste,
   Trash2,
   FolderKanban,
+  HardDrive,
   Sun,
   Moon,
 } from "lucide-react";
@@ -60,6 +61,7 @@ import {
   DRIVES_POLL_INTERVAL_MS,
 } from "./utils/systemLocations";
 import { Sidebar } from "./components/Sidebar";
+import { DriveBar } from "./components/DriveBar";
 import { FilePane } from "./components/FilePane";
 import { ArchivePane } from "./components/ArchivePane";
 import { PreviewPanel } from "./components/PreviewPanel";
@@ -114,6 +116,8 @@ export const App: React.FC = () => {
   const setShowHiddenFiles = useAppStore((s) => s.setShowHiddenFiles);
   const showSidebar = useAppStore((s) => s.showSidebar);
   const setShowSidebar = useAppStore((s) => s.setShowSidebar);
+  const showDriveBar = useAppStore((s) => s.showDriveBar);
+  const setShowDriveBar = useAppStore((s) => s.setShowDriveBar);
   const showPreviewPanel = useAppStore((s) => s.showPreviewPanel);
   const setShowPreviewPanel = useAppStore((s) => s.setShowPreviewPanel);
   const showQueueDrawer = useAppStore((s) => s.showQueueDrawer);
@@ -1394,6 +1398,52 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleDropFilesToDir = useCallback(
+    async (targetDirPath: string) => {
+      if (!dragPayload || dragPayload.paths.length === 0) return;
+      const sources = dragPayload.paths;
+      setDragPayload(null);
+      if (conflictStrategy === "ask") {
+        const conflicts = await apiCheckTransferConflicts(
+          sources,
+          targetDirPath
+        );
+        if (conflicts.length > 0) {
+          setPendingConflictPrompt({
+            jobType: "move",
+            sources,
+            destination: targetDirPath,
+            conflicts,
+          });
+          return;
+        }
+      }
+      await apiEnqueueTransfer(
+        "move",
+        sources,
+        targetDirPath,
+        conflictStrategy
+      );
+      setShowQueueDrawer(true);
+      notify(
+        format(t.toasts.dropEnqueuedInternal, {
+          count: sources.length,
+          dest: targetDirPath,
+        })
+      );
+    },
+    [
+      conflictStrategy,
+      dragPayload,
+      format,
+      notify,
+      setDragPayload,
+      setPendingConflictPrompt,
+      setShowQueueDrawer,
+      t,
+    ]
+  );
+
   const runningJobsCount = transferJobs.filter(
     (j) => j.status === "running" || j.status === "scanning" || j.status === "queued"
   ).length;
@@ -1581,6 +1631,21 @@ export const App: React.FC = () => {
 
           <button
             type="button"
+            data-testid="toolbar-drivebar-toggle"
+            onClick={() => setShowDriveBar(!showDriveBar)}
+            className={`flex items-center gap-1 px-2 py-1 rounded border transition-colors ${
+              showDriveBar
+                ? "bg-accent-600/20 border-accent-500/50 text-accent-300"
+                : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
+            }`}
+            title={t.toolbar.drivesTooltip}
+          >
+            <HardDrive size={13} />
+            <span className="hidden xl:inline">{t.toolbar.drives}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowPreviewPanel(!showPreviewPanel)}
             className={`flex items-center gap-1 px-2 py-1 rounded border transition-colors ${
               showPreviewPanel
@@ -1650,51 +1715,29 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* 主工作區：左側邊欄 + 單/雙欄虛擬列表 + 右側預覽面板 */}
+      {/* 主工作區：左側書籤邊欄 + 上方磁碟列與主檔案面板 + 右側預覽面板 */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {showSidebar && (
           <Sidebar
             systemLocations={systemLocations}
-            refreshingDrives={refreshingDrives}
-            onRefreshDrives={() => refreshSystemLocations({ showSpinner: true })}
-            onDropFilesToDir={async (targetDirPath) => {
-              if (!dragPayload || dragPayload.paths.length === 0) return;
-              const sources = dragPayload.paths;
-              setDragPayload(null);
-              if (conflictStrategy === "ask") {
-                const conflicts = await apiCheckTransferConflicts(
-                  sources,
-                  targetDirPath
-                );
-                if (conflicts.length > 0) {
-                  setPendingConflictPrompt({
-                    jobType: "move",
-                    sources,
-                    destination: targetDirPath,
-                    conflicts,
-                  });
-                  return;
-                }
-              }
-              await apiEnqueueTransfer(
-                "move",
-                sources,
-                targetDirPath,
-                conflictStrategy
-              );
-              setShowQueueDrawer(true);
-              notify(
-                format(t.toasts.dropEnqueuedInternal, {
-                  count: sources.length,
-                  dest: targetDirPath,
-                })
-              );
-            }}
+            onDropFilesToDir={handleDropFilesToDir}
           />
         )}
 
-        <main className="flex-1 flex min-w-0 h-full overflow-hidden">
-          <FilePane
+        <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+          {showDriveBar && (
+            <DriveBar
+              systemLocations={systemLocations}
+              refreshingDrives={refreshingDrives}
+              onRefreshDrives={() =>
+                refreshSystemLocations({ showSpinner: true })
+              }
+              onDropFilesToDir={handleDropFilesToDir}
+            />
+          )}
+
+          <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+            <FilePane
             pane="left"
             searchInputRef={leftSearchRef}
             inlineRenameTargetPath={
@@ -1738,6 +1781,7 @@ export const App: React.FC = () => {
           {archiveInspector && (
             <ArchivePane onEntriesLoaded={handleArchiveEntriesLoaded} />
           )}
+          </div>
         </main>
 
         {showPreviewPanel && (
