@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-25
+
 ### Changed
 - **Top Drive Bar & Unified Bookmarks Sidebar** (`src/components/DriveBar.tsx`, `src/components/Sidebar.tsx`, `src/App.tsx`, `src/store/useAppStore.ts`, `src/i18n/`):
   - Moved **Drives & Devices** out of the left sidebar into a dedicated, compact **Top Drive Bar** directly above the tab strip, featuring drive pills with 2px usage indicators, free space, active-drive highlight, `Ctrl/Cmd+Click` & Middle-Click new-tab support, drag-and-drop file transfer onto drives, a quick refresh button, and a toolbar **Drives** show/hide toggle (`showDriveBar` persisted in `settings.json`).
