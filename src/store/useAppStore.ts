@@ -37,6 +37,8 @@ import {
   sanitizeBookmarks,
   sortBookmarkGroupAlphabetically as sortBookmarkGroupList,
   sortBookmarksAlphabetically as sortBookmarksList,
+  toggleBookmarksSortOrder,
+  type BookmarkSortDirection,
 } from "../utils/bookmarks";
 import type { AppLanguage } from "../i18n/types";
 import type {
@@ -534,7 +536,7 @@ interface AppStoreState {
   removeBookmark: (path: string) => void;
   renameBookmark: (path: string, newLabel: string) => void;
   moveBookmarkToGroup: (path: string, groupId: string | null) => void;
-  sortBookmarksAlphabetically: () => void;
+  sortBookmarksAlphabetically: (direction?: BookmarkSortDirection) => void;
   sortBookmarkGroupAlphabetically: (groupId: string) => void;
   reorderBookmarks: (fromPath: string, toPath: string) => void;
   addBookmarkGroup: (name: string) => string;
@@ -1081,11 +1083,14 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         }
       },
 
-      sortBookmarksAlphabetically: () => {
+      sortBookmarksAlphabetically: (direction) => {
         set((state) => {
           if (state.bookmarks.length <= 1) return state;
+          const next = direction
+            ? sortBookmarksList(state.bookmarks, direction)
+            : toggleBookmarksSortOrder(state.bookmarks);
           return {
-            bookmarks: sortBookmarksList(state.bookmarks),
+            bookmarks: next,
           };
         });
         scheduleAutoSave();

@@ -85,6 +85,7 @@ export interface Translations {
     resizeWidthTooltip: string;
     resizeBlockTooltip: string;
     sortBookmarksAZ: string;
+    sortBookmarksZA: string;
     dragBookmarkToReorder: string;
     newBookmarkGroup: string;
     newBookmarkGroupPlaceholder: string;

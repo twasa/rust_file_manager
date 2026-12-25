@@ -319,6 +319,22 @@ describe("App & Sidebar live refresh + bilingual switching integration", () => {
       "Zebra",
     ]);
 
+    // Click again while already A-Z -> toggles to Z-A
+    fireEvent.click(sortBtn);
+    expect(useAppStore.getState().bookmarks.map((b) => b.label)).toEqual([
+      "Zebra",
+      "alpha 10",
+      "Alpha 2",
+    ]);
+
+    // Click a third time -> toggles back to A-Z
+    fireEvent.click(sortBtn);
+    expect(useAppStore.getState().bookmarks.map((b) => b.label)).toEqual([
+      "Alpha 2",
+      "alpha 10",
+      "Zebra",
+    ]);
+
     // Drag Zebra (index 2) to Alpha 2 (index 0)
     const item0 = screen.getByTestId("sidebar-bookmark-item-0");
     const item1 = screen.getByTestId("sidebar-bookmark-item-1");

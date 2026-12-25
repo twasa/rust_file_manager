@@ -21,18 +21,27 @@ export function normalizeBookmarkPathKey(p: string): string {
   return norm.toLowerCase();
 }
 
-function compareBookmarks(a: BookmarkItem, b: BookmarkItem): number {
-  const labelCmp = a.label.localeCompare(b.label, undefined, {
+export type BookmarkSortDirection = "asc" | "desc";
+
+function compareBookmarks(
+  a: BookmarkItem,
+  b: BookmarkItem,
+  direction: BookmarkSortDirection = "asc"
+): number {
+  // Use "en" collation so digits & Latin A-Z consistently precede CJK/non-Latin labels
+  // regardless of OS locale (e.g., Windows zh-TW defaults CJK before ASCII).
+  const labelCmp = a.label.localeCompare(b.label, "en", {
     numeric: true,
     sensitivity: "base",
   });
-  if (labelCmp !== 0) {
-    return labelCmp;
-  }
-  return a.path.localeCompare(b.path, undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
+  const baseCmp =
+    labelCmp !== 0
+      ? labelCmp
+      : a.path.localeCompare(b.path, "en", {
+          numeric: true,
+          sensitivity: "base",
+        });
+  return direction === "desc" ? -baseCmp : baseCmp;
 }
 
 function normalizeGroupId(groupId?: string | null): string | undefined {
@@ -50,7 +59,8 @@ function withGroupId(item: BookmarkItem, groupId?: string | null): BookmarkItem 
 }
 
 export function sortBookmarksAlphabetically(
-  bookmarks: BookmarkItem[]
+  bookmarks: BookmarkItem[],
+  direction: BookmarkSortDirection = "asc"
 ): BookmarkItem[] {
   if (bookmarks.length <= 1) {
     return [...bookmarks];
@@ -72,7 +82,9 @@ export function sortBookmarksAlphabetically(
   const next = [...bookmarks];
   for (const bucket of buckets.values()) {
     if (bucket.items.length <= 1) continue;
-    const sorted = [...bucket.items].sort(compareBookmarks);
+    const sorted = [...bucket.items].sort((a, b) =>
+      compareBookmarks(a, b, direction)
+    );
     bucket.indices.forEach((slotIdx, i) => {
       next[slotIdx] = sorted[i];
     });
@@ -80,9 +92,32 @@ export function sortBookmarksAlphabetically(
   return next;
 }
 
+export function isBookmarksSortedAsc(bookmarks: BookmarkItem[]): boolean {
+  if (!canSortAnyBookmarkSection(bookmarks)) return false;
+  const asc = sortBookmarksAlphabetically(bookmarks, "asc");
+  return asc.every(
+    (bm, idx) =>
+      normalizeBookmarkPathKey(bm.path) ===
+      normalizeBookmarkPathKey(bookmarks[idx].path)
+  );
+}
+
+export function toggleBookmarksSortOrder(
+  bookmarks: BookmarkItem[]
+): BookmarkItem[] {
+  if (!canSortAnyBookmarkSection(bookmarks)) {
+    return [...bookmarks];
+  }
+  const direction: BookmarkSortDirection = isBookmarksSortedAsc(bookmarks)
+    ? "desc"
+    : "asc";
+  return sortBookmarksAlphabetically(bookmarks, direction);
+}
+
 export function sortBookmarkGroupAlphabetically(
   bookmarks: BookmarkItem[],
-  groupId: string
+  groupId: string,
+  direction: BookmarkSortDirection = "asc"
 ): BookmarkItem[] {
   const targetGroup = normalizeGroupId(groupId);
   if (!targetGroup) return bookmarks;
@@ -97,7 +132,7 @@ export function sortBookmarkGroupAlphabetically(
   });
   if (items.length <= 1) return bookmarks;
 
-  const sorted = [...items].sort(compareBookmarks);
+  const sorted = [...items].sort((a, b) => compareBookmarks(a, b, direction));
   const next = [...bookmarks];
   indices.forEach((slotIdx, i) => {
     next[slotIdx] = sorted[i];
