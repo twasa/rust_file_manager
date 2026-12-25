@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-25
+
 ### Added
 - **書籤一鍵 A–Z 排序與拖拉調整順序** (`src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/i18n/`):
   - 於側邊欄「我的書籤」標題列新增一鍵 **A–Z ↔ Z–A 切換排序** (`ArrowDownAZ` / `ArrowUpZA`) 按鈕，採用跨語系一致的英數優先自然排序（`en` 規則，確保英文字母固定排在中文之前，不因 Windows `zh-TW` 語系將中文置頂）；重複點擊即時切換 A–Z 與 Z–A，無任何區塊達 2 筆書籤時自動停用。
