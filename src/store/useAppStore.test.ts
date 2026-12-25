@@ -408,6 +408,88 @@ describe("useAppStore delete confirmation and settings", () => {
     ]);
   });
 
+  it("supports bookmark groups lifecycle, inline rename, per-group sort, zero-data-loss group deletion, and backward-compatible config round-trip", () => {
+    useAppStore.getState().addBookmarks([
+      { label: "Z-Proj", path: "D:/zproj" },
+      { label: "A-Proj", path: "D:/aproj" },
+      { label: "Notes", path: "D:/notes" },
+    ]);
+
+    const workId = useAppStore.getState().addBookmarkGroup("Work");
+    const mediaId = useAppStore.getState().addBookmarkGroup("Media");
+    expect(useAppStore.getState().bookmarkGroups.map((g) => g.name)).toEqual([
+      "Work",
+      "Media",
+    ]);
+
+    // Move bookmarks into Work group and rename one
+    useAppStore.getState().moveBookmarkToGroup("D:/zproj", workId);
+    useAppStore.getState().moveBookmarkToGroup("D:/aproj", workId);
+    useAppStore.getState().renameBookmark("D:/notes", "My Notes");
+    expect(
+      useAppStore.getState().bookmarks.find((b) => b.path === "D:/notes")?.label
+    ).toBe("My Notes");
+
+    // Rename & reorder & collapse group
+    useAppStore.getState().renameBookmarkGroup(workId, "Projects");
+    useAppStore.getState().toggleBookmarkGroupCollapsed(workId);
+    useAppStore.getState().reorderBookmarkGroups(mediaId, workId);
+    expect(useAppStore.getState().bookmarkGroups).toEqual([
+      { id: mediaId, name: "Media", collapsed: false },
+      { id: workId, name: "Projects", collapsed: true },
+    ]);
+
+    // Sort only Work group A-Z
+    useAppStore.getState().sortBookmarkGroupAlphabetically(workId);
+    expect(
+      useAppStore
+        .getState()
+        .bookmarks.filter((b) => b.groupId === workId)
+        .map((b) => b.label)
+    ).toEqual(["A-Proj", "Z-Proj"]);
+
+    // Export -> reset -> import round-trip preserves groups and groupId
+    const exported = useAppStore.getState().exportConfigJson();
+    useAppStore.getState().resetToFactoryDefaults();
+    expect(useAppStore.getState().bookmarkGroups).toEqual([]);
+    expect(useAppStore.getState().bookmarks).toEqual([]);
+
+    useAppStore.getState().importConfigJson(exported);
+    expect(useAppStore.getState().bookmarkGroups).toEqual([
+      { id: mediaId, name: "Media", collapsed: false },
+      { id: workId, name: "Projects", collapsed: true },
+    ]);
+    expect(
+      useAppStore
+        .getState()
+        .bookmarks.filter((b) => b.groupId === workId)
+        .map((b) => b.label)
+    ).toEqual(["A-Proj", "Z-Proj"]);
+
+    // Deleting a non-empty group ungroups its bookmarks (zero data loss)
+    useAppStore.getState().deleteBookmarkGroup(workId);
+    expect(useAppStore.getState().bookmarkGroups.map((g) => g.id)).toEqual([
+      mediaId,
+    ]);
+    expect(useAppStore.getState().bookmarks.length).toBe(3);
+    expect(
+      useAppStore.getState().bookmarks.every((b) => b.groupId === undefined)
+    ).toBe(true);
+
+    // Backward compatibility: importing legacy config without bookmarkGroups sanitizes orphaned groupId
+    useAppStore.getState().importConfigJson(
+      JSON.stringify({
+        settings: {
+          bookmarks: [{ label: "Legacy", path: "E:/legacy", groupId: "ghost" }],
+        },
+      })
+    );
+    expect(useAppStore.getState().bookmarkGroups).toEqual([]);
+    expect(useAppStore.getState().bookmarks).toEqual([
+      { label: "Legacy", path: "E:/legacy" },
+    ]);
+  });
+
   describe("Locked Tab Navigation & Path Deduplication", () => {
     it("normalizes tab paths correctly with normalizeTabPath", () => {
       expect(normalizeTabPath("d:\\projects\\repo\\")).toBe("D:/projects/repo");

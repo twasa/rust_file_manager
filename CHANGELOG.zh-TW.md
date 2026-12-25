@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **書籤一鍵 A–Z 排序與拖拉調整順序** (`src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/i18n/`):
   - 於側邊欄「我的書籤」標題列新增一鍵 **A–Z 排序** (`ArrowDownAZ`) 按鈕（採用不分大小寫之自然數字排序並以路徑作為同名次序依據；書籤少於 2 筆時自動停用）。
   - 支援以滑鼠事件垂直拖拉書籤列自由調整位置（附即時上下插入線提示與防誤觸導航保護，與拖放檔案至書籤零衝突），並自動持久化自訂順序至 `settings.json`。
+- **書籤群組、右鍵專屬選單、行內改名與開新分頁導航** (`src/components/BookmarkContextMenu.tsx`, `src/components/Sidebar.tsx`, `src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
+  - 新增單層可折疊**書籤群組**（顯示於未分類書籤上方，於 `settings.json` 以 `bookmarkGroups` 與選用 `bookmarks[].groupId` 向下相容持久化；刪除群組時自動將成員移回未分類，零資料遺失）。
+  - 新增書籤項目右鍵選單（**開啟**、**在新分頁開啟**、**重新命名**、**移至群組／未分類／新增群組**、**複製路徑**、**在此開啟終端機**、**在系統檔案總管中顯示**、**移除書籤**）與群組標題右鍵選單（**重新命名群組**、**依名稱 A–Z 排序此群組**、**展開／折疊**、**刪除群組**）。
+  - 支援書籤與群組行內改名（`Enter`／失焦儲存、`Esc` 取消）、跨群組滑鼠拖拉（含拖放至折疊群組標題與「移出群組」落點區）、群組標題垂直拖拉排序，以及 `Ctrl/Cmd+點擊` 與滑鼠中鍵於新分頁開啟書籤。
 
 ### Fixed
 - **修復從外部拖曳檔案或拖曳目錄至其他磁碟時複製兩份的問題** (`src/App.tsx`, `src/dragDropDeduplication.integration.test.tsx`):

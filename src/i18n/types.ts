@@ -86,6 +86,21 @@ export interface Translations {
     resizeBlockTooltip: string;
     sortBookmarksAZ: string;
     dragBookmarkToReorder: string;
+    newBookmarkGroup: string;
+    newBookmarkGroupPlaceholder: string;
+    renameBookmark: string;
+    renameBookmarkGroup: string;
+    deleteBookmarkGroup: string;
+    sortBookmarkGroupAZ: string;
+    moveToGroup: string;
+    ungrouped: string;
+    dropToUngroup: string;
+    emptyBookmarkGroup: string;
+    bookmarkOpen: string;
+    bookmarkOpenInNewTab: string;
+    bookmarkCopyPath: string;
+    bookmarkOpenTerminal: string;
+    bookmarkRevealInShell: string;
     allBlocksHidden: string;
     restoreDefaultBlocks: string;
     specialLocations: {

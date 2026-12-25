@@ -374,9 +374,16 @@ export interface SidebarBlockConfig {
   heightPx: number | null;
 }
 
+export interface BookmarkGroup {
+  id: string;
+  name: string;
+  collapsed: boolean;
+}
+
 export interface BookmarkItem {
   label: string;
   path: string;
+  groupId?: string | null;
 }
 
 export interface DragPayload {

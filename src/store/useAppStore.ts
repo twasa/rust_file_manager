@@ -29,7 +29,13 @@ import {
   sanitizeDetailsColumnOrder,
 } from "../utils/detailsColumns";
 import {
+  moveBookmarkToGroupInList,
+  normalizeBookmarkPathKey,
+  reorderBookmarkGroupsInList,
   reorderBookmarksInList,
+  sanitizeBookmarkGroups,
+  sanitizeBookmarks,
+  sortBookmarkGroupAlphabetically as sortBookmarkGroupList,
   sortBookmarksAlphabetically as sortBookmarksList,
 } from "../utils/bookmarks";
 import type { AppLanguage } from "../i18n/types";
@@ -37,6 +43,7 @@ import type {
   AccentColor,
   ActiveChecksumTask,
   ArchiveInspectorState,
+  BookmarkGroup,
   BookmarkItem,
   CachedFileChecksum,
   ChecksumAlgorithm,
@@ -466,6 +473,7 @@ interface AppStoreState {
   pendingConflictPrompt: PendingConflictPrompt | null;
   pendingDeletePrompt: PendingDeletePrompt | null;
   bookmarks: BookmarkItem[];
+  bookmarkGroups: BookmarkGroup[];
   fontSettings: FontSettings;
   keybindings: KeybindingItem[];
   panes: Record<PaneId, PaneState>;
@@ -524,8 +532,16 @@ interface AppStoreState {
   addBookmark: (label: string, path: string) => void;
   addBookmarks: (items: Array<{ label?: string; path: string }>) => number;
   removeBookmark: (path: string) => void;
+  renameBookmark: (path: string, newLabel: string) => void;
+  moveBookmarkToGroup: (path: string, groupId: string | null) => void;
   sortBookmarksAlphabetically: () => void;
+  sortBookmarkGroupAlphabetically: (groupId: string) => void;
   reorderBookmarks: (fromPath: string, toPath: string) => void;
+  addBookmarkGroup: (name: string) => string;
+  renameBookmarkGroup: (groupId: string, newName: string) => void;
+  toggleBookmarkGroupCollapsed: (groupId: string) => void;
+  deleteBookmarkGroup: (groupId: string) => void;
+  reorderBookmarkGroups: (fromGroupId: string, toGroupId: string) => void;
 
   // Tab & Navigation actions
   initDefaultPaths: (defaultPath: string) => void;
@@ -616,6 +632,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   pendingConflictPrompt: null,
   pendingDeletePrompt: null,
   bookmarks: [],
+  bookmarkGroups: [],
   fontSettings: {
     fontFamily: AVAILABLE_FONTS[0].value,
     fontSizePx: 14,
@@ -894,6 +911,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           },
           logFormat: "json",
           bookmarks: [],
+  bookmarkGroups: [],
           fontSettings: {
             fontFamily: AVAILABLE_FONTS[0].value,
             fontSizePx: 14,
@@ -942,6 +960,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           logFormat: "json",
           logLevel: "error",
           bookmarks: [],
+  bookmarkGroups: [],
           fontSettings: {
             fontFamily: AVAILABLE_FONTS[0].value,
             fontSizePx: 14,
@@ -1021,6 +1040,47 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         scheduleAutoSave();
       },
 
+      renameBookmark: (path, newLabel) => {
+        const trimmed = newLabel.trim();
+        if (!trimmed) return;
+        const targetKey = normalizeBookmarkPathKey(path);
+        let changed = false;
+        set((state) => {
+          const next = state.bookmarks.map((b) => {
+            if (normalizeBookmarkPathKey(b.path) === targetKey && b.label !== trimmed) {
+              changed = true;
+              return { ...b, label: trimmed };
+            }
+            return b;
+          });
+          return changed ? { bookmarks: next } : state;
+        });
+        if (changed) {
+          scheduleAutoSave();
+        }
+      },
+
+      moveBookmarkToGroup: (path, groupId) => {
+        let changed = false;
+        set((state) => {
+          const validGroupId =
+            groupId && state.bookmarkGroups.some((g) => g.id === groupId)
+              ? groupId
+              : null;
+          const next = moveBookmarkToGroupInList(
+            state.bookmarks,
+            path,
+            validGroupId
+          );
+          if (next === state.bookmarks) return state;
+          changed = true;
+          return { bookmarks: next };
+        });
+        if (changed) {
+          scheduleAutoSave();
+        }
+      },
+
       sortBookmarksAlphabetically: () => {
         set((state) => {
           if (state.bookmarks.length <= 1) return state;
@@ -1029,6 +1089,19 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           };
         });
         scheduleAutoSave();
+      },
+
+      sortBookmarkGroupAlphabetically: (groupId) => {
+        let changed = false;
+        set((state) => {
+          const next = sortBookmarkGroupList(state.bookmarks, groupId);
+          if (next === state.bookmarks) return state;
+          changed = true;
+          return { bookmarks: next };
+        });
+        if (changed) {
+          scheduleAutoSave();
+        }
       },
 
       reorderBookmarks: (fromPath, toPath) => {
@@ -1042,6 +1115,89 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           if (next === state.bookmarks) return state;
           changed = true;
           return { bookmarks: next };
+        });
+        if (changed) {
+          scheduleAutoSave();
+        }
+      },
+
+      addBookmarkGroup: (name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return "";
+        const id = `bmg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        set((state) => ({
+          bookmarkGroups: [
+            ...state.bookmarkGroups,
+            { id, name: trimmed, collapsed: false },
+          ],
+        }));
+        scheduleAutoSave();
+        return id;
+      },
+
+      renameBookmarkGroup: (groupId, newName) => {
+        const trimmed = newName.trim();
+        if (!trimmed) return;
+        let changed = false;
+        set((state) => {
+          const next = state.bookmarkGroups.map((g) => {
+            if (g.id === groupId && g.name !== trimmed) {
+              changed = true;
+              return { ...g, name: trimmed };
+            }
+            return g;
+          });
+          return changed ? { bookmarkGroups: next } : state;
+        });
+        if (changed) {
+          scheduleAutoSave();
+        }
+      },
+
+      toggleBookmarkGroupCollapsed: (groupId) => {
+        set((state) => ({
+          bookmarkGroups: state.bookmarkGroups.map((g) =>
+            g.id === groupId ? { ...g, collapsed: !g.collapsed } : g
+          ),
+        }));
+        scheduleAutoSave();
+      },
+
+      deleteBookmarkGroup: (groupId) => {
+        let existed = false;
+        set((state) => {
+          const nextGroups = state.bookmarkGroups.filter((g) => {
+            if (g.id === groupId) {
+              existed = true;
+              return false;
+            }
+            return true;
+          });
+          if (!existed) return state;
+          const nextBookmarks = state.bookmarks.map((b) =>
+            b.groupId === groupId ? { label: b.label, path: b.path } : b
+          );
+          return {
+            bookmarkGroups: nextGroups,
+            bookmarks: nextBookmarks,
+          };
+        });
+        if (existed) {
+          scheduleAutoSave();
+        }
+      },
+
+      reorderBookmarkGroups: (fromGroupId, toGroupId) => {
+        let changed = false;
+        set((state) => {
+          const next = reorderBookmarkGroupsInList(
+            state.bookmarkGroups,
+            fromGroupId,
+            toGroupId
+          );
+          if (next === state.bookmarkGroups) return state;
+          changed = true;
+          return { bookmarkGroups: next };
         });
         if (changed) {
           scheduleAutoSave();
@@ -1908,6 +2064,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             logFormat: state.logFormat,
             logLevel: state.logLevel,
             bookmarks: state.bookmarks,
+            bookmarkGroups: state.bookmarkGroups,
             fontSettings: state.fontSettings,
             keybindings: state.keybindings,
             panes: state.panes,
@@ -1956,18 +2113,17 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           });
         }
 
-        // 匯入書籤設定（驗證有效結構並完整保留使用者自訂書籤，絕不強制清除任何自訂路徑）
-        const importedBookmarks = Array.isArray(cfg.bookmarks)
-          ? cfg.bookmarks.filter(
-              (b: unknown): b is { label: string; path: string } =>
-                Boolean(
-                  b &&
-                  typeof b === "object" &&
-                  typeof (b as { label?: unknown }).label === "string" &&
-                  typeof (b as { path?: unknown }).path === "string"
-                )
-            )
-          : [];
+        // 匯入書籤群組與書籤設定（驗證有效結構、向下相容舊設定並清除孤立 groupId）
+        const importedBookmarkGroups = sanitizeBookmarkGroups(
+          cfg.bookmarkGroups
+        );
+        const validBookmarkGroupIds = new Set(
+          importedBookmarkGroups.map((g) => g.id)
+        );
+        const importedBookmarks = sanitizeBookmarks(
+          cfg.bookmarks,
+          validBookmarkGroupIds
+        );
 
         // 分頁健全保護：若 cfg 沒有完整 panes，則使用純淨的工廠預設分頁，杜絕繼承歷史幽靈
         const sanitizeTabs = (tabs?: TabItem[]): TabItem[] | undefined => {
@@ -2113,6 +2269,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
               ? cfg.logLevel
               : state.logLevel,
           bookmarks: importedBookmarks,
+          bookmarkGroups: importedBookmarkGroups,
           fontSettings:
             cfg.fontSettings && typeof cfg.fontSettings === "object"
               ? { ...state.fontSettings, ...cfg.fontSettings }

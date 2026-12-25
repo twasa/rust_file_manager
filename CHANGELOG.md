@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bookmarks A–Z Sort & Drag-to-Reorder** (`src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/i18n/`):
   - Added a one-click **Sort A–Z** (`ArrowDownAZ`) button in the Sidebar **Bookmarks** header (natural, case-insensitive label sorting with path tie-breaking; disabled when fewer than 2 bookmarks exist).
   - Added WebView2-safe mouse-event vertical drag-and-drop reordering on bookmark rows with live top/bottom drop indicators and accidental-click suppression, preserving file drag-and-drop onto bookmarks and persisting exact custom order in `settings.json`.
+- **Bookmark Groups, Context Menus, Inline Rename & New-Tab Navigation** (`src/components/BookmarkContextMenu.tsx`, `src/components/Sidebar.tsx`, `src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/types.ts`, `src/i18n/`):
+  - Added 1-level collapsible **Bookmark Groups** rendered above ungrouped bookmarks (persisted backward-compatibly via `bookmarkGroups` and optional `bookmarks[].groupId` in `settings.json`; deleting a group safely ungroups its bookmarks with zero data loss).
+  - Added right-click context menus for bookmarks (**Open**, **Open in New Tab**, **Rename**, **Move to Group / Ungrouped / New Group**, **Copy Path**, **Open Terminal Here**, **Reveal in File Explorer**, **Remove**) and group headers (**Rename**, **Sort Group A–Z**, **Expand/Collapse**, **Delete Group**).
+  - Added inline renaming (`Enter`/blur commits, `Esc` cancels) for bookmarks and groups, cross-group mouse drag-and-drop (including dropping onto collapsed group headers and a drop-to-ungroup zone), vertical drag-reordering of groups, and `Ctrl/Cmd+Click` / Middle-Click on bookmarks to open in a new tab.
 
 ### Fixed
 - **Duplicate Copy on External or Cross-Disk Drag-and-Drop** (`src/App.tsx`, `src/dragDropDeduplication.integration.test.tsx`):
