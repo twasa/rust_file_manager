@@ -48,6 +48,8 @@ export interface Translations {
     hiddenFilesTooltip: string;
     sidebar: string;
     sidebarTooltip: string;
+    drives: string;
+    drivesTooltip: string;
     previewPanel: string;
     previewPanelTooltip: string;
     queueLabel: string;
@@ -102,6 +104,8 @@ export interface Translations {
     bookmarkCopyPath: string;
     bookmarkOpenTerminal: string;
     bookmarkRevealInShell: string;
+    showQuickAccess: string;
+    hideQuickAccess: string;
     allBlocksHidden: string;
     restoreDefaultBlocks: string;
     specialLocations: {

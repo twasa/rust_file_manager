@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **上方獨立磁碟列（Drive Bar）與統一書籤側邊欄** (`src/components/DriveBar.tsx`, `src/components/Sidebar.tsx`, `src/App.tsx`, `src/store/useAppStore.ts`, `src/i18n/`):
+  - 將**磁碟代號與裝置**由左側邊欄移至分頁列正上方的精簡橫向**磁碟列（Drive Bar）**，以膠囊按鈕呈現各磁碟剩餘空間、`2px` 底部容量條與目前磁碟高亮，支援 `Ctrl/Cmd+點擊` 與滑鼠中鍵開新分頁、拖放檔案至磁碟傳檔、一鍵刷新，以及頂部工具列**磁碟列顯示/隱藏開關**（`showDriveBar` 自動持久化至 `settings.json`）。
+  - 簡化左側邊欄為專注的**統一書籤面板**，將系統動態**快速存取（Quick Access）**整合為書籤清單頂部可折疊與可隱藏的系統群組（`showQuickAccess`、`quickAccessCollapsed` 持久化並向下相容舊設定），把完整側邊欄垂直空間留給書籤與群組。
+
 ## [0.21.0] - 2026-12-25
 
 ### Added

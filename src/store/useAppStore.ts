@@ -456,6 +456,9 @@ interface AppStoreState {
   dismissedArchivePath: string | null;
   showHiddenFiles: boolean;
   showSidebar: boolean;
+  showDriveBar: boolean;
+  showQuickAccess: boolean;
+  quickAccessCollapsed: boolean;
   sidebarWidth: number;
   sidebarBlocks: SidebarBlockConfig[];
   showPreviewPanel: boolean;
@@ -497,6 +500,9 @@ interface AppStoreState {
   setActivePane: (pane: PaneId) => void;
   setShowHiddenFiles: (show: boolean) => void;
   setShowSidebar: (show: boolean) => void;
+  setShowDriveBar: (show: boolean) => void;
+  setShowQuickAccess: (show: boolean) => void;
+  toggleQuickAccessCollapsed: () => void;
   setSidebarWidth: (width: number) => void;
   toggleSidebarBlockVisible: (id: SidebarBlockId) => void;
   toggleSidebarBlockCollapsed: (id: SidebarBlockId) => void;
@@ -611,6 +617,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
   dismissedArchivePath: null,
   showHiddenFiles: false,
   showSidebar: true,
+  showDriveBar: true,
+  showQuickAccess: true,
+  quickAccessCollapsed: false,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   sidebarBlocks: createDefaultSidebarBlocks(),
   showPreviewPanel: true,
@@ -684,6 +693,20 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
       setShowHiddenFiles: (show) => set({ showHiddenFiles: show }),
       setShowSidebar: (show) => {
         set({ showSidebar: show });
+        scheduleAutoSave();
+      },
+      setShowDriveBar: (show) => {
+        set({ showDriveBar: show });
+        scheduleAutoSave();
+      },
+      setShowQuickAccess: (show) => {
+        set({ showQuickAccess: show });
+        scheduleAutoSave();
+      },
+      toggleQuickAccessCollapsed: () => {
+        set((state) => ({
+          quickAccessCollapsed: !state.quickAccessCollapsed,
+        }));
         scheduleAutoSave();
       },
       setSidebarWidth: (width) => {
@@ -2053,6 +2076,9 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             accentColor: state.accentColor,
             showHiddenFiles: state.showHiddenFiles,
             showSidebar: state.showSidebar,
+            showDriveBar: state.showDriveBar,
+            showQuickAccess: state.showQuickAccess,
+            quickAccessCollapsed: state.quickAccessCollapsed,
             sidebarWidth: state.sidebarWidth,
             sidebarBlocks: state.sidebarBlocks,
             showPreviewPanel: state.showPreviewPanel,
@@ -2193,6 +2219,26 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
             typeof cfg.showSidebar === "boolean"
               ? cfg.showSidebar
               : state.showSidebar,
+          showDriveBar:
+            typeof cfg.showDriveBar === "boolean"
+              ? cfg.showDriveBar
+              : state.showDriveBar,
+          showQuickAccess:
+            typeof cfg.showQuickAccess === "boolean"
+              ? cfg.showQuickAccess
+              : Array.isArray(cfg.sidebarBlocks)
+              ? sanitizeSidebarBlocks(cfg.sidebarBlocks).find(
+                  (b) => b.id === "quickAccess"
+                )?.visible ?? state.showQuickAccess
+              : state.showQuickAccess,
+          quickAccessCollapsed:
+            typeof cfg.quickAccessCollapsed === "boolean"
+              ? cfg.quickAccessCollapsed
+              : Array.isArray(cfg.sidebarBlocks)
+              ? sanitizeSidebarBlocks(cfg.sidebarBlocks).find(
+                  (b) => b.id === "quickAccess"
+                )?.collapsed ?? state.quickAccessCollapsed
+              : state.quickAccessCollapsed,
           sidebarWidth: sanitizeSidebarWidth(cfg.sidebarWidth, state.sidebarWidth),
           sidebarBlocks: Array.isArray(cfg.sidebarBlocks)
             ? sanitizeSidebarBlocks(cfg.sidebarBlocks)

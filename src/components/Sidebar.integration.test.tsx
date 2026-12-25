@@ -223,69 +223,59 @@ describe("App & Sidebar live refresh + bilingual switching integration", () => {
     expect(await screen.findByTestId("sidebar")).toBeInTheDocument();
   });
 
-  it("supports customizing sidebar blocks: show/hide, collapse, reorder, vertical height resize, and empty-state restore", async () => {
+  it("renders Drives in the toggleable top DriveBar and integrates dynamic Quick Access inside the Bookmarks sidebar", async () => {
     render(<App />);
     expect(await screen.findByText("C: (Local Disk)")).toBeInTheDocument();
 
-    // Collapse Quick Access block
-    fireEvent.click(screen.getByTestId("sidebar-collapse-quickAccess"));
-    expect(
-      screen.queryByTestId("sidebar-block-content-quickAccess")
-    ).not.toBeInTheDocument();
+    // 1. DriveBar is rendered in main workspace and can be hidden/shown via toolbar toggle
+    const driveBar = screen.getByTestId("drive-bar");
+    expect(driveBar).toBeInTheDocument();
+    expect(screen.getByTestId("drive-bar-item-C:/")).toBeInTheDocument();
 
-    // Expand Quick Access block again
-    fireEvent.click(screen.getByTestId("sidebar-collapse-quickAccess"));
+    const pane = useAppStore.getState().activePane;
+    const initialTabCount = useAppStore.getState().panes[pane].tabs.length;
+
+    // Ctrl+Click on a drive pill opens it in a new tab
+    fireEvent.click(screen.getByTestId("drive-bar-item-C:/"), {
+      ctrlKey: true,
+    });
+    expect(useAppStore.getState().panes[pane].tabs.length).toBe(
+      initialTabCount + 1
+    );
+
+    // Hide DriveBar via toolbar toggle
+    fireEvent.click(screen.getByTestId("toolbar-drivebar-toggle"));
+    expect(screen.queryByTestId("drive-bar")).not.toBeInTheDocument();
+
+    // Show DriveBar again
+    fireEvent.click(screen.getByTestId("toolbar-drivebar-toggle"));
+    expect(screen.getByTestId("drive-bar")).toBeInTheDocument();
+
+    // 2. Dynamic Quick Access group lives inside the unified Bookmarks sidebar
+    expect(screen.getByTestId("sidebar-quick-access-group")).toBeInTheDocument();
     expect(
-      screen.getByTestId("sidebar-block-content-quickAccess")
+      screen.getByTestId("sidebar-quick-access-content")
     ).toBeInTheDocument();
 
-    // Vertically resize Drives block height and double-click to restore auto height
-    const drivesResize = screen.getByTestId("sidebar-block-resize-drives");
-    fireEvent.mouseDown(drivesResize, { clientY: 200 });
-    fireEvent.mouseMove(window, { clientY: 280 });
-    fireEvent.mouseUp(window);
-    expect(useAppStore.getState().sidebarBlocks.find((b) => b.id === "drives")?.heightPx).not.toBeNull();
+    // Collapse & expand Quick Access group
+    fireEvent.click(screen.getByTestId("sidebar-quick-access-toggle"));
+    expect(
+      screen.queryByTestId("sidebar-quick-access-content")
+    ).not.toBeInTheDocument();
 
-    fireEvent.doubleClick(drivesResize);
-    expect(useAppStore.getState().sidebarBlocks.find((b) => b.id === "drives")?.heightPx).toBeNull();
+    fireEvent.click(screen.getByTestId("sidebar-quick-access-toggle"));
+    expect(
+      screen.getByTestId("sidebar-quick-access-content")
+    ).toBeInTheDocument();
 
-    // Verify mouse-event drag-and-drop reordering directly on block headers (WebView2-safe)
-    const quickAccessBlock = screen.getByTestId("sidebar-block-quickAccess");
-    const bookmarksBlock = screen.getByTestId("sidebar-block-bookmarks");
-    const drivesBlock = screen.getByTestId("sidebar-block-drives");
-    vi.spyOn(quickAccessBlock, "getBoundingClientRect").mockReturnValue({
-      x: 0, y: 40, top: 40, bottom: 140, left: 0, right: 224, width: 224, height: 100, toJSON: () => ({}),
-    });
-    vi.spyOn(bookmarksBlock, "getBoundingClientRect").mockReturnValue({
-      x: 0, y: 140, top: 140, bottom: 240, left: 0, right: 224, width: 224, height: 100, toJSON: () => ({}),
-    });
-    vi.spyOn(drivesBlock, "getBoundingClientRect").mockReturnValue({
-      x: 0, y: 240, top: 240, bottom: 340, left: 0, right: 224, width: 224, height: 100, toJSON: () => ({}),
-    });
+    // Hide Quick Access via group hover button and restore via Sidebar header toggle
+    fireEvent.click(screen.getByTestId("sidebar-hide-quick-access"));
+    expect(
+      screen.queryByTestId("sidebar-quick-access-group")
+    ).not.toBeInTheDocument();
 
-    const drivesHeader = screen.getByTestId("sidebar-block-header-drives");
-    fireEvent.mouseDown(drivesHeader, { button: 0, clientY: 250 });
-    fireEvent.mouseMove(window, { clientY: 80 });
-    fireEvent.mouseUp(window);
-
-    expect(useAppStore.getState().sidebarBlocks.map((b) => b.id)).toEqual([
-      "drives",
-      "quickAccess",
-      "bookmarks",
-    ]);
-
-    // Close all three blocks directly via each block header's X button
-    fireEvent.click(screen.getByTestId("sidebar-close-quickAccess"));
-    fireEvent.click(screen.getByTestId("sidebar-close-bookmarks"));
-    fireEvent.click(screen.getByTestId("sidebar-close-drives"));
-
-    expect(screen.getByTestId("sidebar-empty-state")).toBeInTheDocument();
-
-    // Restore default blocks
-    fireEvent.click(screen.getByTestId("sidebar-restore-blocks"));
-    expect(screen.getByTestId("sidebar-block-quickAccess")).toBeInTheDocument();
-    expect(screen.getByTestId("sidebar-block-bookmarks")).toBeInTheDocument();
-    expect(screen.getByTestId("sidebar-block-drives")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("sidebar-toggle-quick-access"));
+    expect(screen.getByTestId("sidebar-quick-access-group")).toBeInTheDocument();
 
     // Close entire sidebar directly from sidebar header button
     fireEvent.click(screen.getByTestId("sidebar-close-panel"));
