@@ -28,11 +28,16 @@ import {
   reorderDetailsColumnsInList,
   sanitizeDetailsColumnOrder,
 } from "../utils/detailsColumns";
+import {
+  reorderBookmarksInList,
+  sortBookmarksAlphabetically as sortBookmarksList,
+} from "../utils/bookmarks";
 import type { AppLanguage } from "../i18n/types";
 import type {
   AccentColor,
   ActiveChecksumTask,
   ArchiveInspectorState,
+  BookmarkItem,
   CachedFileChecksum,
   ChecksumAlgorithm,
   ChecksumProgressEvent,
@@ -460,7 +465,7 @@ interface AppStoreState {
   confirmDelete: boolean;
   pendingConflictPrompt: PendingConflictPrompt | null;
   pendingDeletePrompt: PendingDeletePrompt | null;
-  bookmarks: { label: string; path: string }[];
+  bookmarks: BookmarkItem[];
   fontSettings: FontSettings;
   keybindings: KeybindingItem[];
   panes: Record<PaneId, PaneState>;
@@ -519,6 +524,8 @@ interface AppStoreState {
   addBookmark: (label: string, path: string) => void;
   addBookmarks: (items: Array<{ label?: string; path: string }>) => number;
   removeBookmark: (path: string) => void;
+  sortBookmarksAlphabetically: () => void;
+  reorderBookmarks: (fromPath: string, toPath: string) => void;
 
   // Tab & Navigation actions
   initDefaultPaths: (defaultPath: string) => void;
@@ -1002,7 +1009,7 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
         return addedCount;
       },
 
-      removeBookmark: (path) =>
+      removeBookmark: (path) => {
         set((state) => {
           const norm = path.replace(/\\/g, "/");
           return {
@@ -1010,7 +1017,36 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
               (b) => b.path !== norm && b.path !== path
             ),
           };
-        }),
+        });
+        scheduleAutoSave();
+      },
+
+      sortBookmarksAlphabetically: () => {
+        set((state) => {
+          if (state.bookmarks.length <= 1) return state;
+          return {
+            bookmarks: sortBookmarksList(state.bookmarks),
+          };
+        });
+        scheduleAutoSave();
+      },
+
+      reorderBookmarks: (fromPath, toPath) => {
+        let changed = false;
+        set((state) => {
+          const next = reorderBookmarksInList(
+            state.bookmarks,
+            fromPath,
+            toPath
+          );
+          if (next === state.bookmarks) return state;
+          changed = true;
+          return { bookmarks: next };
+        });
+        if (changed) {
+          scheduleAutoSave();
+        }
+      },
 
       initDefaultPaths: (defaultPath) =>
         set((state) => {

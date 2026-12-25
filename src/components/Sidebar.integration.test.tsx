@@ -291,4 +291,83 @@ describe("App & Sidebar live refresh + bilingual switching integration", () => {
     fireEvent.click(screen.getByTestId("sidebar-close-panel"));
     expect(screen.queryByTestId("sidebar")).not.toBeInTheDocument();
   });
+
+  it("supports sorting bookmarks A-Z and mouse drag-reordering without triggering navigation", async () => {
+    render(<App />);
+    expect(await screen.findByText("C: (Local Disk)")).toBeInTheDocument();
+
+    // Sort button is disabled with 0 bookmarks
+    const sortBtn = screen.getByTestId("sidebar-sort-bookmarks");
+    expect(sortBtn).toBeDisabled();
+
+    // Add unsorted bookmarks
+    act(() => {
+      useAppStore.getState().addBookmarks([
+        { label: "Zebra", path: "D:/zebra" },
+        { label: "alpha 10", path: "D:/alpha10" },
+        { label: "Alpha 2", path: "D:/alpha2" },
+      ]);
+    });
+
+    expect(sortBtn).not.toBeDisabled();
+
+    // Click Sort A-Z
+    fireEvent.click(sortBtn);
+    expect(useAppStore.getState().bookmarks.map((b) => b.label)).toEqual([
+      "Alpha 2",
+      "alpha 10",
+      "Zebra",
+    ]);
+
+    // Drag Zebra (index 2) to Alpha 2 (index 0)
+    const item0 = screen.getByTestId("sidebar-bookmark-item-0");
+    const item1 = screen.getByTestId("sidebar-bookmark-item-1");
+    const item2 = screen.getByTestId("sidebar-bookmark-item-2");
+    vi.spyOn(item0, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 100, top: 100, bottom: 128, left: 0, right: 224, width: 224, height: 28, toJSON: () => ({}),
+    });
+    vi.spyOn(item1, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 128, top: 128, bottom: 156, left: 0, right: 224, width: 224, height: 28, toJSON: () => ({}),
+    });
+    vi.spyOn(item2, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 156, top: 156, bottom: 184, left: 0, right: 224, width: 224, height: 28, toJSON: () => ({}),
+    });
+
+    const activePane = useAppStore.getState().activePane;
+    const beforeTabPath = useAppStore
+      .getState()
+      .panes[activePane].tabs.find(
+        (t) => t.id === useAppStore.getState().panes[activePane].activeTabId
+      )?.path;
+
+    fireEvent.mouseDown(item2, { button: 0, clientY: 170 });
+    fireEvent.mouseMove(window, { clientY: 110 });
+    fireEvent.mouseUp(window);
+
+    expect(useAppStore.getState().bookmarks.map((b) => b.label)).toEqual([
+      "Zebra",
+      "Alpha 2",
+      "alpha 10",
+    ]);
+
+    // Ensure dragging did not navigate the active tab
+    const afterDragTabPath = useAppStore
+      .getState()
+      .panes[activePane].tabs.find(
+        (t) => t.id === useAppStore.getState().panes[activePane].activeTabId
+      )?.path;
+    expect(afterDragTabPath).toBe(beforeTabPath);
+
+    // Wait for justDraggedBookmarkRef timeout to clear, then verify normal click still navigates
+    await new Promise((r) => setTimeout(r, 10));
+    fireEvent.click(screen.getByText("Zebra"));
+    await waitFor(() => {
+      const currentPath = useAppStore
+        .getState()
+        .panes[activePane].tabs.find(
+          (t) => t.id === useAppStore.getState().panes[activePane].activeTabId
+        )?.path;
+      expect(currentPath).toBe("D:/zebra");
+    });
+  });
 });

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Bookmarks A–Z Sort & Drag-to-Reorder** (`src/utils/bookmarks.ts`, `src/store/useAppStore.ts`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/i18n/`):
+  - Added a one-click **Sort A–Z** (`ArrowDownAZ`) button in the Sidebar **Bookmarks** header (natural, case-insensitive label sorting with path tie-breaking; disabled when fewer than 2 bookmarks exist).
+  - Added WebView2-safe mouse-event vertical drag-and-drop reordering on bookmark rows with live top/bottom drop indicators and accidental-click suppression, preserving file drag-and-drop onto bookmarks and persisting exact custom order in `settings.json`.
+
 ## [0.20.0] - 2026-12-23
 
 ### Added

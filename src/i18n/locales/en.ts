@@ -81,6 +81,8 @@ export const en: Translations = {
     expandBlock: "Expand section",
     resizeWidthTooltip: "Drag to resize sidebar width (double-click to reset)",
     resizeBlockTooltip: "Drag to resize section height (double-click for auto)",
+    sortBookmarksAZ: "Sort bookmarks A–Z",
+    dragBookmarkToReorder: "Drag to reorder bookmark",
     allBlocksHidden: "All sidebar blocks are hidden.",
     restoreDefaultBlocks: "Restore default blocks",
     specialLocations: {

@@ -21,6 +21,7 @@ import {
   GripVertical,
   X,
   PanelLeftClose,
+  ArrowDownAZ,
 } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { translations, useTranslation } from "../i18n";
@@ -49,6 +50,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const addTab = useAppStore((s) => s.addTab);
   const bookmarks = useAppStore((s) => s.bookmarks);
   const removeBookmark = useAppStore((s) => s.removeBookmark);
+  const sortBookmarksAlphabetically = useAppStore(
+    (s) => s.sortBookmarksAlphabetically
+  );
+  const reorderBookmarks = useAppStore((s) => s.reorderBookmarks);
   const setShowSidebar = useAppStore((s) => s.setShowSidebar);
   const sidebarWidth = useAppStore((s) => s.sidebarWidth);
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth);
@@ -70,13 +75,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [dragOverBlockId, setDragOverBlockId] = useState<SidebarBlockId | null>(
     null
   );
+  const [draggingBookmarkPath, setDraggingBookmarkPath] = useState<
+    string | null
+  >(null);
+  const [dragOverBookmarkPath, setDragOverBookmarkPath] = useState<
+    string | null
+  >(null);
   const justDraggedRef = useRef(false);
+  const justDraggedBookmarkRef = useRef(false);
   const blockSectionRefs = useRef<
     Partial<Record<SidebarBlockId, HTMLElement | null>>
   >({});
   const blockContentRefs = useRef<
     Partial<Record<SidebarBlockId, HTMLDivElement | null>>
   >({});
+  const bookmarkItemRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const getSpecialLocationLabel = (id: string, fallbackLabel: string): string => {
     const map = t.sidebar.specialLocations as Record<string, string>;
@@ -248,6 +261,85 @@ export const Sidebar: React.FC<SidebarProps> = ({
     window.addEventListener("mouseup", handleMouseUp);
   };
 
+  const resolveBookmarkAtClientY = (
+    clientY: number,
+    orderedPaths: string[]
+  ): string | null => {
+    if (orderedPaths.length === 0) return null;
+    let closestPath: string = orderedPaths[0];
+    let closestDistance = Number.POSITIVE_INFINITY;
+
+    for (const path of orderedPaths) {
+      const el = bookmarkItemRefs.current[path];
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (clientY >= rect.top && clientY <= rect.bottom) {
+        return path;
+      }
+      const centerY = (rect.top + rect.bottom) / 2;
+      const dist = Math.abs(clientY - centerY);
+      if (dist < closestDistance) {
+        closestDistance = dist;
+        closestPath = path;
+      }
+    }
+    return closestPath;
+  };
+
+  const handleBookmarkDragMouseDown = (
+    bookmarkPath: string,
+    e: React.MouseEvent
+  ) => {
+    if (e.button !== 0) return;
+    const orderedPaths = useAppStore.getState().bookmarks.map((b) => b.path);
+    if (orderedPaths.length < 2) return;
+
+    const startY = e.clientY;
+    let hasDragged = false;
+    let currentTargetPath: string | null = null;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      if (!hasDragged) {
+        if (Math.abs(moveEvent.clientY - startY) < DRAG_THRESHOLD_PX) {
+          return;
+        }
+        hasDragged = true;
+        justDraggedBookmarkRef.current = true;
+        setDraggingBookmarkPath(bookmarkPath);
+        document.body.style.cursor = "grabbing";
+      }
+
+      const targetPath = resolveBookmarkAtClientY(
+        moveEvent.clientY,
+        orderedPaths
+      );
+      if (targetPath !== currentTargetPath) {
+        currentTargetPath = targetPath;
+        setDragOverBookmarkPath(targetPath);
+      }
+    };
+
+    const handleMouseUp = () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.cursor = "";
+
+      if (hasDragged) {
+        if (currentTargetPath && currentTargetPath !== bookmarkPath) {
+          reorderBookmarks(bookmarkPath, currentTargetPath);
+        }
+        setDraggingBookmarkPath(null);
+        setDragOverBookmarkPath(null);
+        setTimeout(() => {
+          justDraggedBookmarkRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+  };
+
   const renderBlockBody = (id: SidebarBlockId) => {
     if (id === "quickAccess") {
       return (
@@ -283,42 +375,85 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
 
     if (id === "bookmarks") {
+      const draggingBookmarkIndex = draggingBookmarkPath
+        ? bookmarks.findIndex((b) => b.path === draggingBookmarkPath)
+        : -1;
+
       return bookmarks.length === 0 ? (
         <div className="px-2.5 py-2 text-[11px] text-slate-500 italic">
           {t.sidebar.noBookmarks}
         </div>
       ) : (
-        <div className="space-y-0.5">
-          {bookmarks.map((bm) => (
-            <div
-              key={bm.path}
-              data-drop-folder-path={bm.path}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                onDropFilesToDir(bm.path);
-              }}
-              className="group flex items-center justify-between px-2.5 py-1.5 rounded-md text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
-            >
-              <button
-                type="button"
-                onClick={() => navigateTab(activePane, bm.path)}
-                className="flex items-center gap-2 min-w-0 flex-1 text-left"
-                title={bm.path}
+        <div className="space-y-0.5" data-testid="sidebar-bookmarks-list">
+          {bookmarks.map((bm, index) => {
+            const isDraggingBookmark = draggingBookmarkPath === bm.path;
+            const isBookmarkDropTarget =
+              dragOverBookmarkPath === bm.path &&
+              draggingBookmarkPath !== null &&
+              draggingBookmarkPath !== bm.path;
+            const bookmarkDropIndicatorClass = isBookmarkDropTarget
+              ? draggingBookmarkIndex > index
+                ? "border-t-2 border-t-accent-400 bg-accent-500/10"
+                : "border-b-2 border-b-accent-400 bg-accent-500/10"
+              : "";
+
+            return (
+              <div
+                key={bm.path}
+                ref={(el) => {
+                  bookmarkItemRefs.current[bm.path] = el;
+                }}
+                data-testid={`sidebar-bookmark-item-${index}`}
+                data-bookmark-path={bm.path}
+                data-drop-folder-path={bm.path}
+                onMouseDown={(e) => handleBookmarkDragMouseDown(bm.path, e)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  onDropFilesToDir(bm.path);
+                }}
+                className={`group flex items-center justify-between gap-1 px-1.5 py-1.5 rounded-md text-slate-300 hover:bg-slate-800 hover:text-white transition-colors ${
+                  bookmarks.length > 1
+                    ? "cursor-grab active:cursor-grabbing"
+                    : ""
+                } ${isDraggingBookmark ? "opacity-45 bg-accent-500/5" : ""} ${bookmarkDropIndicatorClass}`}
               >
-                <Bookmark size={13} className="text-amber-400 shrink-0" />
-                <span className="truncate">{bm.label}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => removeBookmark(bm.path)}
-                className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-500 hover:text-rose-400"
-                title={t.sidebar.removeBookmark}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
-          ))}
+                <GripVertical
+                  size={11}
+                  className={`shrink-0 transition-opacity ${
+                    bookmarks.length > 1
+                      ? "text-slate-600 opacity-0 group-hover:opacity-100"
+                      : "opacity-0 pointer-events-none"
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (justDraggedBookmarkRef.current) return;
+                    navigateTab(activePane, bm.path);
+                  }}
+                  className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                  title={
+                    bookmarks.length > 1
+                      ? `${bm.path} — ${t.sidebar.dragBookmarkToReorder}`
+                      : bm.path
+                  }
+                >
+                  <Bookmark size={13} className="text-amber-400 shrink-0" />
+                  <span className="truncate">{bm.label}</span>
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={() => removeBookmark(bm.path)}
+                  className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-500 hover:text-rose-400 shrink-0"
+                  title={t.sidebar.removeBookmark}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            );
+          })}
         </div>
       );
     }
@@ -561,6 +696,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
 
                   <div className="flex items-center gap-0.5 shrink-0">
+                    {block.id === "bookmarks" && (
+                      <button
+                        type="button"
+                        data-testid="sidebar-sort-bookmarks"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={sortBookmarksAlphabetically}
+                        disabled={bookmarks.length < 2}
+                        className="p-0.5 rounded text-slate-500 hover:text-slate-200 hover:bg-slate-800 transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
+                        title={t.sidebar.sortBookmarksAZ}
+                        aria-label={t.sidebar.sortBookmarksAZ}
+                      >
+                        <ArrowDownAZ size={12} />
+                      </button>
+                    )}
                     {block.id === "drives" && onRefreshDrives && (
                       <button
                         type="button"
