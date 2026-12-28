@@ -21,7 +21,6 @@ export const DriveBar: React.FC<DriveBarProps> = ({
   const { t, format } = useTranslation();
   const activePane = useAppStore((s) => s.activePane);
   const panes = useAppStore((s) => s.panes);
-  const navigateTab = useAppStore((s) => s.navigateTab);
   const addTab = useAppStore((s) => s.addTab);
 
   const activeTabPath = useMemo(() => {
@@ -85,7 +84,7 @@ export const DriveBar: React.FC<DriveBarProps> = ({
             })} / ${format(t.sidebar.totalSpace, {
               size: formatBytes(vol.totalSpace),
             })} (${pct}%)`,
-            format(t.sidebar.ctrlClickNewTab, { path: vol.mountPoint }),
+            format(t.sidebar.driveClickNewTab, { path: vol.mountPoint }),
           ].join(" — ");
 
           return (
@@ -94,13 +93,7 @@ export const DriveBar: React.FC<DriveBarProps> = ({
               type="button"
               data-testid={`drive-bar-item-${vol.mountPoint}`}
               data-drop-folder-path={vol.mountPoint}
-              onClick={(e) => {
-                if (e.ctrlKey || e.metaKey) {
-                  addTab(activePane, vol.mountPoint);
-                } else {
-                  navigateTab(activePane, vol.mountPoint);
-                }
-              }}
+              onClick={() => addTab(activePane, vol.mountPoint)}
               onMouseDown={(e) => {
                 if (e.button === 1) {
                   e.preventDefault();

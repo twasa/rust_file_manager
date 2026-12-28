@@ -67,6 +67,7 @@ export const en: Translations = {
     settings: "Settings",
     noBookmarks: "No bookmarks yet (right-click any folder to bookmark)",
     ctrlClickNewTab: "{path} (Ctrl+Click to open in new tab)",
+    driveClickNewTab: "{path} (Click to open in new tab; switches if already open)",
     freeSpace: "Free {size}",
     totalSpace: "Total {size}",
     localDisk: "Local Disk",
