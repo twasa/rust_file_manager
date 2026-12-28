@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
 ### Changed
 - **上方磁碟列預設點擊開新分頁（遵守分頁不重複原則）** (`src/components/DriveBar.tsx`, `src/i18n/`):
   - 點擊上方**磁碟列（Drive Bar）**任一磁碟按鈕時，預設改為於新分頁開啟（呼叫 `addTab`）；若該磁碟根目錄分頁已存在，則自動切換至既有分頁，不產生重複分頁。
