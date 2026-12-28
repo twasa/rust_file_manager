@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **上方磁碟列預設點擊開新分頁（遵守分頁不重複原則）** (`src/components/DriveBar.tsx`, `src/i18n/`):
   - 點擊上方**磁碟列（Drive Bar）**任一磁碟按鈕時，預設改為於新分頁開啟（呼叫 `addTab`）；若該磁碟根目錄分頁已存在，則自動切換至既有分頁，不產生重複分頁。
 
+### Fixed
+- **修復分頁拖曳排序在 Windows WebView2 無效問題並即時持久化** (`src/components/TabBar.tsx`, `src/store/useAppStore.ts`, `src/components/TabBar.integration.test.tsx`):
+  - 將原本受限於 Tauri 2 WebView2 `dragDropEnabled: true` 攔截的 HTML5 `draggable` 分頁拖曳，改為原生滑鼠事件水平拖曳排序（附即時左右插入線指示、防誤觸點擊切換、完整保留拖放檔案至分頁功能），並於 `reorderTabs` 補上 `settings.json` 自動存檔。
+
 ## [0.22.0] - 2026-12-25
 
 ### Changed

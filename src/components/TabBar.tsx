@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Plus,
   X,
@@ -17,6 +17,8 @@ interface TabBarProps {
   pane: PaneId;
   onDropFilesToTab: (targetPath: string) => void;
 }
+
+const TAB_DRAG_THRESHOLD_PX = 4;
 
 export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
   const { t, format } = useTranslation();
@@ -37,11 +39,107 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
     x: number;
     y: number;
   } | null>(null);
-  const [dragTabIdx, setDragTabIdx] = useState<number | null>(null);
+  const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
   const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
+  const [fileDragOverTabId, setFileDragOverTabId] = useState<string | null>(
+    null
+  );
+  const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const justDraggedTabRef = useRef(false);
 
   const isPaneFocused = activePane === pane;
   const tabColorLabels = t.tabColors as Record<string, string>;
+
+  const resolveTabIdAtClientX = (
+    clientX: number,
+    orderedTabIds: string[]
+  ): string | null => {
+    if (orderedTabIds.length === 0) return null;
+    let closestId: string = orderedTabIds[0];
+    let closestDistance = Number.POSITIVE_INFINITY;
+
+    for (const id of orderedTabIds) {
+      const el = tabRefs.current[id];
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (clientX >= rect.left && clientX <= rect.right) {
+        return id;
+      }
+      const centerX = (rect.left + rect.right) / 2;
+      const dist = Math.abs(clientX - centerX);
+      if (dist < closestDistance) {
+        closestDistance = dist;
+        closestId = id;
+      }
+    }
+    return closestId;
+  };
+
+  const handleTabMouseDown = (tabId: string, e: React.MouseEvent) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      return;
+    }
+    if (e.button !== 0) return;
+
+    const orderedTabIds = useAppStore
+      .getState()
+      .panes[pane].tabs.map((item) => item.id);
+    if (orderedTabIds.length < 2) return;
+
+    const startX = e.clientX;
+    let hasDragged = false;
+    let currentTargetId: string | null = null;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      if (!hasDragged) {
+        if (Math.abs(moveEvent.clientX - startX) < TAB_DRAG_THRESHOLD_PX) {
+          return;
+        }
+        hasDragged = true;
+        justDraggedTabRef.current = true;
+        setDraggingTabId(tabId);
+        document.body.style.cursor = "grabbing";
+      }
+
+      const targetId = resolveTabIdAtClientX(moveEvent.clientX, orderedTabIds);
+      if (targetId !== currentTargetId) {
+        currentTargetId = targetId;
+        setDragOverTabId(targetId);
+      }
+    };
+
+    const handleMouseUp = () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.cursor = "";
+
+      if (hasDragged) {
+        if (currentTargetId && currentTargetId !== tabId) {
+          const currentTabs = useAppStore.getState().panes[pane].tabs;
+          const fromIdx = currentTabs.findIndex((item) => item.id === tabId);
+          const toIdx = currentTabs.findIndex(
+            (item) => item.id === currentTargetId
+          );
+          if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+            reorderTabs(pane, fromIdx, toIdx);
+          }
+        }
+        setDraggingTabId(null);
+        setDragOverTabId(null);
+        setTimeout(() => {
+          justDraggedTabRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+  };
+
+  const draggingTabIdx = draggingTabId
+    ? paneState.tabs.findIndex((item) => item.id === draggingTabId)
+    : -1;
 
   return (
     <div
@@ -56,34 +154,40 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
           const isActive = tab.id === paneState.activeTabId;
           const hasColor =
             tab.color && tab.color !== "none" && tab.color !== "transparent";
+          const isDragging = draggingTabId === tab.id;
+          const isReorderTarget =
+            dragOverTabId === tab.id &&
+            draggingTabId !== null &&
+            draggingTabId !== tab.id;
+          const reorderIndicatorClass = isReorderTarget
+            ? draggingTabIdx > idx
+              ? "border-l-2 border-l-accent-400 bg-accent-500/15"
+              : "border-r-2 border-r-accent-400 bg-accent-500/15"
+            : "";
 
           return (
             <div
               key={tab.id}
-              data-tab-path={tab.path}
-              draggable
-              onDragStart={(e) => {
-                e.stopPropagation();
-                setDragTabIdx(idx);
-                e.dataTransfer.setData("application/x-rfm-tab", String(idx));
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
               }}
+              data-testid={`tab-item-${idx}`}
+              data-tab-path={tab.path}
+              onMouseDown={(e) => handleTabMouseDown(tab.id, e)}
               onDragOver={(e) => {
                 e.preventDefault();
-                setDragOverTabId(tab.id);
+                setFileDragOverTabId(tab.id);
               }}
-              onDragLeave={() => setDragOverTabId(null)}
+              onDragLeave={() => setFileDragOverTabId(null)}
               onDrop={(e) => {
                 e.preventDefault();
-                setDragOverTabId(null);
-                const tabDrag = e.dataTransfer.getData("application/x-rfm-tab");
-                if (tabDrag !== "" && dragTabIdx !== null) {
-                  reorderTabs(pane, dragTabIdx, idx);
-                  setDragTabIdx(null);
-                } else {
-                  onDropFilesToTab(tab.path);
-                }
+                setFileDragOverTabId(null);
+                onDropFilesToTab(tab.path);
               }}
-              onClick={() => setActiveTab(pane, tab.id)}
+              onClick={() => {
+                if (justDraggedTabRef.current) return;
+                setActiveTab(pane, tab.id);
+              }}
               onAuxClick={(e) => {
                 if (e.button === 1 && !tab.locked) {
                   e.preventDefault();
@@ -102,12 +206,16 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
                   ? "#3b82f6"
                   : "transparent",
               }}
-              className={`group relative flex items-center gap-2 px-3 py-1.5 rounded-t-md border-t-2 text-xs cursor-pointer transition-all shrink-0 max-w-[210px] ${
+              className={`group relative flex items-center gap-2 px-3 py-1.5 rounded-t-md border-t-2 text-xs transition-all shrink-0 max-w-[210px] ${
+                paneState.tabs.length > 1
+                  ? "cursor-grab active:cursor-grabbing"
+                  : "cursor-pointer"
+              } ${
                 isActive
                   ? "bg-slate-800 text-white font-medium shadow-sm"
                   : "bg-slate-900/60 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-              } ${
-                dragOverTabId === tab.id
+              } ${isDragging ? "opacity-45" : ""} ${reorderIndicatorClass} ${
+                fileDragOverTabId === tab.id
                   ? "ring-2 ring-accent-500 bg-accent-500/20"
                   : ""
               }`}
@@ -136,6 +244,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
               {tab.locked ? (
                 <button
                   type="button"
+                  onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     toggleTabLock(pane, tab.id);
@@ -149,6 +258,7 @@ export const TabBar: React.FC<TabBarProps> = ({ pane, onDropFilesToTab }) => {
                 paneState.tabs.length > 1 && (
                   <button
                     type="button"
+                    onMouseDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       closeTab(pane, tab.id);
