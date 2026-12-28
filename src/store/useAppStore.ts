@@ -1644,19 +1644,22 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
           },
         })),
 
-      reorderTabs: (pane, fromIndex, toIndex) =>
+      reorderTabs: (pane, fromIndex, toIndex) => {
+        let changed = false;
         set((state) => {
           const tabs = [...state.panes[pane].tabs];
           if (
             fromIndex < 0 ||
             toIndex < 0 ||
             fromIndex >= tabs.length ||
-            toIndex >= tabs.length
+            toIndex >= tabs.length ||
+            fromIndex === toIndex
           ) {
             return state;
           }
           const [moved] = tabs.splice(fromIndex, 1);
           tabs.splice(toIndex, 0, moved);
+          changed = true;
           return {
             panes: {
               ...state.panes,
@@ -1666,7 +1669,11 @@ export const useAppStore = create<AppStoreState>()((set, get) => ({
               },
             },
           };
-        }),
+        });
+        if (changed) {
+          scheduleAutoSave();
+        }
+      },
 
       navigateTab: (pane, rawPath, explicitFocusPath) =>
         set((state) => {

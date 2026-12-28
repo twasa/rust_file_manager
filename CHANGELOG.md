@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Drive Bar Default New-Tab Opening with Tab Deduplication** (`src/components/DriveBar.tsx`, `src/i18n/`):
   - Clicking a drive in the top **Drive Bar** now opens that drive in a new tab by default (`addTab`), while strictly honoring tab path deduplication (automatically focusing the existing tab when that drive root is already open).
 
+### Fixed
+- **WebView2-Safe Tab Drag-and-Drop Reordering** (`src/components/TabBar.tsx`, `src/store/useAppStore.ts`, `src/components/TabBar.integration.test.tsx`):
+  - Replaced HTML5 `draggable` tab reordering (which was intercepted by Tauri 2 WebView2's `dragDropEnabled: true` on Windows) with horizontal mouse-event drag-and-drop featuring live left/right drop indicators, accidental-click suppression, preserved file drop onto tabs, and immediate `settings.json` auto-save persistence in `reorderTabs`.
+
 ## [0.22.0] - 2026-12-25
 
 ### Changed
