@@ -70,6 +70,7 @@ export interface Translations {
     settings: string;
     noBookmarks: string;
     ctrlClickNewTab: string;
+    driveClickNewTab: string;
     freeSpace: string;
     totalSpace: string;
     localDisk: string;

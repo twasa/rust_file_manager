@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Drive Bar Default New-Tab Opening with Tab Deduplication** (`src/components/DriveBar.tsx`, `src/i18n/`):
+  - Clicking a drive in the top **Drive Bar** now opens that drive in a new tab by default (`addTab`), while strictly honoring tab path deduplication (automatically focusing the existing tab when that drive root is already open).
+
 ## [0.22.0] - 2026-12-25
 
 ### Changed

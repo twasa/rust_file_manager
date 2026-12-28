@@ -233,15 +233,28 @@ describe("App & Sidebar live refresh + bilingual switching integration", () => {
     expect(screen.getByTestId("drive-bar-item-C:/")).toBeInTheDocument();
 
     const pane = useAppStore.getState().activePane;
+    const initialTabId = useAppStore.getState().panes[pane].activeTabId;
     const initialTabCount = useAppStore.getState().panes[pane].tabs.length;
 
-    // Ctrl+Click on a drive pill opens it in a new tab
-    fireEvent.click(screen.getByTestId("drive-bar-item-C:/"), {
-      ctrlKey: true,
-    });
+    // Plain left-click on a drive pill opens it in a new tab by default
+    fireEvent.click(screen.getByTestId("drive-bar-item-C:/"));
     expect(useAppStore.getState().panes[pane].tabs.length).toBe(
       initialTabCount + 1
     );
+    const driveTabId = useAppStore.getState().panes[pane].activeTabId;
+    expect(driveTabId).not.toBe(initialTabId);
+
+    // Switch back to the original tab, then click C:/ again -> deduplicates & focuses existing C:/ tab
+    act(() => {
+      useAppStore.getState().setActiveTab(pane, initialTabId);
+    });
+    expect(useAppStore.getState().panes[pane].activeTabId).toBe(initialTabId);
+
+    fireEvent.click(screen.getByTestId("drive-bar-item-C:/"));
+    expect(useAppStore.getState().panes[pane].tabs.length).toBe(
+      initialTabCount + 1
+    );
+    expect(useAppStore.getState().panes[pane].activeTabId).toBe(driveTabId);
 
     // Hide DriveBar via toolbar toggle
     fireEvent.click(screen.getByTestId("toolbar-drivebar-toggle"));

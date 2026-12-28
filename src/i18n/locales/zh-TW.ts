@@ -67,6 +67,7 @@ export const zhTW: Translations = {
     settings: "全域設定",
     noBookmarks: "尚無書籤（可對任一目錄按右鍵加入書籤）",
     ctrlClickNewTab: "{path} (Ctrl+點擊在新分頁開啟)",
+    driveClickNewTab: "{path} (點擊於新分頁開啟；若已有相同分頁則自動切換)",
     freeSpace: "可用 {size}",
     totalSpace: "共 {size}",
     localDisk: "本機磁碟",
